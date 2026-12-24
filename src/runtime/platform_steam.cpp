@@ -73,5 +73,36 @@ bool steamCloudRead(const std::string& name, std::vector<uint8_t>& out) {
 }
 bool steamCloudExists(const std::string& name) { return gActive && SteamRemoteStorage() && SteamRemoteStorage()->FileExists(name.c_str()); }
 bool steamQuitRequested() { return gActive && !SteamAPI_IsSteamRunning(); }
+void steamSetAchievementS(const std::string& id, bool unlocked) {
+    if (!gActive || !SteamUserStats()) return;
+    if (unlocked) SteamUserStats()->SetAchievement(id.c_str());
+    else SteamUserStats()->ClearAchievement(id.c_str());
+    SteamUserStats()->StoreStats();
+}
+bool steamGetAchievementS(const std::string& id) {
+    if (!gActive || !SteamUserStats()) return false;
+    bool on = false;
+    return SteamUserStats()->GetAchievement(id.c_str(), &on) && on;
+}
+void steamAddStat(const std::string& name, float delta) {
+    if (!gActive || !SteamUserStats()) return;
+    SteamUserStats()->SetStat(name.c_str(), steamGetStat(name) + delta);
+    SteamUserStats()->StoreStats();
+}
+bool steamCloudDelete(const std::string& name) { return gActive && SteamRemoteStorage() && SteamRemoteStorage()->FileDelete(name.c_str()); }
+uint64_t steamCloudSize(const std::string& name) {
+    if (!gActive || !SteamRemoteStorage()) return 0;
+    int32_t s = SteamRemoteStorage()->GetFileSize(name.c_str());
+    return s > 0 ? (uint64_t)s : 0;
+}
+bool steamCloudQuota(uint64_t& used, uint64_t& total) {
+    if (!gActive || !SteamRemoteStorage()) return false;
+    int64_t t = 0, a = 0;
+    if (!SteamRemoteStorage()->GetQuota(&t, &a)) return false;
+    total = (uint64_t)t; used = t >= a ? (uint64_t)(t - a) : 0; return true;
+}
+// Leaderboards deliberately stay on the local store in platform.cpp: the
+// Steamworks leaderboard calls are asynchronous (FindLeaderboard callback ->
+// UploadLeaderboardScore) and belong to the live-backend pass.
 }
 #endif
