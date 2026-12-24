@@ -1,0 +1,247 @@
+# Jasper Engine gap list — everything BlackEngine is missing (Dec 2026)
+
+Diff of JasperEngine (`Arakuma-Studio/JasperEngine`: `docs/features.md` —
+88 feature bullets, `README.md`, `docs/` guides, `editor/window/` — 290
+files) against BlackEngine as of commit `1f28b55`.
+
+**Legend:** ❌ missing · ◐ partial / different form · N/A by design (Jasper's
+2D/pixel/HTML-UI surface; BlackEngine is a 3D engine)
+
+**Totals:** ~55 missing · ~20 partial · 12 N/A groups. Editor-only items
+already ported in the Dec 2026 tranche are listed at the end so this stays
+current (the older table in `editor_redesign.md` still says "roadmap" for
+those).
+
+> Jasper marketing claims in its README (340+ MCP tools, signed nightlies,
+> "six export targets") were treated as claims and cross-checked against its
+> own docs where possible.
+
+## 1. Editor windows & tools
+
+- ❌ **Animation window** — timeline/dopesheet/curve editing with key tangents,
+  recording Scene/Inspector edits to keys, Reduce Keys dialog (biggest
+  animation-editor gap; we have an Animator *graph* editor, no clip editor)
+- ❌ **Pose editor** — pose-to-pose humanoid authoring (drag hands/feet with IK,
+  onion skin, feel presets); pose *runtime* exists, editor does not
+- ❌ **Avatar window / Humanoid Convert dialog** (cook-time retarget exists)
+- ❌ **Terrain editors** — sculpt brushes, foliage painter, terrain generate,
+  quality/clipmap panels (terrain *runtime* exists)
+- ❌ **Voxel editor + runtime** — voxel volumes, slice view (`docs/voxels.md`)
+- ❌ **Particle Effect designer** + module rows + Scene-view overlay (runtime
+  bursts/sparks exist, no designer window)
+- ❌ **Visual Effect Designer** (graph-based VFX authoring)
+- ❌ **Texture Synthesis window/CLI** — extend/tileable/inpaint from examples
+  with matching normal/roughness/height maps (CLI texture generation exists)
+- ❌ **Noise Graph editor window** (noise textures exist in runtime/tools)
+- ❌ **Skinning weight painter** (skinning runtime exists)
+- ❌ **Title Designer** — metal/bevel/glow/lens-flare title art baked to textures
+- ❌ **Built-in version control** — Git + Subversion panels
+  (`docs/editor/version-control.md`, `docs/mcp/guide/vcs.md`)
+- ❌ **Scene-view Draw Modes** (Unlit/Albedo/Normals/Roughness/Metallic/AO/
+  Emission/Mipmaps material inspection)
+- ❌ **Frame Debugger** (named draws per frame)
+- ◐ **Profiler window** — we have Tracy zones + Statistics rows; Jasper's full
+  Profiler (GC Alloc per scope/callback, per-object draw attribution) missing
+- ❌ **Jobs/Memory window** (jobs + memory dashboard)
+- ❌ **Audio Captures window** and **Sound Browser** (CC0 library browser)
+- ❌ **Edit-time physics placement** — press G, tools slide/stop against
+  geometry, Space drops objects ("place-physics" CLI too)
+- ❌ **Game-view extras** — resolutions panel, input replay bar, Play-mode
+  changes panel
+- ❌ **Input recording/replay window** with divergence checks (recorder exists
+  in CI/golden form only)
+- ❌ **Inspector Referenced-By / Notes rows** (asset Find-References exists via
+  Assets cards; per-field referenced-by and notes missing)
+- ❌ **Palette asset fields + Apply Palette dialog** (command palette exists)
+- ❌ **Image viewer window**, **Bitmap font inspector**, **Height import
+  fields**, **per-clip model import settings**, **texture import settings view**
+- ❌ **Loading window**, **Build Report window**
+- ❌ **Project Hub** — full project-creation hub with templates (Getting
+  Started tour is a partial equivalent)
+- ❌ **Rebindable shortcuts** (`shortcuts.yaml` catalog; our Shortcuts dialog
+  is fixed)
+- ❌ **Editor file-picker window** as a dedicated modal (Assets panel covers
+  most of it)
+- ❌ **Animation Statistics window**, **GameStats window**
+- ❌ **Fluid simulation inspector tuning + dye-painting brush** (GPU fluid sim
+  itself also missing — see §8)
+
+## 2. Animation
+
+- ❌ **Vertex Animation (VAT)** — bake-to-texture crowds on GPU: runtime,
+  baker window, `bake-vat` CLI all missing
+- ❌ **GPU crowd instancing** (rides on VAT)
+- ❌ **Lattice deformers** (FFD cages: bend/squash/twist/wobble in Scene view)
+- ❌ **Avatar Masks** (`.mask` files: humanoid body-part + bone-path masks on
+  Animator layers; layers/weights exist, masks don't)
+- ❌ **Mesh Space Rotation** layer flag; **Random Variations** on Animator states
+- ❌ **Binary FBX import** (glTF/OBJ via cook exist; FBX→glTF conversion via
+  ufbx missing — known backlog item)
+- ◐ **Spring Bones** — we have a `C_SPRINGS` component (secondary motion), not
+  Unity-style spring-bone chains with collision spheres
+- ◐ **Morph targets** — model pipeline support is partial vs Jasper's
+  editor-visible morph workflow
+- ◐ **Tweens with easing / crossfade blending / keyframe tracks** — runtime
+  animation exists; a tween/track authoring layer doesn't
+- (Present: Animator state graph editor, cook-time humanoid retargeting,
+  pose runtime, cloth/hair skin simulation — the last three are BlackEngine
+  strengths Jasper doesn't list.)
+
+## 3. Rendering, materials & post
+
+- ❌ **SSAO** (Classic/CORTAO) and **baked AO** vertex/texture variants
+- ❌ **Volumetric fog and volumetric clouds** (height fog exists; volumetric
+  smoke is a known backlog item)
+- ❌ **SSR (screen-space reflections)** — we have ray-traced reflections
+  (`rtrace`), not SSR
+- ◐ **Baked indirect light + auto-placed/pruned light probes** — our baked GI
+  is a voxel grid; Jasper-style probe placement/pruning UI missing
+- ❌ **Animated static-light effects** (14 effects: candle, fire, strobe,
+  fluorescent…) for baked lights
+- ❌ **Stochastic (hex) tiling** on Lit materials/terrain
+- ❌ **Global shader values** (`Shader.SetGlobal*`-style runtime uniforms)
+- ❌ **Async shader compilation** (`docs/rendering/async-shaders.md`)
+- ◐ **Post-processing Volumes** — we have Sky-entity post params + presets,
+  not blended Unity-style volumes with priorities
+- ◐ **40+ ready-made shader library** — we ship ~25 shader modules + the
+  shader graph editor; no curated toon/matcap/glass/etc. library catalogue
+- ◐ **LOD cross-fade** (`docs/lod.md`) — LOD exists in cook/renderer; Jasper's
+  cross-fade presentation missing
+- ❌ **Shadow budgets panel** (`docs/rendering/shadow-budgets.md`)
+- ❌ **Custom post-process authoring with live viewport recompilation** in the
+  editor (shader graph covers materials; post-pass authoring is code-only)
+
+## 4. World building
+
+- ❌ **Terrain sculpting/clipmap LOD/grass+tree painting** (runtime terrain +
+  height import exist; sculpt/paint/generate/quality editors missing)
+- ❌ **Voxel volumes** (caves/digging) — runtime and editor both missing
+- ◐ **Navigation crowds** — navmesh + NPC steering exist; Jasper's crowd
+  simulation + grid A* presentation missing
+- (Present: splines for roads/walls/rivers, PCG buildings/layouts — ours go
+  beyond Jasper's docs here.)
+
+## 5. Physics
+
+- ❌ **Edit-time physics placement** (see §1)
+- ◐ **Ragdolls** — character physics exists; a ragdoll authoring/setup workflow
+  is missing
+- ◐ **2D physics joint set** — N/A (Box2D); 3D Jolt joint coverage is partial
+  vs Unity's full Rigidbody field set (per-body interpolation, centre of mass
+  editing in the Inspector)
+- (Present: Jolt 3D rigidbodies/colliders/joints, `C_VOLUME` gameplay volumes,
+  cloth/mesh collision.)
+
+## 6. Audio & video
+
+- ❌ **Audio Mixer snapshots** and mixer **effects** routing (mixer window
+  itself ported Dec 2026; snapshots/effects not)
+- ❌ **Ambience-without-scripts** system
+- ❌ **Built-in CC0 sound library** + Sound Browser
+- ◐ **Video Player parity** — video component exists; Jasper's per-platform
+  AV1/WebM + MP4-through-platform matrix does not (Vulkan-only here)
+
+## 7. Scripting & runtime services
+
+- ❌ **DontDestroyOnLoad / persistSingleton / moveGameObjectToScene**
+  (persistent-object scene management)
+- ❌ **HTTP(S) client** at Jasper's parity (per-platform stacks, resume,
+  textures-from-URL, offline simulation) — `net.cpp` exists but is hardening-
+  pending and desktop-only
+- ❌ **Native bridge** — Lua→Java/Kotlin/Swift/ObjC/JS + C++ plugins with
+  project settings for Gradle/pods/SPM etc.
+- ❌ **Console variables** (typed `DebugOverlay.addVariable` runtime vars)
+- ❌ **Remote console** for dev builds (device strip, `eval_lua` into a
+  running game on device/emulator/browser)
+- ❌ **On-device debug overlay** (IngameDebugConsole + Graphy-style stats/FPS
+  panel in Play and exported games)
+- ❌ **Lua breakpoints/logpoints** in the code editor (we have a visual-script
+  debugger, `vsdbg`; Lua gutter breakpoints with conditions/hit counts missing)
+- ❌ **Debug draw shapes** (`Debug.drawLine/Ray/WireBox/WireSphere/Text`),
+  **Event-dispatch log** ("Event Lines")
+- ❌ **Check Build Content in Play** (warns when Play loads a file a stripped
+  build would omit)
+- ◐ **MonoBehaviour lifecycle parity** — Jasper: `init/onEnable/start/
+  onDisable/onDestroy` + app pause/focus/quit, `GameObject.find*` scene-wide;
+  ours is a leaner Lua lifecycle
+- ◐ **Coroutine wait\* family** (`waitRealtime`, `waitUntil`, `waitFor`,
+  `waitForFixedUpdate`…) and Unity `Time` names — Lua coroutines exist,
+  the Unity-style wrappers don't
+- ◐ **PlayerPrefs** API parity (saves v2 exist; Unity-name prefs layer missing)
+
+## 8. In-game UI
+
+- ❌ **GPU fluid-simulation component** (Dobryakov port) with Inspector presets
+  and edit-mode preview — listed here because Jasper ships it as a component
+- ❌ **Runtime UI toolkit** — Rect Transforms, layout groups, widgets
+  (buttons/inputs/scrollbars), Canvas Groups, Canvas Scaler, text
+  outlines/shadows (our in-game UI is code-drawn ImGui menus; no component UI)
+- ❌ **Off-screen indicators**
+- ◐ **Multi-touch UI** — touch controls exist in the player; a UI-layer
+  multi-touch system doesn't
+- ❌ **Thick lines and trails** component (`docs/mcp/guide/lines-trails.md`)
+
+## 9. Platforms, backends & export/shipping
+
+- ❌ **iOS export** (Android exists, built without Gradle)
+- ❌ **Web export** — real build (ours: platform probe only; Dawn/WebGPU port
+  is backlog)
+- ❌ **Metal and Direct3D 11 backends**; **OpenGL/GLES editor backend**
+  (BlackEngine is Vulkan-only; Jasper: 5 backends via sokol-gfx)
+- ❌ **Content bundles** — signed, compressed `.jbundle` scene bundles that an
+  installed game downloads and mounts (nearest: prebuilt-player packaging)
+- ❌ **Content protection** — encrypted content, Lua bytecode shipping, APK
+  anti-repackaging
+- ❌ **Prebuilt-player parity details**: per-user `data://` locations on
+  desktop Compile builds, signed/notarized macOS pipeline, AppImage builds
+- ❌ **Update checker** (nightly-available banner; "nothing else is sent")
+- ❌ **Safe areas + device simulation** (notch/Dynamic Island/punch-hole
+  overlays in Game view) — Device Profiles ported, safe-area system not
+- ◐ **Platform services** (achievements, cloud saves…) — Steam backend exists
+  as a stub pending the live backend
+
+## 10. Tooling, AI agents & CLI
+
+- ◐ **MCP server scale** — ours: 9 tools. Jasper: **340+ tools**, editor-as-
+  MCP-server ("an agent builds scenes, writes scripts, plays the game and
+  takes screenshots in the real editor")
+- ❌ **`jasperengine-editor call` CLI** (every MCP tool from a shell)
+- ❌ **Headless benchmark with replay compare** (`benchmark --input/--compare`)
+  — CI validate/golden captures are a partial equivalent
+- ❌ **`place-physics` CLI**, **`bake-vat` CLI**, **`synthesize-texture` CLI**,
+  **`generate-sprite-normals` CLI**, **`check --normals`**
+- ❌ **Shader compiler cross-translation** (HLSL/Metal targets; ours compiles
+  GLSL→SPIR-V only)
+- ❌ **In-editor game tests** (`Tests/` folder + Test Runner with frame-time
+  budgets over replays) — external `tools/ci.sh` covers build/sim/golden but
+  is not an editor feature
+- ❌ **WebGL2/mobile-first feature budgeting** as an engine-wide constraint
+  (Jasper: "a feature that is off costs nothing"; ours targets desktop iGPU)
+
+## 11. Already at parity or ahead (for honesty)
+
+PBR + cascaded-style shadow maps, sky IBL, fog, planar mirrors, baked GI
+(grid), Jolt physics, terrain runtime, navmesh, splines, PCG buildings,
+decals, ocean shader, video component, saves v2, localization + loccheck,
+input-actions editor, dialogue graph, shader graph, Animator graph editor,
+humanoid retargeting at cook time, prebuilt-player packaging, Android build
+without Gradle/Studio, Docker-per-target CI, Tracy instrumentation —
+plus BlackEngine-only systems Jasper doesn't list: cloth solver, hair,
+skin/decal detail, face graph, weather states, MCP server (small).
+
+## 12. N/A by design (Jasper 2D / pixel / HTML-UI surface)
+
+Sprites + sprite atlases/preview, tilemaps (rect/iso/hex/autotiling + Tile
+Rules), 2D lights/normal maps/shadow casters, pixel-perfect camera, Aseprite
+import, pixel-art suite (cleanup, pixel FX, pixel fonts, palettes),
+sprite normal-map generation, Box2D 2D physics, HTML/CSS UI (flex/grid,
+`env(safe-area-inset-*)`), 2D sorting/batching, sprite-sheet animation.
+
+## 13. Ported in the Dec 2026 tranche (no longer missing)
+
+Scene/Game tabs de-overlapped · Hierarchy F2 rename + Ctrl+C/X/V · Assets
+folder history + Create menu (Folder/Lua/Level/JSON/Text) + Find References ·
+Scene Check · Mesh Audit · Audio Mixer (sliders/mute) · Saved Data ·
+Localization Tables · Test Runner · Device Profiles · Crash Reports ·
+Post Presets · Systems window · code-editor external-change bar · Statistics
+jobs/threads rows · Assets scroll-wheel item sizing.
