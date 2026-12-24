@@ -245,3 +245,38 @@ Scene Check · Mesh Audit · Audio Mixer (sliders/mute) · Saved Data ·
 Localization Tables · Test Runner · Device Profiles · Crash Reports ·
 Post Presets · Systems window · code-editor external-change bar · Statistics
 jobs/threads rows · Assets scroll-wheel item sizing.
+
+## 14. Partials closed (Batches A–R, Dec 2026)
+
+Every ◐ above was closed in the "fix all partials" sequence; full CI
+re-run after Batch R: 13/13 PASS.
+
+- **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
+  family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
+- **B** (`540e340`) — rigidbody centre-of-mass editing + interpolation.
+- **C** (`a997eba`) — Post-processing Volumes (priority-blended).
+- **D** (`2bacc77`) — Profiler window (Tracy graph, zones %, Lua GC).
+- **E** (`32c11ad`) — Navigation crowds/agent params (Nav Agent).
+- **F** (`b0298a9`) — Spring Bones collision spheres.
+- **G** (`399914e`) — LOD cross-fade.
+- **H** (`9c8b79d`) — Audio Mixer snapshots + effects routing (was ❌).
+- **I** (`ff4a2f2`) — Ragdoll authoring/setup workflow.
+- **J** (`992ca20`) — Multi-touch UI input (`input.touches()`).
+- **K** (`abdd2c9`) — Morph targets (named glTF targets, BMDL v2).
+- **L** (`f2e9e9f`) — Shader Library (8 models + 16 presets + modules).
+- **M** (`e3284d4`) — Baked GI persistence + auto-placed light probes.
+- **N** (`e4fb493`) — Keyframe tracks (Timeline component + window).
+- **O** (`1c848b0`) — Full 3D joint set (Fixed/Hinge/Slider/Distance/
+  Spring/SixDOF, motor + break force, world-anchor mode).
+- **P** (`52bf7c1`) — Video Player parity (cook-time ffmpeg → portable
+  .bvid, speed/start-time/audio, Lua `video` module).
+- **Q** (`bc9369f`) — Platform services (string achievements + progress,
+  cloud list/delete/quota, stats, local leaderboards).
+- **R** (`4fae7db`) — MCP server scale (32 tools: file-based .blevel
+  scene editing, project/assets/script/code tools, cook/validate/
+  bake/build/git; `--list-tools`/`--call` CLI parity).
+
+Still ❌ by design or deferred: the ❌ entries above (animation
+timeline/curve UI, terrain sculpting + foliage painting, particle/VFX
+graph designers, skinning-weight painting, import-settings UI, prefab
+instance editing, multi-scene editing) — start only on request.
