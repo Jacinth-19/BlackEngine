@@ -735,10 +735,30 @@ static void meshAuditWin() { if (!ed.showAudit) return; ImGui::SetNextWindowSize
     else if (e->get<CCloth>()) { int nv = 0, nt = 0, nk = 0; bool z = false; float cap = 0; clothInfo(*e, nv, nt, nk, z, cap); r("Cloth points", "%d", nv); r("Cloth triangles", "%d", nt); r("Contacts", "%d", nk); r("Stiffness cap", "%.0f%%", cap * 100); }
     else textC(DIM, "No mesh, model or cloth on the selection.");
 } ImGui::End(); }
-static void mixerWin() { if (!ed.showMixer) return; ImGui::SetNextWindowSize({400, 300}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_SPEAKER_HIGH "  Audio Mixer###mixer", &ed.showMixer)) {
-    auto rowBus = [&](int bus, const char* label) { float v = bus < 0 ? audioMaster : audioBusVolGet(bus); ImGui::PushID(bus + 1); textC(TXT, label); ImGui::SameLine(90); ImGui::SetNextItemWidth(190); float pv = v; ImGui::SliderFloat("##v", &v, 0, 1.5f, "%.0f%%"); if (ImGui::IsItemActive() && v != pv) { if (bus < 0) audioMasterSet(v); else audioBusVol(bus, v); } ImGui::SameLine(); if (ImGui::Button(ed.mixMute[bus + 1] ? "Unmute" : "Mute")) { int i = bus + 1; if (ed.mixMute[i]) { float pv = ed.mixPrev[i]; if (bus < 0) audioMasterSet(pv); else audioBusVol(bus, pv); ed.mixMute[i] = false; } else { ed.mixPrev[i] = bus < 0 ? audioMaster : audioBusVolGet(bus); if (bus < 0) audioMasterSet(0); else audioBusVol(bus, 0); ed.mixMute[i] = true; } } ImGui::PopID(); };
-    rowBus(-1, "Master"); for (int b = 0; b < 4; b++) rowBus(b, audioBusName(b));
-    ImGui::Separator(); textC(DIM, "Live bus levels (not saved to settings). Buses: SFX · UI · Ambience · Music.");
+static void mixerWin() { if (!ed.showMixer) return; ImGui::SetNextWindowSize({470, 480}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_SPEAKER_HIGH "  Audio Mixer###mixer", &ed.showMixer)) {
+    static float vol[4] = {1, 1, 1, 1}; static bool muted[4] = {false, false, false, false}; static int soloBus = -1, selBus = 0; static bool initDone = false;
+    static float fadeSec = 1.5f; static char snapName[64] = "";
+    if (!initDone) { initDone = true; for (int b = 0; b < 4; b++) vol[b] = audioBusVolGet(b); }
+    auto saveSnaps = [] { std::error_code ec; fs::create_directories(vfs().projectDir + "/content/audio", ec); std::ofstream o(vfs().projectDir + "/content/audio/snapshots.json"); o << audioSnapshotsJSON(); };
+    float mv = audioMaster; textC(TXT, "Master"); ImGui::SameLine(90); ImGui::SetNextItemWidth(-1); if (ImGui::SliderFloat("##mv", &mv, 0, 1.6f)) audioMasterSet(mv);
+    ImGui::Separator();
+    for (int b = 0; b < 4; b++) { ImGui::PushID(b); if (ImGui::SmallButton(audioBusName(b))) selBus = b; ImGui::SameLine(90); ImGui::SetNextItemWidth(150); ImGui::SliderFloat("##v", &vol[b], 0, 1.6f);
+        float eff = (muted[b] || (soloBus >= 0 && soloBus != b)) ? 0.f : vol[b]; audioBusVol(b, eff);
+        ImGui::SameLine(); bool m = muted[b]; if (ImGui::Checkbox("M", &m)) muted[b] = m; ImGui::SameLine(); bool sl = soloBus == b; if (ImGui::Checkbox("S##s", &sl)) soloBus = sl ? b : -1;
+        char db[24]; snprintf(db, 24, "%.1f dB", vol[b] > .001f ? 20.f * log10f(vol[b]) : -60.f); ImGui::SameLine(); textC(DIM, db); ImGui::PopID(); }
+    ImGui::Separator(); ImGui::Text("%s bus effects", audioBusName(selBus));
+    float eqDb = audioBusEqGet(selBus), eqF = audioBusEqFreqGet(selBus);
+    ImGui::Text("EQ gain"); ImGui::SameLine(90); ImGui::SetNextItemWidth(200); if (ImGui::SliderFloat("##eq", &eqDb, -12, 12)) audioBusEq(selBus, eqDb, eqF);
+    float lfr = log10f(std::max(eqF, 20.f)); ImGui::Text("EQ freq"); ImGui::SameLine(90); ImGui::SetNextItemWidth(200); if (ImGui::SliderFloat("##eqf", &lfr, 1.7f, 4.08f)) audioBusEq(selBus, eqDb, powf(10.f, lfr));
+    float wet = audioBusVerbGet(selBus); ImGui::Text("Reverb"); ImGui::SameLine(90); ImGui::SetNextItemWidth(200); if (ImGui::SliderFloat("##wb", &wet, 0, 1)) audioBusVerb(selBus, wet);
+    ImGui::Separator(); textC(TXT, "Snapshots"); textC(DIM, " (bus level/EQ/reverb -> content/audio/snapshots.json)");
+    ImGui::SetNextItemWidth(170); ImGui::InputTextWithHint("##sn", "Snapshot name", snapName, sizeof snapName); ImGui::SameLine();
+    if (ImGui::Button("Capture") && snapName[0]) { audioSnapshot(snapName); saveSnaps(); }
+    ImGui::SameLine(); ImGui::Text("Fade"); ImGui::SameLine(); ImGui::SetNextItemWidth(100); ImGui::SliderFloat("##fd", &fadeSec, .05f, 5.f);
+    auto names = audioSnapshotNames();
+    if (names.empty()) textC(DIM, "No snapshots yet — set levels, type a name, Capture.");
+    for (auto& n : names) { ImGui::PushID(n.c_str()); ImGui::Text("%s", n.c_str()); ImGui::SameLine(250); if (ImGui::SmallButton("Apply")) audioApplySnapshot(n, fadeSec); ImGui::SameLine(); if (ImGui::SmallButton("Delete")) { audioSnapshotDelete(n); saveSnaps(); } ImGui::PopID(); }
+    ImGui::Separator(); textC(DIM, "Buses route: gain -> EQ -> reverb -> limiter. M mutes, S solos (editor level state).");
 } ImGui::End(); }
 static void savedWin() { if (!ed.showSaved) return; ImGui::SetNextWindowSize({540, 340}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FLOPPY_DISK "  Saved Data###saved", &ed.showSaved)) {
     textC(DIM, "Save slots in saves/ (written by save.write(slot) in game).");

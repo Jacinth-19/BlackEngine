@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
 #ifdef BLACK_EDITOR
     editorStyle();
 #endif
-    ImGui_ImplGlfw_InitForVulkan(win, true); ui.init(14); if (mobile || project.quality == "mobile") { auto& q = renderer.quality; q.mobile = true; q.shadowSize = 1024; q.pcf = 4; q.fsr = 2; q.fsrSharp = 0.25f; }   /* --mobile or the build profile quality preset; same settings as the Android player */ if (!renderer.init()) return 1;  if (clothTest) return clothSelfTest((root / "tools/cloth_reference.json").string()) ? 0 : 2; crashInit(project.name); platformInit(project.name); audioInit(); if (level.empty()) level = project.startLevel;
+    ImGui_ImplGlfw_InitForVulkan(win, true); ui.init(14); if (mobile || project.quality == "mobile") { auto& q = renderer.quality; q.mobile = true; q.shadowSize = 1024; q.pcf = 4; q.fsr = 2; q.fsrSharp = 0.25f; }   /* --mobile or the build profile quality preset; same settings as the Android player */ if (!renderer.init()) return 1;  if (clothTest) return clothSelfTest((root / "tools/cloth_reference.json").string()) ? 0 : 2; crashInit(project.name); platformInit(project.name); audioInit(); audioSnapshotsLoadJSON(readText("audio/snapshots.json")); if (level.empty()) level = project.startLevel;
 #ifdef BLACK_EDITOR
     editorInit(win, level, select, play);
 #else

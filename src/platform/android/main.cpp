@@ -28,7 +28,7 @@ bool start() {
     int w = ANativeWindow_getWidth(host.app->window), h = ANativeWindow_getHeight(host.app->window); gpu.createSwap(w, h);
     if (project.quality != "desktop") { auto& q = renderer.quality; q.mobile = true; q.shadowSize = 1024; q.pcf = 4; q.scale = std::min(1.f, 720.f / h); q.fsr = 2; q.fsrSharp = 0.25f; }   // build-profile quality preset (default: mobile)
     ImGui::CreateContext(); auto& io = ImGui::GetIO(); io.IniFilename = nullptr; io.DisplaySize = {(float)w, (float)h};
-    ui.init(14); if (!renderer.init()) return false; crashInit(project.name); platformInit(project.name); audioInit(); touchPad.enabled = true; touchPad.W = w; touchPad.H = h; if (!project.mainMenu) { world.load(project.startLevel); world.play(); }   // otherwise the main-menu shell loads a scene on Play
+    ui.init(14); if (!renderer.init()) return false; crashInit(project.name); platformInit(project.name); audioInit(); audioSnapshotsLoadJSON(readText("audio/snapshots.json")); touchPad.enabled = true; touchPad.W = w; touchPad.H = h; if (!project.mainMenu) { world.load(project.startLevel); world.play(); }   // otherwise the main-menu shell loads a scene on Play
     return true;
 }
 void onCmd(android_app* app, int32_t cmd) {

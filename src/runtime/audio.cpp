@@ -238,6 +238,12 @@ void audioApplySnapshot(const std::string& name, float fadeSec) {
     auto it = snaps.find(name); if (it == snaps.end()) { LOGW("audio: unknown snapshot '%s'", name.c_str()); return; }
     snapFrom = captureSnap(); snapTo = it->second; snapDur = fadeSec > 0 ? fadeSec : .001f; snapT = 0; snapActive = true;
 }
+std::vector<std::string> audioSnapshotNames() { std::vector<std::string> o; for (auto& kv : snaps) o.push_back(kv.first); return o; }
+void audioSnapshotDelete(const std::string& name) { snaps.erase(name); }
+bool audioSnapshotGet(const std::string& name, float level[4], float verb[4], float eq[4]) { auto it = snaps.find(name); if (it == snaps.end()) return false; for (int b = 0; b < NB; b++) { level[b] = it->second.level[b]; verb[b] = it->second.verb[b]; eq[b] = it->second.eq[b]; } return true; }
+float audioBusEqFreqGet(int bus) { return (bus >= 0 && bus < NB) ? buses[bus].eqFreq : 1000.f; }
+std::string audioSnapshotsJSON() { json j = json::object(); for (auto& kv : snaps) { json arr = json::array(); for (int b = 0; b < NB; b++) arr.push_back(json{{"level", kv.second.level[b]}, {"verb", kv.second.verb[b]}, {"eq", kv.second.eq[b]}}); j[kv.first] = arr; } return j.dump(2); }
+int audioSnapshotsLoadJSON(const std::string& s) { json j = json::parse(s, nullptr, false); if (!j.is_object()) return 0; int n = 0; for (auto& it : j.items()) { if (!it.value().is_array()) continue; Snap sn{}; for (int b = 0; b < NB; b++) { sn.level[b] = 1; sn.verb[b] = 0; sn.eq[b] = 0; } size_t k = 0; for (auto& e : it.value()) { if (k >= (size_t)NB) break; if (e.is_object()) { sn.level[k] = e.value("level", sn.level[k]); sn.verb[k] = e.value("verb", sn.verb[k]); sn.eq[k] = e.value("eq", sn.eq[k]); } k++; } snaps[it.key()] = sn; n++; } return n; }
 // music decks
 static int musicCur = -1;
 void audioMusic(const std::string& n, float fadeSec, float vol) {
