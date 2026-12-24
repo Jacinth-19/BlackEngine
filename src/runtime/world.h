@@ -130,6 +130,7 @@ struct World {
     std::unique_ptr<Physics> phys; std::unique_ptr<Script> script; float day = 1; vec3 wind, windPush; float gusts = 0; float acc = 0; int weather = 0; float wet = 0, cloudNow = 0, windFactor = 1, frameDt = 0; struct RainDrop { vec3 p; float sp, len, sway; }; std::vector<RainDrop> rain; void purge();
 };
 extern World world;
+std::map<std::string, std::pair<double, int>>& luaGcStatsMap(); void luaGcReset();
 struct Script {
     lua_State* L = nullptr;
     struct STimer { double t = 0, first = 0, period = 0; int ref = 0, id = 0, owner = 0; bool scaled = true, repeating = false, dead = false, invokeFn = false, fired = false; std::string invokeName; };
