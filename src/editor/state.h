@@ -49,6 +49,17 @@ static struct Ed {
     bool undoOpen = false, bkOpen = false;
     bool showHierarchy = true, showInspector = true, showAssets = true, showConsole = true, showStats = true;
     bool gameView = false, sceneTab = false; /* viewport tabs: Game (player cam) vs Scene (editor cam); neither = legacy auto */
+    /* Jasper-ported tool windows (Dec 2026 batch) */
+    bool showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false;
+    std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
+    int clipId = 0, renaming = 0; char renameBuf[128] = ""; /* hierarchy clipboard + F2 rename */
+    std::vector<std::pair<int, std::string>> checkIssues; bool checkRan = false;
+    bool refsOpen = false; std::string refsTarget; std::vector<std::string> refs;
+    bool createOpen = false, createModal = false; int createKind = 0; char createName[128] = "";
+    std::string locFile, locSaved; json locData; char locSearch[64] = ""; bool locDirty = false;
+    float mixPrev[5] = {1, 1, 1, 1, 1}; bool mixMute[5] = {};
+    std::string crashText, crashName;
+    fs::file_time_type codeMtime{};
     int layoutVariant = 0; std::string layoutName = "Default", layoutBase, layoutPendingName, layoutPendingIni;
     json layoutPendingPanels; bool layoutDirty = false, layoutConfirm = false; char layoutNameBuf[64] = "";
     std::vector<float> frameHist; std::vector<std::pair<std::string, Cam>> bk;
@@ -430,7 +441,7 @@ static void duplicate() { std::vector<int> n; for (int i : ed.sel) if (auto e = 
 static void selectAll() { ed.sel.clear(); for (auto& e : world.ents) if (!e->parent) ed.sel.push_back(e->id); }
 static void focus() { auto e = cur(); if (!e) return; vec3 lo, hi; world.bounds(*e, lo, hi); float r = std::max(.4f, length(xfDir(e->world, hi - lo)) * .5f); ed.navFrom = ed.cam.p; ed.navTo = xfPoint(e->world, (lo + hi) * .5f) - ed.cam.f() * (r * 2.2f + .3f); ed.navT = 0; }
 static std::vector<std::string>& hooks(const std::string& p) { auto it = ed.hooks.find(p); if (it == ed.hooks.end()) { static Script insp; it = ed.hooks.emplace(p, insp.inspect(p)).first; } return it->second; }
-static void openCode(const std::string& p) { ed.codePath = p; ed.code = ed.codeSaved = readText(p); ed.codeOpen = true; } static void openSg(const std::string& p) { ed.sgPath = p; ed.sg = json::parse(readText(p), nullptr, false); if (!ed.sg.is_object()) ed.sg = json::object(); if (ed.sg.contains("base") && ed.sg["base"].is_array()) for (int k = 0; k < 3; k++) if (ed.sg["base"][k].is_number()) ed.sgBase[k] = ed.sg["base"][k].get<float>(); ed.sgAmt = ed.sg.value("amt", 1.f); ed.sgRough = ed.sg.value("rough", .3f); ed.sgOpen = true; }
+static void openCode(const std::string& p) { ed.codePath = p; ed.code = ed.codeSaved = readText(p); ed.codeOpen = true; std::error_code ec; ed.codeMtime = fs::last_write_time(thumbFsPath(p), ec); } static void openSg(const std::string& p) { ed.sgPath = p; ed.sg = json::parse(readText(p), nullptr, false); if (!ed.sg.is_object()) ed.sg = json::object(); if (ed.sg.contains("base") && ed.sg["base"].is_array()) for (int k = 0; k < 3; k++) if (ed.sg["base"][k].is_number()) ed.sgBase[k] = ed.sg["base"][k].get<float>(); ed.sgAmt = ed.sg.value("amt", 1.f); ed.sgRough = ed.sg.value("rough", .3f); ed.sgOpen = true; }
 static void openGraph(const std::string& p) { ed.graphPath = p; ed.graph = json::parse(readText(p), nullptr, false); if (!ed.graph.is_object()) ed.graph = json::object(); ed.graphOpen = true; }
 static void openCtrl(const std::string& p) { ed.ctrlPath = p; ed.ctrl = json::parse(readText(p), nullptr, false); if (!ed.ctrl.is_object()) ed.ctrl = json::object(); if (!ed.ctrl.contains("states") || !ed.ctrl["states"].is_array()) ed.ctrl["states"] = json::array(); if (!ed.ctrl.contains("transitions") || !ed.ctrl["transitions"].is_array()) ed.ctrl["transitions"] = json::array(); ed.ctrlSel = 0; ed.ctrlTrSel = 0; ed.ctrlOpen = true; }
 static void openDlg(const std::string& p) { ed.dlgPath = p; ed.dlg = json::parse(readText(p), nullptr, false); if (!ed.dlg.is_object()) ed.dlg = json::object(); if (!ed.dlg.contains("nodes") || !ed.dlg["nodes"].is_object()) ed.dlg["nodes"] = json::object(); if (!ed.dlg.contains("start")) ed.dlg["start"] = "n1"; if (ed.dlg["nodes"].empty()) ed.dlg["nodes"]["n1"] = {{"speaker", ""}, {"text", ""}, {"voice", ""}, {"emotion", "neutral"}, {"next", ""}}; ed.dlgSel = ed.dlg.value("start", std::string("n1")); ed.dlgOpen = true; }

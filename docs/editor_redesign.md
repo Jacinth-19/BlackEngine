@@ -282,3 +282,45 @@ base colours, depth fog and a sky gradient derived from the level's sun position
 Cache keys for `.blevel` thumbs carry a `gameview2` suffix.
 
 **Published:** engine initial import pushed to github.com/Jacinth-19/BlackEngine.
+
+## Jasper tranche — Dec 2026 (tabs fix + editor windows port)
+
+Scene/Game viewport tabs moved from top-right (overlapping the axis gizmo) to
+top-left under the viewport toolbar, Unity-style (`viewport.inl`).
+
+Ported from JasperEngine's editor (implemented against BlackEngine APIs, not
+copied code):
+
+- **Hierarchy**: F2 inline rename (+ context menu), Ctrl+C/X/V clipboard
+  (clone-based cut/copy/paste-as-child).
+- **Assets**: back/forward folder history, Create menu (Folder, Lua Script,
+  Level, JSON, Text) with name modal and collision-safe uniquing, card
+  context menu (Find References, Copy Path).
+- **Find References** window: scans `.blevel/.lua/.json` for asset mentions.
+- **Scene Check**: component-less entities, missing model/script/texture/anim
+  graph files, camera/sky sanity. Click an issue to select the entity.
+- **Mesh Audit**: selected model/mesh/cloth stats (verts, tris, submeshes,
+  materials, joints, clips, bounds).
+- **Audio Mixer**: Master + SFX/UI/Ambience/Music bus sliders with mute
+  (live, via `audioBusVol`/`audioMasterSet`).
+- **Saved Data**: save slots from `saveListSlots()` with delete.
+- **Localization Tables**: edit `loc/*.json` keys, search, save.
+- **Test Runner**: run full CI / level validate / systems smoke from the
+  editor (output to Console).
+- **Device Profiles**: one-click presets (Intel UHD 24EU Mobile, Battery
+  saver, Balanced Auto, Desktop discrete) written to user settings.
+- **Crash Reports**: browse `crashDir()` reports.
+- **Post Presets**: Cinematic/Vibrant/Muted/Clean/Noir applied to the scene's
+  Sky entity (bloom, saturation, contrast, exposure, grain, CA).
+- **Systems**: per-component entity counts; click to select all users.
+- **Code editor**: warns when the file changed on disk (Reload / Keep mine),
+  mtime tracked on open/save.
+- **Statistics**: logical cores, physics workers, GI bake workers, current
+  background task.
+
+Still deferred (large systems from Jasper's roadmap, documented honestly):
+animation timeline/curve editing UI, terrain sculpting + foliage painting,
+particle/VFX graph designers, skinning-weight painting, model import-settings
+UI, prefab authoring/instances, and multi-scene editing. These need runtime
+features (timeline tracks, terrain brushes, weight buffers) beyond an editor
+pass; the editor windows above are all backed by working engine APIs today.
