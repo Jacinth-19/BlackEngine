@@ -113,7 +113,7 @@ struct Entity {
     template <class T> T* get() const { return (T*)c[T::ID].get(); } template <class T> T& add() { if (!c[T::ID]) c[T::ID] = std::make_unique<T>(); return *(T*)c[T::ID].get(); }
 };
 struct RayHit { bool hit = false; float t = 0; vec3 p, n; int ent = 0; };
-struct Input { vec2 move, look; uint32_t down = 0, pressed = 0; bool touch = false; float rumL = 0, rumR = 0; void begin() { pressed = 0; look = {}; } };
+struct Input { vec2 move, look; uint32_t down = 0, pressed = 0; bool touch = false; float rumL = 0, rumR = 0; struct TPoint { int id = -1, phase = 3; vec2 pos, delta, norm; }; /* phase: 0 began, 1 moved, 2 ended, 3 stationary */ std::vector<TPoint> touches; void begin() { pressed = 0; look = {}; touches.clear(); } };
 enum Btn { B_FIRE = 1, B_JUMP = 2, B_AIM = 4, B_SPRINT = 8, B_RESTART = 16, B_INTERACT = 32, B_OUTFIT = 64, B_PAUSE = 128 };
 struct HudCmd { int kind; float x, y, w, h, size, align; uint32_t col, col2; std::string text; float frac; };
 struct Physics; struct Script; struct Audio;

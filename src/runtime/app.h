@@ -17,7 +17,7 @@ struct Project {
     bool hasDefine(const std::string& n) const { for (auto& d : defines) if (d == n) return true; return false; }
 };
 struct Ui { ImFont *regular = nullptr, *semi = nullptr, *mono = nullptr, *fill = nullptr; void init(float px); void shutdown(); void begin(); void render(VkCommandBuffer c); };
-struct TouchPad { struct P { int id = -1; vec2 at, start, last; int role = 0; }; P pts[8]; vec2 stick; uint32_t bits = 0, prev = 0; bool enabled = false; void event(int id, int phase, float x, float y); void apply(Input& in, float w, float h); void draw(ImDrawList* d, float w, float h); vec2 look; float W = 1, H = 1; };  // phase 0 down, 1 move, 2 up
+struct TouchPad { struct P { int id = -1; vec2 at, start, last; int role = 0, phase = 3; bool moved = false; }; P pts[8]; vec2 stick; uint32_t bits = 0, prev = 0; bool enabled = false; void event(int id, int phase, float x, float y); void apply(Input& in, float w, float h); void draw(ImDrawList* d, float w, float h); vec2 look; float W = 1, H = 1; };  // phase 0 down, 1 move, 2 up
 // On-screen performance readout, and a test that finds how many cloth points this device can move.
 struct Perf { bool open = false, icon = false; void frame(float dt); void draw(ImDrawList* d, float w, float h); bool tap(float x, float y); void startTest(); bool testing() const { return stage >= 0; }
     float fps = 0, worst = 0; private: int stage = -1; float t = 0, sum = 0, cloth = 0, acc = 0, peak = 0; int n = 0, cn = 0; struct Row { int points; float ms, cloth; }; std::vector<Row> rows; std::string verdict; void build(); void finish(); };
