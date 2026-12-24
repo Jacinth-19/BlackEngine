@@ -310,10 +310,14 @@ void World::animate(Entity& e, float dt) {
                 float ang = std::clamp(length(sp->swayO) * 2.2f, 0.f, .07f) * sp->sway;
                 if (ang > 1e-4f) { vec3 ax = normalize(cross({0, 1, 0}, sp->swayO)); R.rot(s2, axisAngle(ax, ang)); int hd = J("Head"); if (hd >= 0) R.rot(hd, axisAngle(ax, -ang * .6f)); } } }
         float dampK = std::exp(-sp->damping * dt);
+        struct ColS { vec3 c; float r; }; ColS cols[4]; int ncol = 0;
+        for (int ci = 0; ci < 4; ci++) { if (sp->colRad[ci] <= 0) continue; if (sp->colBone[ci].empty()) { cols[ncol++] = {sp->colOff[ci], sp->colRad[ci]}; /* body collider: offset in model (rig) space, same space as verlet points */ } else { int j = m->joint(sp->colBone[ci]); if (j >= 0 && j < (int)R.G.size()) cols[ncol++] = {R.P[j] + rotate(R.G[j], sp->colOff[ci]), sp->colRad[ci]}; } }
         for (int sub = 0; sub < 2; sub++) for (auto& r : sp->rt) { if (r.joint < 0) continue; vec3 anchor = R.P[r.parent];
             if (!r.init) { r.cur = R.P[r.joint]; r.prev = r.cur; r.prevA = anchor; r.init = true; }
             vec3 vel = (r.cur - r.prev) * dampK; vec3 nw = r.cur + vel + (anchor - r.prevA) * sp->stiffness + vec3{0, -9.8f * sp->gravity * dt * dt, 0};
-            r.prev = r.cur; r.cur = nw; vec3 d = r.cur - anchor; float L = length(d); if (L > 1e-6f) r.cur = anchor + d * (r.len / L); r.prevA = anchor; }
+            r.prev = r.cur; r.cur = nw; vec3 d = r.cur - anchor; float L = length(d); if (L > 1e-6f) r.cur = anchor + d * (r.len / L);
+            for (int ci = 0; ci < ncol; ci++) { vec3 cd = r.cur - cols[ci].c; float cl = length(cd); if (cl > 1e-6f && cl < cols[ci].r) r.cur = cols[ci].c + cd * (cols[ci].r / cl); }
+            { vec3 d2 = r.cur - anchor; float L2 = length(d2); if (L2 > 1e-6f) r.cur = anchor + d2 * (r.len / L2); } r.prevA = anchor; }
         for (auto& r : sp->rt) { if (!r.init || r.joint < 0) continue; vec3 anchor = R.P[r.parent]; vec3 dn = R.P[r.joint] - anchor, dw = r.cur - anchor; if (length(dn) > 1e-6f && length(dw) > 1e-6f) R.setGlobal(r.joint, normalize(fromTo(dn, dw) * R.G[r.joint]), 1); } }
     if (auto h = e.get<CHair>()) { mat4 hm; int SG = std::clamp(h->segments, 2, 8), S = std::clamp(h->strands, 1, 64);
         if (sockets(e, "Head", hm)) { vec3 hc = xfPoint(hm, {0, .11f, 0});

@@ -68,9 +68,11 @@ struct CDecal : Component { COMP(CDecal, C_DECAL, "Decal") std::string texture; 
 // under gravity + inertia on top of the animated pose. Blank bone list auto-detects
 // Hair/Breast/Skirt/Scarf/Tie/*_End bones. Body sway adds a soft torso/head lag.
 struct CSprings : Component { COMP(CSprings, C_SPRINGS, "Spring Bones") std::string bones; float stiffness = .9f, damping = 10, gravity = 1, sway = .5f;
+    std::string colBone[4]; vec3 colOff[4]{}; float colRad[4] = {}; /* collision spheres: bone name (blank = body), local offset, radius (0 = off) */
     struct RT { int joint = -1, parent = -1; vec3 cur, prev, prevA; float len = 0; bool init = false; };
     std::vector<RT> rt; std::string sig; vec3 swayV{}, swayO{}, swayA{}; bool swayInit = false;
-    void visit(Visitor& v) override { v.f("Bones (blank = auto)", bones); v.f("Stiffness", stiffness, 0, 1, .01f); v.f("Damping", damping, 0, 40, .5f); v.f("Gravity", gravity, 0, 3, .05f); v.f("Body sway", sway, 0, 1, .01f); } };
+    void visit(Visitor& v) override { v.f("Bones (blank = auto)", bones); v.f("Stiffness", stiffness, 0, 1, .01f); v.f("Damping", damping, 0, 40, .5f); v.f("Gravity", gravity, 0, 3, .05f); v.f("Body sway", sway, 0, 1, .01f);
+        for (int i = 0; i < 4; i++) { char nb[40], no[40], nr[40]; snprintf(nb, 40, "Collider bone %d", i + 1); snprintf(no, 40, "Collider offset %d", i + 1); snprintf(nr, 40, "Collider radius %d", i + 1); v.f(nb, colBone[i]); v.f(no, colOff[i]); v.f(nr, colRad[i], 0, 1, .01f); } } };
 // CPU verlet hair strands anchored to the Head bone, drawn as tapered streaks.
 // Identity + personality seed for the Lua NPC brain (scripts/npc.lua):
 // traits shape temperament/curiosity-driven behaviour and witness memory.
