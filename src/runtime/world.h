@@ -15,7 +15,7 @@ using json = nlohmann::json;
 struct Visitor {
     virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
@@ -82,6 +82,7 @@ struct CPath : Component { COMP(CPath, C_PATH, "Spline Path") bool closed = fals
 // Local fog volume: while the camera is inside the entity's box, fog density
 // is raised to at least Density (see World::applySky).
 struct CVolume : Component { COMP(CVolume, C_VOLUME, "Fog Volume") float density = .45f; vec3 color{.72f, .8f, .88f}; void visit(Visitor& v) override { v.f("Density", density, 0, 1, .01f); v.f("Color", color, true); } };
+struct CPostVol : Component { COMP(CPostVol, C_POSTVOL, "Post Volume") float priority = 0, weight = 1; bool sphere = false; float bloom = .8f, saturation = 1.08f, contrast = 1.04f, exposure = 1, grain = 1, ca = 0, fog = 1; void visit(Visitor& v) override { v.f("Priority", priority, -100, 100, 1); v.f("Weight", weight, 0, 1, .01f); v.f("Sphere", sphere); v.f("Bloom", bloom, 0, 3, .01f); v.f("Saturation", saturation, 0, 2, .01f); v.f("Contrast", contrast, 0, 2, .01f); v.f("Exposure", exposure, .05f, 4, .01f); v.f("Grain", grain, 0, 4, .01f); v.f("Chromatic aberration", ca, 0, .05f, .0005f); v.f("Fog", fog, 0, 4, .01f); } };
 struct CHair : Component { COMP(CHair, C_HAIR, "Hair Strands") int strands = 28, segments = 6; float len = .32f, radius = .115f; vec3 color{.16f, .1f, .07f};
     struct Strand { vec3 anchor{}; vec3 p[8], q[8]; };
     std::vector<Strand> rt; bool init = false;
