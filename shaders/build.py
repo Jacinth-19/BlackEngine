@@ -34,7 +34,7 @@ MOBILE = [("int steps = 16;", "int steps = 6;"), ("step <= 3", "step <= 2"), ("f
 def comp(src, out, stage, defs=()):
     r = subprocess.run([str(glslc), "-O", "--target-env=vulkan1.1", f"-fshader-stage={stage}", *[f"-D{d}" for d in defs], "-I", str(H), str(src), "-o", str(OUT / out)], capture_output=True, text=True)
     if r.returncode: sys.exit(r.stderr)
-for n, s in (("mesh.vert", "vert"), ("mesh.frag", "frag"), ("shadow.frag", "frag"), ("fullscreen.vert", "vert"), ("env.frag", "frag"), ("fxaa.frag", "frag"), ("fsr_easu.frag", "frag"), ("fsr_rcas.frag", "frag"), ("taa.frag", "frag"), ("bloom.frag", "frag"), ("color.vert", "vert"), ("color.frag", "frag"), ("cloth_mesh.comp", "comp"), ("cloth_poke.comp", "comp"), ("hull.vert", "vert"), ("hull.frag", "frag"), ("ocean.vert", "vert"), ("ocean.frag", "frag")): comp(H / n, n + ".spv", s)
+for n, s in (("mesh.vert", "vert"), ("mesh.frag", "frag"), ("shadow.frag", "frag"), ("fullscreen.vert", "vert"), ("env.frag", "frag"), ("fxaa.frag", "frag"), ("fsr_easu.frag", "frag"), ("fsr_rcas.frag", "frag"), ("taa.frag", "frag"), ("bloom.frag", "frag"), ("color.vert", "vert"), ("color.frag", "frag"), ("cloth_mesh.comp", "comp"), ("cloth_poke.comp", "comp"), ("hull.vert", "vert"), ("hull.frag", "frag"), ("ocean.vert", "vert"), ("ocean.frag", "frag"), ("sprite.vert", "vert"), ("sprite.frag", "frag")): comp(H / n, n + ".spv", s)
 comp(H / "mesh.vert", "shadow.vert.spv", "vert", ["SHADOW"])
 with tempfile.TemporaryDirectory() as t:
     for f in sorted((H / "user").iterdir()):

@@ -302,7 +302,7 @@ COMPONENT_NAMES = ["Mesh", "Model Instance", "Animator", "Foot IK", "Attach to b
                    "Breakable Glass", "Script", "Cloth", "PCG Building", "VFX Emitter",
                    "Video Screen", "Terrain", "Decal", "Spring Bones", "Hair Strands",
                    "NPC Brain", "Spline Path", "Fog Volume", "Ocean", "Post Volume",
-                   "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint"]  # mirror componentName() in src/runtime/world.cpp
+                   "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite"]  # mirror componentName() in src/runtime/world.cpp
 
 
 def _project_path(project):

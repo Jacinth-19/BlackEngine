@@ -13,14 +13,14 @@ namespace blk {
 using json = nlohmann::json;
 // One visitor describes each component once; level IO, the inspector and Lua get/set all run through it.
 struct Visitor {
-    virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
+    virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, int& v) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
 #define COMP(T, I, N) static constexpr int ID = I; int id() const override { return I; } const char* name() const override { return N; }
-extern const char* SHAPES[7]; extern const char* SHADINGS[8]; extern const char* LIGHTTYPES[3];
+extern const char* SHAPES[7]; extern const char* SHADINGS[8]; extern const char* LIGHTTYPES[3]; extern const char* SPRFILTERS[2];
 struct CMesh : Component { COMP(CMesh, C_MESH, "Mesh") int shape = 0; std::string texture, graph; float graphFresnel = .45f; vec3 color{.8f, .8f, .8f}; float roughness = 1, metallic = 1, tiling = 2, normalStrength = 1; vec3 emissive; float glow = 0; int shading = 0; float opacity = 1, dissolve = 0; bool shadows = true; std::shared_ptr<GenMesh> gen; MaterialGpu gpu; std::string sig; void visit(Visitor& v) override; };
 struct CModel : Component { COMP(CModel, C_MODEL, "Model Instance") std::string path; vec3 tint{1, 1, 1}; bool shadows = true; void visit(Visitor& v) override { v.f("Path", path, "bmdl"); v.f("Tint", tint, true); v.f("Cast shadows", shadows); } };
 struct AnimLayer { std::string clip; float weight = 0, time = 0; };
@@ -40,6 +40,8 @@ struct CCamera : Component { COMP(CCamera, C_CAMERA, "Camera") float fov = 60, n
 extern const char* BODYTYPES[3]; extern const char* LIGHTTYPES[3];
 extern const char* JOINTTYPES[6]; extern const char* JOINTAXES[3];
 struct CBody : Component { COMP(CBody, C_BODY, "Rigid Body") int type = 0; float mass = 10, friction = .7f, bounce = .1f; bool box = false, interpolate = false; vec3 com{}; uint32_t body = 0xffffffff; mat4 prevM{}; bool hasM = false; /* runtime interpolation state */ void visit(Visitor& v) override { v.f("Type", type, BODYTYPES, 3); v.f("Simple box", box); v.f("Mass", mass, .01f, 5000, .1f); v.f("Friction", friction, 0, 2); v.f("Bounce", bounce, 0, 1); v.f("Interpolate", interpolate); v.f("Center of mass", com); } };
+struct CSprite : Component { COMP(CSprite, C_SPRITE, "Sprite") std::string path; vec3 color{1, 1, 1}; float opacity = 1, width = 1, height = 1, pivotX = .5f, pivotY = .5f; bool flipX = false, flipY = false; float rectX = 0, rectY = 0, rectW = 1, rectH = 1; int layer = 0, order = 0, filter = 0;
+    void visit(Visitor& v) override { v.f("Texture", path, "btex"); v.f("Color", color, true); v.f("Opacity", opacity, 0, 1, .01f); v.f("Width (m)", width, 0, 1000, .01f); v.f("Height (m)", height, 0, 1000, .01f); v.f("Pivot X", pivotX, 0, 1, .01f); v.f("Pivot Y", pivotY, 0, 1, .01f); v.f("Flip X", flipX); v.f("Flip Y", flipY); v.f("Filter", filter, SPRFILTERS, 2); v.f("Layer", layer); v.f("Order", order); v.f("Rect X", rectX, 0, 1, .001f); v.f("Rect Y", rectY, 0, 1, .001f); v.f("Rect W", rectW, 0, 1, .001f); v.f("Rect H", rectH, 0, 1, .001f); } };
 struct CJoint : Component { COMP(CJoint, C_JOINT, "Joint") int type = 0; std::string connected; vec3 anchor{}, connAnchor{}; vec3 axis{0, 0, 1};
     bool useLimits = false; float limMin = -90, limMax = 90; bool motor = false; float motorSpeed = 90, motorForce = 1000;
     float springRest = -1, springFreq = 0, springDamp = .5f;
