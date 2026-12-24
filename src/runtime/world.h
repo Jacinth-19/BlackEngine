@@ -15,7 +15,7 @@ using json = nlohmann::json;
 struct Visitor {
     virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
@@ -38,7 +38,23 @@ struct CSky : Component { COMP(CSky, C_SKY, "Sky and sun") float time = 16.5f, y
 struct COcean : Component { COMP(COcean, C_OCEAN, "Ocean") float amplitude = 1, wavelength = 60, speed = 1, steepness = 1, fresnel = 1, foam = 1, opacity = .92f, reflectivity = 1; vec3 deepColor{.004f, .09f, .16f}, shallowColor{.05f, .45f, .55f}; void visit(Visitor& v) override { v.f("Amplitude", amplitude, 0, 5, .01f); v.f("Wavelength (m)", wavelength, 2, 300, .5f); v.f("Wave speed", speed, 0, 4, .01f); v.f("Steepness", steepness, 0, 2, .01f); v.f("Deep color", deepColor, true); v.f("Shallow color", shallowColor, true); v.f("Fresnel", fresnel, 0, 3, .01f); v.f("Foam", foam, 0, 2, .01f); v.f("Opacity", opacity, 0, 1, .01f); v.f("Reflectivity", reflectivity, 0, 2, .01f); } };
 struct CCamera : Component { COMP(CCamera, C_CAMERA, "Camera") float fov = 60, nearZ = .08f, farZ = 400; void visit(Visitor& v) override { v.f("Field of view", fov, 20, 110, .2f); v.f("Near", nearZ, .01f, 5); v.f("Far", farZ, 10, 5000, 1); } };
 extern const char* BODYTYPES[3]; extern const char* LIGHTTYPES[3];
+extern const char* JOINTTYPES[6]; extern const char* JOINTAXES[3];
 struct CBody : Component { COMP(CBody, C_BODY, "Rigid Body") int type = 0; float mass = 10, friction = .7f, bounce = .1f; bool box = false, interpolate = false; vec3 com{}; uint32_t body = 0xffffffff; mat4 prevM{}; bool hasM = false; /* runtime interpolation state */ void visit(Visitor& v) override { v.f("Type", type, BODYTYPES, 3); v.f("Simple box", box); v.f("Mass", mass, .01f, 5000, .1f); v.f("Friction", friction, 0, 2); v.f("Bounce", bounce, 0, 1); v.f("Interpolate", interpolate); v.f("Center of mass", com); } };
+struct CJoint : Component { COMP(CJoint, C_JOINT, "Joint") int type = 0; std::string connected; vec3 anchor{}, connAnchor{}; vec3 axis{0, 0, 1};
+    bool useLimits = false; float limMin = -90, limMax = 90; bool motor = false; float motorSpeed = 90, motorForce = 1000;
+    float springRest = -1, springFreq = 0, springDamp = .5f;
+    int tm[3] = {2, 2, 2}; float tl[3] = {1, 1, 1}; int rm[3] = {2, 2, 2}; float rl[3] = {45, 45, 45}; /* Configurable (SixDOF) per-axis modes: 0 free, 1 limited, 2 locked; limits m / deg */
+    float friction = 0, breakForce = 0, breakTorque = 0; bool broken = false; void* con = nullptr; /* runtime constraint */
+    void visit(Visitor& v) override { v.f("Joint Type", type, JOINTTYPES, 6); v.f("Connected Body (blank = world)", connected); v.f("Anchor", anchor); v.f("Connected Anchor", connAnchor);
+        if (type == 1 || type == 2) { v.f("Axis", axis); v.f("Use Limits", useLimits);
+            if (type == 1) { v.f("Limit Min (deg)", limMin, -180, 0, .5f); v.f("Limit Max (deg)", limMax, 0, 180, .5f); } else { v.f("Limit Min (m)", limMin, -100, 0, .05f); v.f("Limit Max (m)", limMax, 0, 100, .05f); }
+            v.f("Spring Freq (0 = hard limits)", springFreq, 0, 20, .1f); v.f("Spring Damp", springDamp, 0, 2, .05f);
+            v.f("Motor", motor); v.f("Motor Target Speed", motorSpeed, -720, 720, 1); v.f("Motor Max Force/Torque", motorForce, 1, 1e6, 10); }
+        if (type == 3) { v.f("Rest Length (-1 = auto)", springRest, -1, 100, .05f); v.f("Spring Frequency (Hz)", springFreq, .01f, 20, .1f); v.f("Spring Damping", springDamp, 0, 2, .05f); }
+        if (type == 5) { v.f("TX Mode", tm[0], JOINTAXES, 3); v.f("TX Limit (m)", tl[0], 0, 100, .05f); v.f("TY Mode", tm[1], JOINTAXES, 3); v.f("TY Limit (m)", tl[1], 0, 100, .05f); v.f("TZ Mode", tm[2], JOINTAXES, 3); v.f("TZ Limit (m)", tl[2], 0, 100, .05f);
+            v.f("RX Mode", rm[0], JOINTAXES, 3); v.f("RX Limit (deg)", rl[0], 0, 180, .5f); v.f("RY Mode", rm[1], JOINTAXES, 3); v.f("RY Limit (deg)", rl[1], 0, 180, .5f); v.f("RZ Mode", rm[2], JOINTAXES, 3); v.f("RZ Limit (deg)", rl[2], 0, 180, .5f);
+            v.f("Limits Spring Freq (Hz)", springFreq, 0, 20, .1f); v.f("Limits Spring Damp", springDamp, 0, 2, .05f); }
+        v.f("Max Friction", friction, 0, 1e6, .5f); v.f("Break Force (0 = never)", breakForce, 0, 1e7, 10); v.f("Break Torque (0 = never)", breakTorque, 0, 1e7, 10); v.f("Broken", broken); } };
 struct CCharacter : Component { COMP(CCharacter, C_CHARACTER, "Character") float radius = .26f, height = 1.6f, maxSlope = 48, stepUp = .38f, gravity = 20, mass = 55; vec3 shove; /* speed given by cloth, dies out */ void* ctl = nullptr; vec3 want, vel; bool grounded = false; float jump = 0; ~CCharacter(); void visit(Visitor& v) override { v.f("Radius", radius, .05f, 2); v.f("Height", height, .2f, 4); v.f("Max slope", maxSlope, 0, 89, .5f); v.f("Step up", stepUp, 0, 1); v.f("Gravity", gravity, 0, 60, .1f); v.f("Mass", mass, 1, 1000, .5f); } };
 struct CGlass : Component { COMP(CGlass, C_GLASS, "Breakable Glass") float strength = 1, shardLife = 9; int density = 26; bool broken = false; void visit(Visitor& v) override { v.f("Strength", strength, 0, 100, .1f); float d = (float)density; v.f("Shard density", d, 6, 60, 1); density = (int)d; v.f("Shard lifetime", shardLife, 1, 60, .1f); } };
 extern const char* CLOTHSHAPES[3]; extern const char* CLOTHPINS[6]; extern const char* FABRICS[8];

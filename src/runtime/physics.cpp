@@ -4,6 +4,11 @@
 #include "runtime/cloth.h"
 #include <Jolt/Physics/Collision/ManifoldBetweenTwoFaces.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/FixedConstraint.h>
+#include <Jolt/Physics/Constraints/HingeConstraint.h>
+#include <Jolt/Physics/Constraints/SliderConstraint.h>
+#include <Jolt/Physics/Constraints/DistanceConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <thread>
 #include <map>
 #include <cstdarg>
@@ -143,6 +148,120 @@ void ragdollSync(World& w) {
         auto it = ragdolls.find(e.id); if (it == ragdolls.end()) continue; RagdollRt& rt = it->second;
         if (rg->wpos.size() != rt.bodies.size()) { rg->wpos.assign(rt.bodies.size(), {}); rg->wquat.assign(rt.bodies.size(), {}); }
         for (size_t j = 0; j < rt.bodies.size(); j++) { mat4 m; JPH::Mat44 t = w.phys->sys.GetBodyInterface().GetWorldTransform(rt.bodies[j]); t.StoreFloat4x4((JPH::Float4*)m.m); quat bq = matQuat(m); rg->wpos[j] = m.pos() + rotate(bq, vec3{0, rt.endOff[j], 0}); rg->wquat[j] = normalize(bq * rt.delta[j]); } }
+}
+
+// ---------------------------------------------------------------- joints
+// Authored joints (CJoint): built lazily once both bodies exist, validated
+// every frame (body ids carry sequence numbers, so a destroyed+recreated
+// body is detected and the constraint rebuilt), torn down when the owning
+// entity dies or loses the component, and force-broken when the accumulated
+// constraint impulse for the step exceeds the authored break force/torque.
+// Jolt lambdas are impulses: lambda ~= F * dt with our fixed 1/60 step.
+struct JointRt { JPH::Constraint* con = nullptr; JPH::BodyID id1, id2; bool has2 = false, warned = false; };
+static std::map<int, JointRt> joints;
+static void jointDestroy(Physics& P, JointRt& r, CJoint* j) { if (r.con) { P.sys.RemoveConstraint(r.con); r.con->Release(); r.con = nullptr; } if (j) j->con = nullptr; }
+static bool jointCom(Physics& P, JPH::BodyID id, vec3& pos, quat& rot) { JPH::BodyLockRead l(P.sys.GetBodyLockInterface(), id); if (!l.Succeeded()) return false; pos = V3(JPH::Vec3(l.GetBody().GetPosition())); auto q = l.GetBody().GetRotation(); rot = {q.GetX(), q.GetY(), q.GetZ(), q.GetW()}; return true; }
+static bool jointValid(Physics& P, JPH::BodyID id) { if (!P.sys.GetBodyInterface().IsAdded(id)) return false; JPH::BodyLockRead l(P.sys.GetBodyLockInterface(), id); return l.Succeeded() && l.GetBody().GetID() == id; }
+static void jointBuild(World& w, Entity& e, CJoint& j, JointRt& rt) {
+    Physics& P = *w.phys; auto& bi = P.sys.GetBodyInterface();
+    auto* ob = e.get<CBody>(); if (!ob || ob->body == 0xffffffff) return;
+    JPH::BodyID id2(ob->body);
+    vec3 pos2, wA2 = xfPoint(e.world, j.anchor); quat q2;
+    if (!jointCom(P, id2, pos2, q2)) return;
+    Entity* ce = nullptr; JPH::BodyID id1; bool has2 = !j.connected.empty();
+    vec3 pos1{}, wA1 = xfPoint(e.world, j.connAnchor), mt1{}; quat q1{};
+    JPH::EMotionType m2 = JPH::EMotionType::Static;
+    { JPH::BodyLockRead l(P.sys.GetBodyLockInterface(), id2); if (l.Succeeded()) m2 = l.GetBody().GetMotionType(); }
+    JPH::EMotionType m1 = JPH::EMotionType::Static;
+    if (has2) {
+        ce = w.find(j.connected);
+        if (!ce) { if (!rt.warned) { LOGW("[joint] %s: connected body '%s' not found (joint idle)", e.name.c_str(), j.connected.c_str()); rt.warned = true; } return; }
+        auto* cb = ce->get<CBody>(); if (!cb || cb->body == 0xffffffff) return;
+        id1 = JPH::BodyID(cb->body);
+        if (!jointCom(P, id1, pos1, q1)) return;
+        { JPH::BodyLockRead l(P.sys.GetBodyLockInterface(), id1); if (l.Succeeded()) m1 = l.GetBody().GetMotionType(); }
+        wA1 = xfPoint(ce->world, j.connAnchor);
+    }
+    if (m1 != JPH::EMotionType::Dynamic && m2 != JPH::EMotionType::Dynamic) { if (!rt.warned) { LOGW("[joint] %s: needs a dynamic body on at least one side (joint idle)", e.name.c_str()); rt.warned = true; } return; }
+    vec3 p1 = rotate(conj(q1), wA1 - pos1), p2 = rotate(conj(q2), wA2 - pos2);
+    vec3 axisW = rotate(matQuat(e.world), j.axis); if (length(axisW) < 1e-6f) axisW = {0, 0, 1}; axisW = normalize(axisW);
+    vec3 ref = std::fabs(axisW.y) < .9f ? vec3{0, 1, 0} : vec3{1, 0, 0}; vec3 nW = normalize(cross(axisW, ref));
+    vec3 a1 = rotate(conj(q1), axisW), a2 = rotate(conj(q2), axisW), n1 = rotate(conj(q1), nW), n2 = rotate(conj(q2), nW);
+    JPH::Constraint* con = nullptr;
+    auto build = [&](JPH::Body& B1, JPH::Body& B2) {
+        auto soft = [&] { return JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping, j.springFreq, j.springDamp); };
+        switch (j.type) {
+        case 0: { JPH::FixedConstraintSettings s; s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM; s.mPoint1 = J3(p1); s.mPoint2 = J3(p2);
+            s.mAxisX1 = JPH::Vec3::sAxisX(); s.mAxisY1 = JPH::Vec3::sAxisY(); s.mAxisX2 = JPH::Vec3::sAxisX(); s.mAxisY2 = JPH::Vec3::sAxisY(); con = s.Create(B1, B2); break; }
+        case 1: { JPH::HingeConstraintSettings s; s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM; s.mPoint1 = J3(p1); s.mPoint2 = J3(p2);
+            s.mHingeAxis1 = J3(a1); s.mNormalAxis1 = J3(n1); s.mHingeAxis2 = J3(a2); s.mNormalAxis2 = J3(n2);
+            if (j.useLimits) { s.mLimitsMin = std::clamp(j.limMin * DEG, -JPH_PI, 0.f); s.mLimitsMax = std::clamp(j.limMax * DEG, 0.f, JPH_PI); if (j.springFreq > 0) s.mLimitsSpringSettings = soft(); }
+            if (j.motor) s.mMotorSettings.SetTorqueLimit(std::max(j.motorForce, 0.f));
+            s.mMaxFrictionTorque = j.friction; con = s.Create(B1, B2);
+            if (j.motor && con) { auto* hc = (JPH::HingeConstraint*)con; hc->SetMotorState(JPH::EMotorState::Velocity); hc->SetTargetAngularVelocity(j.motorSpeed * DEG); } break; }
+        case 2: { JPH::SliderConstraintSettings s; s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM; s.mPoint1 = J3(p1); s.mPoint2 = J3(p2);
+            s.mSliderAxis1 = J3(a1); s.mNormalAxis1 = J3(n1); s.mSliderAxis2 = J3(a2); s.mNormalAxis2 = J3(n2);
+            if (j.useLimits) { s.mLimitsMin = std::min(0.f, j.limMin); s.mLimitsMax = std::max(0.f, j.limMax); if (j.springFreq > 0) s.mLimitsSpringSettings = soft(); }
+            if (j.motor) s.mMotorSettings.SetForceLimit(std::max(j.motorForce, 0.f));
+            s.mMaxFrictionForce = j.friction; con = s.Create(B1, B2);
+            if (j.motor && con) { auto* sc = (JPH::SliderConstraint*)con; sc->SetMotorState(JPH::EMotorState::Velocity); sc->SetTargetVelocity(j.motorSpeed); } break; }
+        case 3: { JPH::DistanceConstraintSettings s; s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM; s.mPoint1 = J3(p1); s.mPoint2 = J3(p2);
+            float rest = j.springRest >= 0 ? j.springRest : length(wA2 - wA1);
+            s.mMinDistance = s.mMaxDistance = std::max(rest, 1e-4f);
+            s.mLimitsSpringSettings = JPH::SpringSettings(JPH::ESpringMode::FrequencyAndDamping, j.springFreq > 0 ? j.springFreq : 1.5f, j.springDamp); con = s.Create(B1, B2); break; }
+        case 4: { JPH::PointConstraintSettings s; s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM; s.mPoint1 = J3(p1); s.mPoint2 = J3(p2); con = s.Create(B1, B2); break; }
+        default: { JPH::SixDOFConstraintSettings s; s.mSpace = JPH::EConstraintSpace::LocalToBodyCOM; s.mPosition1 = J3(p1); s.mPosition2 = J3(p2);
+            s.mAxisX1 = JPH::Vec3::sAxisX(); s.mAxisY1 = JPH::Vec3::sAxisY(); s.mAxisX2 = JPH::Vec3::sAxisX(); s.mAxisY2 = JPH::Vec3::sAxisY();
+            s.mSwingType = JPH::ESwingType::Pyramid;
+            for (int i = 0; i < 3; i++) {
+                auto ta = (JPH::SixDOFConstraintSettings::EAxis)(JPH::SixDOFConstraintSettings::TranslationX + i);
+                auto ra = (JPH::SixDOFConstraintSettings::EAxis)(JPH::SixDOFConstraintSettings::RotationX + i);
+                if (j.tm[i] == 0) s.MakeFreeAxis(ta); else if (j.tm[i] == 1) s.SetLimitedAxis(ta, -j.tl[i], j.tl[i]); else s.MakeFixedAxis(ta);
+                if (j.rm[i] == 0) s.MakeFreeAxis(ra); else if (j.rm[i] == 1) s.SetLimitedAxis(ra, -j.rl[i] * DEG, j.rl[i] * DEG); else s.MakeFixedAxis(ra);
+                s.mMaxFriction[ta] = j.friction; s.mMaxFriction[ra] = j.friction;
+                if (j.springFreq > 0) s.mLimitsSpringSettings[i] = soft();
+            }
+            con = s.Create(B1, B2); break; }
+        }
+    };
+    if (has2) { JPH::BodyLockWrite l1(P.sys.GetBodyLockInterface(), id1); JPH::BodyLockWrite l2(P.sys.GetBodyLockInterface(), id2); if (l1.Succeeded() && l2.Succeeded()) build(l1.GetBody(), l2.GetBody()); }
+    else { JPH::BodyLockWrite l2(P.sys.GetBodyLockInterface(), id2); if (l2.Succeeded()) build(JPH::Body::sFixedToWorld, l2.GetBody()); }
+    if (!con) { if (!rt.warned) { LOGW("[joint] %s: constraint creation failed", e.name.c_str()); rt.warned = true; } return; }
+    P.sys.AddConstraint(con); rt.con = con; rt.id1 = id1; rt.id2 = id2; rt.has2 = has2; j.con = con;
+    LOGI("[joint] %s: %s joint -> %s", e.name.c_str(), JOINTTYPES[j.type], has2 ? j.connected.c_str() : "world");
+}
+void jointUpdate(World& w) {
+    if (!w.phys) return;
+    Physics& P = *w.phys;
+    { std::vector<int> dead; for (auto& kv : joints) { Entity* e = w.get(kv.first); if (!e || e->dead || !e->get<CJoint>()) dead.push_back(kv.first); }
+      for (int id : dead) { Entity* e = w.get(id); jointDestroy(P, joints[id], e ? e->get<CJoint>() : nullptr); joints.erase(id); } }
+    for (auto& ep : w.ents) { Entity& e = *ep; auto* j = e.get<CJoint>(); if (!j || e.dead) continue;
+        JointRt& rt = joints[e.id];
+        if (j->broken) { jointDestroy(P, rt, j); continue; }
+        if (rt.con && !(jointValid(P, rt.id2) && (!rt.has2 || jointValid(P, rt.id1)))) jointDestroy(P, rt, j);
+        if (!rt.con) jointBuild(w, e, *j, rt);
+    }
+}
+void jointSync(World& w) {
+    if (!w.phys) return;
+    Physics& P = *w.phys;
+    for (auto& ep : w.ents) { Entity& e = *ep; auto* j = e.get<CJoint>(); if (!j || e.dead || j->broken) continue;
+        auto it = joints.find(e.id); if (it == joints.end() || !it->second.con) continue;
+        JPH::Constraint* c = it->second.con; float fp = 0, ft = 0;
+        switch (j->type) {
+        case 0: { auto* x = (JPH::FixedConstraint*)c; fp = x->GetTotalLambdaPosition().Length(); ft = x->GetTotalLambdaRotation().Length(); break; }
+        case 1: { auto* x = (JPH::HingeConstraint*)c; fp = x->GetTotalLambdaPosition().Length(); ft = x->GetTotalLambdaRotation().Length(); break; }
+        case 2: { auto* x = (JPH::SliderConstraint*)c; fp = x->GetTotalLambdaPosition().Length(); ft = x->GetTotalLambdaRotation().Length(); break; }
+        case 3: fp = std::fabs(((JPH::DistanceConstraint*)c)->GetTotalLambdaPosition()); break;
+        case 4: fp = ((JPH::PointConstraint*)c)->GetTotalLambdaPosition().Length(); break;
+        default: { auto* x = (JPH::SixDOFConstraint*)c; fp = x->GetTotalLambdaPosition().Length(); ft = x->GetTotalLambdaRotation().Length(); break; }
+        }
+        float F = fp * 60.f, T = ft * 60.f; /* undo lambda ~= F * dt, dt = 1/60 */
+        if ((j->breakForce > 0 && F > j->breakForce) || (j->breakTorque > 0 && T > j->breakTorque)) {
+            LOGI("[joint] %s broke: %.0f N / %.0f Nm (limits %.0f / %.0f)", e.name.c_str(), F, T, j->breakForce, j->breakTorque);
+            j->broken = true; jointDestroy(P, it->second, j);
+        }
+    }
 }
 
 }

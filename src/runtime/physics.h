@@ -33,5 +33,5 @@ struct Physics {
     Physics(); ~Physics(); BPI bpi; OBP obp; OLP olp; std::unique_ptr<JPH::TempAllocatorImpl> tmp; std::unique_ptr<JPH::JobSystemThreadPool> jobs; JPH::PhysicsSystem sys;
     void step(World& w, float dt); void cushion(World& w, float h); void remove(uint32_t id); mat4 xf(uint32_t id);
 };
-void ragdollUpdate(World& w, float dt); void ragdollSync(World& w);
+void ragdollUpdate(World& w, float dt); void ragdollSync(World& w); void jointUpdate(World& w); void jointSync(World& w);
 }
