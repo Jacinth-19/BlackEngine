@@ -15,6 +15,9 @@ int navAgentAdd(vec3 pos, float radius, float height, float maxSpeed); // crowd 
 void navAgentTarget(int id, vec3 pos);
 vec3 navAgentPos(int id);
 void navAgentRemove(int id);
+struct NavAgentState { int state; bool partial; float speed; float desiredSpeed; int nneis; bool hasTarget; float tx, ty, tz; float vx, vy, vz; };
+bool navAgentState(int id, NavAgentState& out);       // false if no such agent
+void navAgentParams(int id, float radius, float height, float maxSpeed, float maxAccel, float separation); // live-tune a crowd agent
 void navUpdate(float dt);    // crowd step; called by World::update while playing
 void navSetDebug(bool on);
 bool navDebugOn();

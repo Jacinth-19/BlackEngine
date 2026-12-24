@@ -270,6 +270,32 @@ vec3 navAgentPos(int id) {
     return a ? vec3(a->npos[0], a->npos[1], a->npos[2]) : vec3();
 }
 void navAgentRemove(int id) { if (gCrowd && id >= 0) gCrowd->removeAgent(id); }
+bool navAgentState(int id, NavAgentState& out) {
+    if (!gCrowd || id < 0) return false;
+    auto* a = gCrowd->getAgent(id);
+    if (!a || !a->active) return false;
+    out.state = a->state; out.partial = a->partial;
+    out.speed = std::sqrt(a->vel[0] * a->vel[0] + a->vel[1] * a->vel[1] + a->vel[2] * a->vel[2]);
+    out.desiredSpeed = a->desiredSpeed; out.nneis = a->nneis;
+    out.hasTarget = a->targetState == DT_CROWDAGENT_TARGET_VALID || a->targetState == DT_CROWDAGENT_TARGET_REQUESTING;
+    out.tx = a->targetPos[0]; out.ty = a->targetPos[1]; out.tz = a->targetPos[2];
+    out.vx = a->vel[0]; out.vy = a->vel[1]; out.vz = a->vel[2];
+    return true;
+}
+void navAgentParams(int id, float radius, float height, float maxSpeed, float maxAccel, float separation) {
+    if (!gCrowd || id < 0) return;
+    auto* a = gCrowd->getEditableAgent(id);
+    if (!a) return;
+    dtCrowdAgentParams ap = a->params;
+    if (radius > .01f) ap.radius = radius;
+    if (height > .1f) ap.height = height;
+    if (maxSpeed > .01f) ap.maxSpeed = maxSpeed;
+    if (maxAccel > .01f) ap.maxAcceleration = maxAccel;
+    if (separation >= 0) ap.separationWeight = separation;
+    ap.collisionQueryRange = ap.radius * 3.f;
+    ap.pathOptimizationRange = ap.radius * 30.f;
+    gCrowd->updateAgentParameters(id, &ap);
+}
 void navUpdate(float dt) { if (gCrowd && dt > 0) gCrowd->update(dt, nullptr); }
 
 void navDrawDebug() {

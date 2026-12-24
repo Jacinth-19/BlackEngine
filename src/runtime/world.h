@@ -15,7 +15,7 @@ using json = nlohmann::json;
 struct Visitor {
     virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
@@ -80,6 +80,7 @@ struct CNpc : Component { COMP(CNpc, C_NPC, "NPC Brain") int role = 0; float wan
     void visit(Visitor& v) override { static const char* RN[] = {"Villager", "Guard", "Merchant"}; v.f("Role", role, RN, 3); v.f("Wander radius", wanderRadius, 2, 60, .5f); v.f("Temper", temper, 0, 1, .01f); v.f("Kindness", kindness, 0, 1, .01f); v.f("Courage", courage, 0, 1, .01f); v.f("Curiosity", curiosity, 0, 1, .01f); v.f("Sociability", sociability, 0, 1, .01f); v.f("Talkativeness", talkativeness, 0, 1, .01f); v.f("Perception", perception, .3f, 2, .05f); v.f("Dialogue file", dialogue, "dlg.json"); } };
 // Catmull-Rom spline whose control points are this entity's children
 // (see runtime/spline.h). Drive cameras, rails, patrol routes along it.
+struct CNavAgent : Component { COMP(CNavAgent, C_NAVAGENT, "Nav Agent") float radius = .38f, height = 1.7f, maxSpeed = 2.5f, maxAccel = 12, separation = 1.2f; std::string targetName; vec3 tgt{0, 0, 0}; bool useTargetEntity = false; int agentId = -1; void visit(Visitor& v) override { v.f("Radius", radius, .05f, 2, .01f); v.f("Height", height, .2f, 3, .05f); v.f("Max speed", maxSpeed, .1f, 20, .1f); v.f("Max acceleration", maxAccel, 1, 100, .5f); v.f("Separation weight", separation, 0, 5, .05f); v.f("Target point (x,y,z)", tgt); v.f("Target entity", useTargetEntity); v.f("Target entity name", targetName); } };
 struct CPath : Component { COMP(CPath, C_PATH, "Spline Path") bool closed = false; void visit(Visitor& v) override { v.f("Closed loop", closed); } };
 // Local fog volume: while the camera is inside the entity's box, fog density
 // is raised to at least Density (see World::applySky).
