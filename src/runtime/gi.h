@@ -3,6 +3,7 @@
 #include "runtime/gpu.h"
 #include "core/math.h"
 #include <vector>
+#include <string>
 namespace blk {
 struct World;
 struct GiStats { int probes = 0, tris = 0, lights = 0; float bakeMs = 0; bool ready = false, busy = false; }; extern GiStats giStats;
@@ -13,4 +14,10 @@ void giScene(World& w);                                            // looks for 
 VkImageView giView(int i);                                         // 0-2 bounced red, green, blue; 3 visible sky
 bool giFrame(VkCommandBuffer c, int frame, vec3 cam, vec4& lo, vec4& inv);   // starts bakes, uploads results
 void giReset();
+bool giSave(const std::string& path);                    // persist the current probe grid (+ scene/bake keys)
+bool giLoad(const std::string& path);                    // adopt a saved grid; discarded automatically if the scene changed
+bool giHasBakedFile(const std::string& path);
+void giBakeNow();                                        // force a rebake of the current cell
+bool giProbeViz(std::vector<vec3>& pos, std::vector<vec3>& col, vec3& lo, vec3& hi); // editor overlay snapshot
+extern bool giAutosave;                                  // save <level>.gi after every completed bake
 }

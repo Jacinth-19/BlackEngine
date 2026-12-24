@@ -50,7 +50,7 @@ static struct Ed {
     bool showHierarchy = true, showInspector = true, showAssets = true, showConsole = true, showStats = true;
     bool gameView = false, sceneTab = false; /* viewport tabs: Game (player cam) vs Scene (editor cam); neither = legacy auto */
     /* Jasper-ported tool windows (Dec 2026 batch) */
-    bool showProfiler = false, showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false, showShaders = false;
+    bool showProfiler = false, showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false, showShaders = false, showLighting = false, showProbes = false;
     std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
     int clipId = 0, renaming = 0; char renameBuf[128] = ""; /* hierarchy clipboard + F2 rename */
     std::vector<std::pair<int, std::string>> checkIssues; bool checkRan = false;
