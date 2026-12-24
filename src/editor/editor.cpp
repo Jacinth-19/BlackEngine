@@ -366,7 +366,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         if (ImGui::BeginMenu("  Layouts")) { layoutMenu(); ImGui::EndMenu(); } }
     if (i == 4) { auto T = [](const char* n, bool* b) { ImGui::MenuItem(n, nullptr, b); };
         T("  Hierarchy", &ed.showHierarchy); T("  Inspector", &ed.showInspector); T("  Assets", &ed.showAssets); T("  Console", &ed.showConsole); T("  Statistics", &ed.showStats); T(PH_GAUGE "  Profiler", &ed.showProfiler);
-        ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders); T(PH_LIGHTBULB "  Lighting", &ed.showLighting);
+        ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders); T(PH_LIGHTBULB "  Lighting", &ed.showLighting); T(PH_FILM_STRIP "  Timeline", &ed.showTimeline);
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
         ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Getting started", &ed.tutOpen); }
@@ -882,6 +882,57 @@ static void lightingWin() { if (!ed.showLighting) return; ImGui::SetNextWindowSi
     if (ImGui::Button("Delete saved probes", {-1, 30})) { std::error_code ec; fs::remove(path, ec); LOGI("lighting: deleted %s", path.c_str()); }
     ImGui::Separator(); textC(DIM, "Probes auto-place around the camera and rebake when the static scene, sun or sky changes. Orange = brighter bounce.");
 } ImGui::End(); }
+static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSize({580, 560}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FILM_STRIP "  Timeline (Tweens & Tracks)###timeline", &ed.showTimeline)) {
+    CTimeline* tl = nullptr; Entity* tle = nullptr;
+    if (auto* c0 = cur(); c0 && c0->get<CTimeline>()) { tle = c0; tl = c0->get<CTimeline>(); }
+    else for (auto& e : world.ents) if (auto* t2 = e->get<CTimeline>()) { tle = e.get(); tl = t2; break; }
+    if (!tl) { textC(DIM, "No Timeline component in this scene. Select an entity, add a Timeline component in the Inspector, then author tracks here."); ImGui::End(); return; }
+    static json doc; static Entity* docEnt = nullptr; static std::string docJson; static int selTrack = -1; static float scrubT = 0; static bool preview = false;
+    if (docEnt != tle || docJson != tl->tracksJson) { docEnt = tle; docJson = tl->tracksJson; doc = json::parse(tl->tracksJson, nullptr, false); if (!doc.is_array()) doc = json::array(); selTrack = -1; scrubT = tl->scrub >= 0 ? tl->scrub : tl->t; }
+    bool edited = false;
+    auto dump = [&] { tl->tracksJson = doc.dump(); tl->jhash = 0; docJson = tl->tracksJson; };
+    char hb[256]; snprintf(hb, sizeof hb, "Timeline on %s · %zu tracks · %.1f s", tle->name.c_str(), doc.size(), tl->duration); textC(TXT, hb);
+    float dur = tl->duration; ImGui::Text("Duration"); ImGui::SameLine(110); ImGui::SetNextItemWidth(180); if (ImGui::SliderFloat("##dur", &dur, .5f, 600, "%.1f s")) { tl->duration = dur; edited = true; }
+    if (ImGui::Checkbox("Loop", &tl->loop)) edited = true; ImGui::SameLine(); if (ImGui::Checkbox("Autoplay", &tl->autoplay)) edited = true;
+    if (ImGui::Button(preview ? "Pause preview" : "Play preview")) preview = !preview;
+    ImGui::SameLine(); if (ImGui::Button("Release scrub (live clock)")) { preview = false; tl->scrub = -1; tl->t = scrubT; }
+    if (preview) { scrubT += ImGui::GetIO().DeltaTime; if (scrubT > tl->duration) { if (tl->loop) scrubT = 0; else { scrubT = tl->duration; preview = false; } } }
+    ImGui::Text("Playhead"); ImGui::SameLine(110); ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##scrub", &scrubT, 0, std::max(tl->duration, .1f), "%.2f s");
+    tl->scrub = scrubT; world.applyTimelines(0);
+    ImGui::Separator(); textC(TXT, "Tracks");
+    ImGui::BeginChild("tlk", {0, 120});
+    for (int i = 0; i < (int)doc.size(); i++) { auto& tr = doc[i]; ImGui::PushID(i); std::string lab = tr.value("target", "?") + " . " + (tr.value("component", "").empty() ? tr.value("property", "?") : tr.value("component", "") + "." + tr.value("property", "?"));
+        if (ImGui::Selectable(lab.c_str(), selTrack == i)) selTrack = i; ImGui::SameLine(320); std::string ez = tr.value("ease", "Linear"); ImGui::SetNextItemWidth(120);
+        if (ImGui::BeginCombo("##ez", ez.c_str())) { for (auto* en : {"Linear", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack"}) if (ImGui::Selectable(en, ez == en)) { tr["ease"] = en; dump(); commit(); } ImGui::EndCombo(); }
+        ImGui::SameLine(); if (ImGui::SmallButton("Delete")) { doc.erase(doc.begin() + i); dump(); commit(); selTrack = -1; ImGui::PopID(); break; } ImGui::PopID(); }
+    ImGui::EndChild();
+    if (ImGui::Button("+ Add track (targets selection)")) { Entity* te = cur(); std::string tn = te ? te->name : tle->name; vec3 p0 = te ? te->pos : vec3{};
+        json k1 = json::array({0.f, json::array({p0.x, p0.y, p0.z})}); json k2 = json::array({tl->duration, json::array({p0.x, p0.y, p0.z})});
+        doc.push_back({{"target", tn}, {"property", "Position"}, {"ease", "Linear"}, {"keys", json::array({k1, k2})}}); dump(); commit(); selTrack = (int)doc.size() - 1; }
+    ImGui::Separator();
+    if (selTrack >= 0 && selTrack < (int)doc.size()) { auto& tr = doc[selTrack];
+        auto textField = [&](const char* label, const char* id, std::string& cur) { char buf[160]; snprintf(buf, sizeof buf, "%s", cur.c_str()); ImGui::Text("%s", label); ImGui::SameLine(110); ImGui::SetNextItemWidth(200); bool ch = ImGui::InputText(id, buf, sizeof buf); if (ch) { cur = buf; dump(); } return ch && ImGui::IsItemDeactivatedAfterEdit(); };
+        std::string tg = tr.value("target", ""), cp = tr.value("component", ""), pr = tr.value("property", "");
+        if (textField("Target entity", "##ttg", tg)) { tr["target"] = tg; edited = true; }
+        if (textField("Component (blank = transform)", "##tcp", cp)) { if (cp.empty()) tr.erase("component"); else tr["component"] = cp; edited = true; }
+        if (cp.empty()) { ImGui::Text("Property"); ImGui::SameLine(110); ImGui::SetNextItemWidth(200); if (ImGui::BeginCombo("##tpr", pr.c_str())) { for (auto* pn : {"Position", "Rotation", "Scale"}) if (ImGui::Selectable(pn, pr == pn)) { tr["property"] = pn; dump(); commit(); } ImGui::EndCombo(); } }
+        else if (textField("Field", "##tpr2", pr)) { tr["property"] = pr; edited = true; }
+        textC(TXT, "Keys");
+        if (tr.contains("keys") && tr["keys"].is_array()) for (int ki = 0; ki < (int)tr["keys"].size(); ki++) { auto& k = tr["keys"][ki]; ImGui::PushID(1000 + ki); float kt = k[0].get<float>(); ImGui::SetNextItemWidth(70);
+            if (ImGui::DragFloat("##kt", &kt, .05f, 0, tl->duration)) { k[0] = kt; dump(); edited = edited || ImGui::IsItemDeactivatedAfterEdit(); }
+            ImGui::SameLine(); json& v = k[1];
+            if (v.is_array()) { float a[3] = {v.size() > 0 ? v[0].get<float>() : 0, v.size() > 1 ? v[1].get<float>() : 0, v.size() > 2 ? v[2].get<float>() : 0}; ImGui::SetNextItemWidth(180); if (ImGui::DragFloat3("##kv", a, .05f)) { v = {a[0], a[1], a[2]}; dump(); edited = edited || ImGui::IsItemDeactivatedAfterEdit(); } }
+            else if (v.is_number()) { float fv = v.get<float>(); ImGui::SetNextItemWidth(140); if (ImGui::DragFloat("##kvf", &fv, .05f)) { v = fv; dump(); edited = edited || ImGui::IsItemDeactivatedAfterEdit(); } }
+            else if (v.is_boolean()) { bool bb = v.get<bool>(); if (ImGui::Checkbox("##kvb", &bb)) { v = bb; dump(); commit(); } }
+            else if (v.is_string()) { std::string sv = v.get<std::string>(); if (textField("", "##kvs", sv)) { v = sv; edited = true; } }
+            ImGui::SameLine(); if (ImGui::SmallButton("X")) { tr["keys"].erase(tr["keys"].begin() + ki); dump(); commit(); ImGui::PopID(); break; } ImGui::PopID(); }
+        if (ImGui::Button("+ Key at playhead (current value)")) { json val; if (auto* te = world.find(tg)) { if (cp.empty()) { vec3 cv = pr == "Rotation" ? te->rot : pr == "Scale" ? te->scale : te->pos; val = {cv.x, cv.y, cv.z}; } else { val = getProperty(*te, cp, pr); if (val.is_discarded()) val = 0.f; } }
+            if (!val.is_discarded()) { if (!tr.contains("keys") || !tr["keys"].is_array()) tr["keys"] = json::array(); tr["keys"].push_back(json::array({scrubT, val}));
+                auto& ka = tr["keys"]; std::sort(ka.begin(), ka.end(), [](const json& a, const json& b) { return a[0].get<float>() < b[0].get<float>(); }); dump(); commit(); } }
+    }
+    if (edited) commit();
+    ImGui::Separator(); textC(DIM, "Drag the playhead to scrub poses in the viewport. Scrub overrides the live clock until released.");
+} ImGui::End(); }
 static void profilerWin() { if (!ed.showProfiler) return; ImGui::SetNextWindowSize({640, 480}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_GAUGE "  Profiler###profiler", &ed.showProfiler)) {
     static std::vector<float> hist; static int sortKey = 0; static bool desc = true;
     float fms = ImGui::GetIO().DeltaTime * 1000.f; if (fms > 0 && fms < 5000) { hist.push_back(fms); if (hist.size() > 240) hist.erase(hist.begin()); }
@@ -913,7 +964,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { renderer.begin(); world.submit(true); overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
