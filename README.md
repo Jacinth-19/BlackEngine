@@ -2,6 +2,23 @@
 
 A small Vulkan PBR engine with an editor, a sample game (Glasshouse) and its own Android build tool.
 
+## Screenshots
+
+![BlackEngine main menu](docs/media/menu.jpg)
+*Main menu of the Glasshouse sample game.*
+
+![Ocean shader](docs/media/ocean.jpg)
+*Ocean — Gerstner-wave shader on the `COcean` component, with depth colour and foam.*
+
+![Editor viewport](docs/media/editor.jpg)
+*Editor — glasshouse level with Scene/Game viewport tabs and the axis gizmo.*
+
+![Editor Window menu](docs/media/editor_window.jpg)
+*Window menu — Scene Check, Mesh Audit, Audio Mixer, Saved Data, Localization, Test Runner, Device Profiles and more.*
+
+![Assets panel](docs/media/assets.jpg)
+*Assets panel — level thumbnails rendered from each level's own Game-view camera; scroll the wheel over the grid to resize items.*
+
 ## Run
     bin/blackeditor [project]            # default: projects/glasshouse
     bin/blackplayer [project]            # --touch shows the phone controls, --mobile uses the phone render settings
