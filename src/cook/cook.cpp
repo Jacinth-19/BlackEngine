@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <thread>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
 #include <filesystem>
 using namespace blk; using std::vector; using std::string; namespace fs = std::filesystem;
 static string S(const char* s) { return s ? s : ""; }
@@ -106,6 +108,28 @@ static int cookVideo(int c, char** v) {
         for (int i = 0; i < n; i++) { int len = 0; unsigned char* png = stbi_write_png_to_mem(px + (size_t)i * w * h * 4, w * 4, w, h, 4, &len); if (!png) continue; frames.emplace_back(png, png + len); free(png); int d = dl ? dl[i] : 100; delays.push_back(d > 0 ? d : 100); }
         if (dl) free(dl);
         stbi_image_free(px);
+    } else if (ext == ".mp4" || ext == ".MP4" || ext == ".webm" || ext == ".WEBM" || ext == ".mov" || ext == ".MOV" || ext == ".mkv" || ext == ".MKV" || ext == ".avi" || ext == ".AVI" || ext == ".m4v" || ext == ".M4V" || ext == ".mpg" || ext == ".mpeg") {
+        // Real video (MP4/H.264, WebM/VP8-9, MOV, MKV, ...): frames are
+        // extracted with ffmpeg at cook time, so playback stays a portable
+        // .bvid on every platform with no runtime codec dependency. The
+        // first audio stream, if any, is written to <out>.wav as a sidecar
+        // for the Video Screen Audio field.
+        if (system("ffmpeg -hide_banner -loglevel panic -version >/dev/null 2>&1") != 0) { printf("ffmpeg not found on PATH: install ffmpeg to cook video files (frame folders and .gif work without it)\n"); return 1; }
+        int maxW = c > 5 ? atoi(v[5]) : 0;
+        std::error_code ec; fs::path tmp = fs::temp_directory_path() / ("blackcook_video_" + std::to_string((long long)time(nullptr)) + "_" + std::to_string(rand()));
+        fs::create_directories(tmp, ec); if (ec) { printf("cannot create temp dir %s\n", tmp.string().c_str()); return 1; }
+        std::string vf = "fps=" + std::to_string(fps);
+        if (maxW > 0) vf += ",scale='min(" + std::to_string(maxW) + ",iw)':-2";
+        std::string cmd = "ffmpeg -y -v error -i \"" + in.string() + "\" -vf \"" + vf + "\" \"" + (tmp / "%06d.png").string() + "\"";
+        if (system(cmd.c_str()) != 0) { printf("ffmpeg frame extraction failed for %s\n", in.string().c_str()); fs::remove_all(tmp, ec); return 1; }
+        if (out.has_parent_path()) fs::create_directories(out.parent_path(), ec);
+        std::string wav = out.string() + ".wav";
+        std::string acmd = "ffmpeg -y -v error -i \"" + in.string() + "\" -map 0:a:0 -c:a pcm_s16le \"" + wav + "\" >/dev/null 2>&1";
+        if (system(acmd.c_str()) == 0 && fs::exists(wav) && fs::file_size(wav) > 44) printf("  audio -> %s\n", wav.c_str()); else fs::remove(wav, ec);
+        vector<fs::path> files; for (auto& e : fs::directory_iterator(tmp)) files.push_back(e.path());
+        sort(files.begin(), files.end());
+        for (auto& f : files) addFrame(readAll(f), 1000 / fps);
+        fs::remove_all(tmp, ec);
     } else {
         addFrame(readAll(in), 1000 / fps);
     }
@@ -579,5 +603,5 @@ int main(int c, char** v) {
     if (c >= 4 && string(v[1]) == "model") { string low = v[2]; for (char& ch : low) ch = (char)tolower((unsigned char)ch); auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; }; if (ends(".fbx") || ends(".usda") || ends(".usd") || ends(".usdc")) { int rc = cookFbxUsd(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; } int rc = cookModel(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; }
     if (c >= 4 && string(v[1]) == "video") { int rc = cookVideo(c, v); if (!rc) writeMeta(v[2], v[3], "video"); return rc; }
     if (c >= 5 && string(v[1]) == "texture") { FILE* f = fopen(v[2], "rb"); if (!f) return 1; vector<uint8_t> b(fs::file_size(v[2])); fread(b.data(), 1, b.size(), f); fclose(f); string k = v[4]; string outp = v[3]; Img im = decode(b.data(), b.size()); if (outp.size() > 5 && outp.substr(outp.size() - 5) == ".ktx2") writeKtx2(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); else writeTex(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); writeMeta(v[2], v[3], "texture"); printf("%s -> %s (%.0f KB)\n", v[2], v[3], fs::file_size(v[3]) / 1e3); return 0; }
-    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png out.bvid [fps]\n"); return 1;
+    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\n"); return 1;
 }

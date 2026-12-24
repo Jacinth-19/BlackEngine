@@ -75,7 +75,9 @@ struct CVfx : Component {
 struct CTerrain : Component { COMP(CTerrain, C_TERRAIN, "Terrain") float size = 200, seed = 1, heightScale = 10; int res = 3; bool collision = true; std::string heights;
     void visit(Visitor& v) override { static const char* RN[] = {"33", "65", "97", "129", "193", "257"}; v.f("Size", size, 10, 2000, 1); v.f("Resolution", res, RN, 6); v.f("Seed", seed, 0, 100000, 1); v.f("Height scale", heightScale, 0, 200, .1f); v.f("Collision", collision); v.f("Heights", heights); }
     std::vector<float> h; uint64_t sig = 0; int tris = 0; };
-struct CVideo : Component { COMP(CVideo, C_VIDEO, "Video Screen") std::string source; bool loop = true, autoplay = true; std::shared_ptr<VideoPlayer> vp; MaterialGpu gpu; uint64_t boundView = 0; void visit(Visitor& v) override { v.f("Source", source, "bvid"); v.f("Loop", loop); v.f("Autoplay", autoplay); } };
+struct CVideo : Component { COMP(CVideo, C_VIDEO, "Video Screen") std::string source; bool loop = true, autoplay = true; float speed = 1, startTime = 0; std::string audio; float audioVolume = 1; std::shared_ptr<VideoPlayer> vp; MaterialGpu gpu; uint64_t boundView = 0;
+    int audioHandle = -1; bool wasPlaying = false; float lastTime = 0; /* runtime audio-sync state */
+    void visit(Visitor& v) override { v.f("Source", source, "bvid"); v.f("Loop", loop); v.f("Autoplay", autoplay); v.f("Playback Speed", speed, .1f, 4, .05f); v.f("Start Time (s)", startTime, 0, 3600, .1f); v.f("Audio", audio, "wav"); v.f("Audio Volume", audioVolume, 0, 1, .05f); } };
 // A flat quad laid just off a surface: signage, posters, graffiti, wear.
 // Drawn double-sided with alpha blending; fade over distance is baked into Opacity.
 struct CDecal : Component { COMP(CDecal, C_DECAL, "Decal") std::string texture; vec3 color{1, 1, 1}; float opacity = .9f, offset = .012f; bool shadows = false; MaterialGpu gpu; std::string sig;

@@ -21,6 +21,9 @@ struct VideoPlayer {
     void stop();
     void seek(float seconds);
     void setLoop(bool l) { loop = l; }
+    void setSpeed(float s) { speed = s < .05f ? .05f : (s > 8 ? 8 : s); }
+    float getSpeed() const { return speed; }
+    void stepFrames(int n);
     void update(float dt);
     VkImageView view() const { return im.view; }
     uint32_t width() const { return w; }
@@ -40,6 +43,7 @@ private:
     int cur = -1;
     float t = 0, played = 0, total = 0;
     bool isPlaying = false, loop = true, ended = false;
+    float speed = 1;
     bool showFrame(int i);
 };
 // Opens (or reopens, if the component's Source changed) the player's file.

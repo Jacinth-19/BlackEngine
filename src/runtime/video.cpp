@@ -11,6 +11,7 @@
 #include "runtime/world.h"
 #include "core/core.h"
 #include <cstring>
+#include <algorithm>
 namespace blk {
 std::string videoPathFor(const std::string& source) {
     std::string s = source;
@@ -77,7 +78,7 @@ void VideoPlayer::seek(float seconds) {
 }
 void VideoPlayer::update(float dt) {
     if (!ready() || !isPlaying || dt <= 0) return;
-    t += dt; played += dt;
+    float sdt = dt * speed; t += sdt; played += sdt;
     while (cur >= 0 && t >= fr[cur].delayMs / 1000.f) {
         t -= fr[cur].delayMs / 1000.f;
         int n = cur + 1;
@@ -89,13 +90,46 @@ void VideoPlayer::update(float dt) {
         cur = n;
     }
 }
+void VideoPlayer::stepFrames(int n) {
+    if (!ready() || !n) return;
+    int target = cur + n;
+    if (loop) { int m = (int)fr.size(); target = ((target % m) + m) % m; }
+    else target = std::clamp(target, 0, (int)fr.size() - 1);
+    if (target == cur) return;
+    if (!showFrame(target)) return;
+    cur = target; t = 0;
+    float acc = 0; for (int i = 0; i < cur; i++) acc += fr[i].delayMs / 1000.f;
+    played = acc; ended = false;
+}
 void videoEnsure(CVideo& v) {
     std::string want = videoPathFor(v.source);
-    if (v.vp && v.vp->path == want) return;
-    v.vp = std::make_shared<VideoPlayer>();
-    if (v.vp->open(want)) {
-        v.vp->setLoop(v.loop);
+    if (!v.vp || v.vp->path != want) {
+        v.vp = std::make_shared<VideoPlayer>();
+        if (!v.vp->open(want)) { v.audioHandle = -1; v.wasPlaying = false; return; }
+        if (v.startTime > 0) v.vp->seek(v.startTime);
         if (v.autoplay) v.vp->play();
     }
+    v.vp->setLoop(v.loop); v.vp->setSpeed(v.speed);
+    // Sidecar audio (a wav cooked next to the .bvid, or any resolvable sound):
+    // starts with playback, stops on pause/end, restarts on loop wrap. The
+    // audio backend has no per-sound seek, so pause/resume restarts from 0.
+    bool pl = v.vp->playing();
+    // An explicit Audio field wins; otherwise fall back to the sidecar the
+    // cooker wrote next to the .bvid (<source>.bvid.wav, reached via "../"
+    // because the audio resolver prefixes "audio/"). Videos cooked from
+    // frame folders/GIFs have no sidecar and simply stay silent.
+    std::string aud = v.audio;
+    if (aud.empty() && !v.source.empty()) aud = "../" + videoPathFor(v.source);
+    if (!aud.empty()) {
+        bool wrapped = pl && v.wasPlaying && v.vp->time() < v.lastTime - .25f;
+        if ((pl && !v.wasPlaying) || wrapped) {
+            if (v.audioHandle >= 0) audioStop(v.audioHandle);
+            v.audioHandle = audioPlay(aud, v.audioVolume, std::clamp(v.speed, .25f, 4.f), v.loop);
+            if (v.audioHandle >= 0) LOGI("[video] %s audio started (%s)", v.source.c_str(), aud.c_str());
+        }
+        if (!pl && v.wasPlaying && v.audioHandle >= 0) { audioStop(v.audioHandle); v.audioHandle = -1; }
+        if (pl && v.audioHandle >= 0) audioSetPitch(v.audioHandle, std::clamp(v.speed, .25f, 4.f));
+    }
+    v.wasPlaying = pl; v.lastTime = v.vp->time();
 }
 }
