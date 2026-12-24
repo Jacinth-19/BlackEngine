@@ -47,7 +47,7 @@ std::vector<float> wavEnvelope(const std::string& path, float& dur);   // 20 ms 
 bool faceLoadGraph(CAnimator& a, const std::string& path);   // node graph (text/audio/emotion -> face) into the solver envelopes
 bool faceLoadClip(CAnimator& a, const std::string& path);    // Audio2Face-style blendshape clip (52 ARKit channels) -> jaw/lip/brow frames
 struct CCloth : Component { COMP(CCloth, C_CLOTH, "Cloth") int shape = 0, fabric = 1, pins = 1; float width = 1.6f, height = 2, bottom = .55f, depth = .8f, fullness = 1, arc = 0, cell = .07f; bool smooth = true; float density = .2f, stretch = 10, area = 20, bend = 1e-3f, friction = .5f, drag = 1, damping = .9f, thickness = .006f, margin = .006f; bool bodies = true, characters = true, noArms = false, others = true, self = false; float push = 1, tear = 0; float wind = 1; int rate = 180, iterations = 5; float distance = 35; ClothPtr rt; bool preview = false; void visit(Visitor& v) override; };
-struct CScript : Component { COMP(CScript, C_SCRIPT, "Script") std::string path; int ref = -2; std::vector<std::string> hooks; void visit(Visitor& v) override { v.f("Path", path, "lua"); } };
+struct CScript : Component { COMP(CScript, C_SCRIPT, "Script") std::string path; int ref = -2; std::vector<std::string> hooks; bool enabled = true, wasOn = false; /* wasOn: runtime onEnable state */ void visit(Visitor& v) override { v.f("Path", path, "lua"); v.f("Enabled", enabled); } };
 // Procedural building generator. The settings are the level file; the meshes below are rebuilt whenever a setting changes.
 enum PcgBucket { PCG_WALL, PCG_ROOF, PCG_FLOOR, PCG_TRIM, PCG_GLASS, PCG_WOOD, PCG_LANDSCAPE, PCG_BUCKETS };
 extern const char* PCGROOFS[4];
@@ -130,7 +130,16 @@ struct World {
     std::unique_ptr<Physics> phys; std::unique_ptr<Script> script; float day = 1; vec3 wind, windPush; float gusts = 0; float acc = 0; int weather = 0; float wet = 0, cloudNow = 0, windFactor = 1, frameDt = 0; struct RainDrop { vec3 p; float sp, len, sway; }; std::vector<RainDrop> rain; void purge();
 };
 extern World world;
-struct Script { lua_State* L = nullptr; Script(); ~Script(); void start(Entity& e); void stop(Entity& e); bool call(Entity& e, const char* fn, const std::vector<float>& args = {}); void update(float dt); void late(float dt); std::vector<std::string> inspect(const std::string& path); void reset(); };
+struct Script {
+    lua_State* L = nullptr;
+    struct STimer { double t = 0, first = 0, period = 0; int ref = 0, id = 0, owner = 0; bool scaled = true, repeating = false, dead = false, invokeFn = false, fired = false; std::string invokeName; };
+    struct STween { double t = 0, delay = 0, dur = 0, from = 0, to = 0; int fnRef = 0, doneRef = 0, handleRef = 0, ease = 0, id = 0, owner = 0; bool scaled = true, dead = false, finished = false, numMode = false; };
+    enum CoMode { CO_WAIT, CO_WAITRT, CO_UNTIL, CO_FIXED, CO_EOF, CO_FORTHREAD, CO_FORHANDLE };
+    struct SCo { int ref = 0, auxRef = 0, auxId = 0, owner = 0, mode = CO_WAIT; double t = 0; bool dead = false; };
+    std::vector<STimer> timers; std::vector<STween> tweens; std::vector<SCo> cos;
+    double unscaledTime = 0; int frameCount = 0, nextHandle = 1, handleMt = 0;
+    Script(); ~Script(); void start(Entity& e); void stop(Entity& e); bool call(Entity& e, const char* fn, const std::vector<float>& args = {}); void update(float dt, float rawDt); void late(float dt); void fixedTick(); void broadcast(const char* fn); std::vector<std::string> inspect(const std::string& path); void reset();
+};
 void audioInit(); void audioUpdate(float dt); int audioPlay(const std::string& n, float vol, float pitch, bool loop = false); int audioPlayAt(const std::string& n, float vol, float pitch, bool loop, vec3 pos, float range); int audioPlayEx(const std::string& n, float vol, float pitch, bool loop, int bus, float pan, float fadeInSec); int audioPlayAtEx(const std::string& n, float vol, float pitch, bool loop, vec3 pos, float range, int bus, float fadeInSec); void audioSetPos(int i, vec3 pos); int audioHandle(const std::string& n, float vol, float pitch, bool loop, int bus); void audioBusVol(int bus, float v); float audioBusVolGet(int bus); void audioBusVerb(int bus, float wet); float audioBusVerbGet(int bus); void audioBusEq(int bus, float gainDb, float freq); float audioBusEqGet(int bus); const char* audioBusName(int bus); void audioSetVolume(int i, float v); void audioSetPitch(int i, float p); void audioSetPan(int i, float p); void audioFadeIn(int i, float sec); void audioFadeOut(int i, float sec, bool stopAfter); void audioStop(int i); void audioSetListener(vec3 p, vec3 f, vec3 u); void audioStopAll(); void audioPause(bool p); void audioMasterSet(float v); extern float audioMaster;
 void audioParamSet(const std::string& name, float v); float audioParamGet(const std::string& name); void audioParamBind(const std::string& param, const std::string& kind, int target, float inMin, float inMax, float outMin, float outMax);
 void audioDuck(int triggerBus, int targetBus, float db, float attack = .05f, float release = .4f);

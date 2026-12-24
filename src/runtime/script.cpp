@@ -23,6 +23,9 @@ extern "C" {
 namespace blk {
 static float N(lua_State* L, int i, float d = 0) { return (float)luaL_optnumber(L, i, d); } static int I(lua_State* L, int i) { return (int)luaL_optinteger(L, i, 0); } static vec3 V(lua_State* L, int i) { return {N(L, i), N(L, i + 1), N(L, i + 2)}; } static Entity* E(lua_State* L, int i = 1) { return world.get((int)luaL_optinteger(L, i, 0)); } static int P3(lua_State* L, vec3 v) { lua_pushnumber(L, v.x); lua_pushnumber(L, v.y); lua_pushnumber(L, v.z); return 3; } static int B(lua_State* L, bool b) { lua_pushboolean(L, b); return 1; }
 #define F(name) static int name(lua_State* L)
+static int go_ofType(lua_State*), e_enabled(lua_State*);
+static int pp_setInt(lua_State*), pp_getInt(lua_State*), pp_setFloat(lua_State*), pp_getFloat(lua_State*), pp_setString(lua_State*), pp_getString(lua_State*), pp_hasKey(lua_State*), pp_deleteKey(lua_State*), pp_deleteAll(lua_State*), pp_save(lua_State*);
+static int tm_after(lua_State*), tm_every(lua_State*), tw_to(lua_State*), tw_number(lua_State*), h_stop(lua_State*), sc_startCo(lua_State*), sc_stopCo(lua_State*), sc_invoke(lua_State*), sc_invokeRep(lua_State*);
 F(l_print) { std::string s; for (int i = 1; i <= lua_gettop(L); i++) { s += (i > 1 ? "  " : ""); s += luaL_tolstring(L, i, nullptr); lua_pop(L, 1); } logf(3, "%s", s.c_str()); return 0; }
 F(e_find) { auto e = world.find(luaL_checkstring(L, 1)); if (!e) return 0; lua_pushinteger(L, e->id); return 1; }
 F(e_all) { std::string p = luaL_checkstring(L, 1); lua_newtable(L); int n = 0; for (auto& e : world.ents) if (!e->dead && !e->isTemplate && e->name.rfind(p, 0) == 0) { bool t = false; for (auto q = world.get(e->parent); q; q = world.get(q->parent)) t |= q->isTemplate; if (t) continue; lua_pushinteger(L, e->id); lua_rawseti(L, -2, ++n); } return 1; }
@@ -283,21 +286,151 @@ lib("cloth", {{"hit", l_hit}, {"blast", l_blast}, {"cut", l_cut}, {"release", l_
     lib("weather", {{"set", w_set}, {"get", w_get}, {"wet", w_wet}, {"cloud", w_cloud}, {"hour", w_hour}, {"time", w_time}});
     lib("nav", {{"bake", n_bake}, {"ready", n_ready}, {"clear", n_clear}, {"nearest", n_nearest}, {"path", n_path}, {"agentAdd", n_agent_add}, {"agentTarget", n_agent_target}, {"agentPos", n_agent_pos}, {"agentRemove", n_agent_remove}, {"debug", n_debug}}); lib("video", {{"play", v_play}, {"pause", v_pause}, {"stop", v_stop}, {"seek", v_seek}, {"time", v_time}, {"duration", v_dur}, {"playing", v_playing}, {"frame", v_frame}, {"frames", v_frames}}); lib("rt", {{"build", rt_build}, {"triCount", rt_count}, {"raycast", rt_ray}, {"shadow", rt_shadow}, {"ao", rt_ao}, {"hardware", rt_hw}}); lib("plat", {{"available", p_available}, {"backend", p_backend}, {"userName", p_user}, {"setAchievement", p_achSet}, {"achievement", p_achGet}, {"setStat", p_statSet}, {"stat", p_statGet}, {"richPresence", p_rich}, {"overlayEnabled", p_overlayOn}, {"overlay", p_overlay}, {"cloudWrite", p_cloudWrite}, {"cloudRead", p_cloudRead}, {"cloudExists", p_cloudExists}, {"quitRequested", p_quit}});
     lib("json", {{"decode", j_decode}, {"encode", j_encode}, {"load", j_load}});
-lib("ent", {{"find", e_find}, {"all", e_all}, {"child", e_child}, {"parent", e_parent}, {"alive", e_alive}, {"name", e_name}, {"pos", e_pos}, {"local_pos", e_local}, {"rot", e_rot}, {"scale", e_scale}, {"set_pos", e_setpos}, {"set_rot", e_setrot}, {"set_scale", e_setscale}, {"show", e_visible}, {"shown", e_shown}, {"destroy", e_destroy}, {"flash", e_flash}, {"spawn", e_spawn}, {"set", e_set}, {"get", e_getp}, {"call", e_call}, {"socket", e_socket}, {"point", e_point}}); lib("phys", {{"ray", p_ray}, {"impulse", p_impulse}, {"shatter", p_breakg}, {"is_glass", p_isglass}}); lib("char", {{"move", c_move}, {"grounded", c_ground}, {"velocity", c_vel}, {"push", c_push}, {"warp", c_warp}}); lib("anim", {{"move", a_move}, {"aim", a_aim}, {"kick", a_kick}, {"hold", a_hold}, {"play", a_play}, {"phase", a_phase}, {"aim_weight", a_weight}, {"retarget", a_retarget}, {"retargetFrom", a_retargetFrom}, {"ikHand", a_ikhand}, {"ikFoot", a_ikfoot}, {"springs", a_springs}, {"hair", a_hair}, {"face", a_face}, {"faceState", a_face}, {"faceAudio", a_faceAudio}, {"faceStop", a_faceStop}, {"faceGraph", a_faceGraph}, {"faceStream", a_faceStream}, {"match", a_match}, {"emotion", a_emotion}, {"param", a_param}, {"state", a_state}, {"graph", a_graph}}); lib("input", {{"move", i_move}, {"look", i_look}, {"down", i_down}, {"pressed", i_pressed}, {"touch", i_touch}, {"rumble", i_rumble}, {"released", i_released}, {"axis", i_axis}, {"actions", i_actions}, {"bind", i_bind}, {"press", i_press}, {"release", i_release}});
+lib("ent", {{"find", e_find}, {"all", e_all}, {"child", e_child}, {"parent", e_parent}, {"alive", e_alive}, {"name", e_name}, {"pos", e_pos}, {"local_pos", e_local}, {"rot", e_rot}, {"scale", e_scale}, {"set_pos", e_setpos}, {"set_rot", e_setrot}, {"set_scale", e_setscale}, {"show", e_visible}, {"shown", e_shown}, {"destroy", e_destroy}, {"flash", e_flash}, {"spawn", e_spawn}, {"set", e_set}, {"get", e_getp}, {"call", e_call}, {"ofType", go_ofType}, {"enabled", e_enabled}, {"socket", e_socket}, {"point", e_point}}); lib("phys", {{"ray", p_ray}, {"impulse", p_impulse}, {"shatter", p_breakg}, {"is_glass", p_isglass}}); lib("char", {{"move", c_move}, {"grounded", c_ground}, {"velocity", c_vel}, {"push", c_push}, {"warp", c_warp}}); lib("anim", {{"move", a_move}, {"aim", a_aim}, {"kick", a_kick}, {"hold", a_hold}, {"play", a_play}, {"phase", a_phase}, {"aim_weight", a_weight}, {"retarget", a_retarget}, {"retargetFrom", a_retargetFrom}, {"ikHand", a_ikhand}, {"ikFoot", a_ikfoot}, {"springs", a_springs}, {"hair", a_hair}, {"face", a_face}, {"faceState", a_face}, {"faceAudio", a_faceAudio}, {"faceStop", a_faceStop}, {"faceGraph", a_faceGraph}, {"faceStream", a_faceStream}, {"match", a_match}, {"emotion", a_emotion}, {"param", a_param}, {"state", a_state}, {"graph", a_graph}}); lib("input", {{"move", i_move}, {"look", i_look}, {"down", i_down}, {"pressed", i_pressed}, {"touch", i_touch}, {"rumble", i_rumble}, {"released", i_released}, {"axis", i_axis}, {"actions", i_actions}, {"bind", i_bind}, {"press", i_press}, {"release", i_release}});
     lib("cam", {{"set", cam_set}, {"project", cam_project}}); lib("fx", {{"burst", fx_burst}, {"tracer", fx_tracer}, {"light", fx_light}}); lib("sound", {{"play", s_play}, {"playAt", s_playAt}, {"handle", s_handle}, {"set", s_setPos}, {"vol", s_vol}, {"busVol", s_busVol}, {"master", s_master}, {"verb", s_verb}, {"eq", s_eq}, {"setVolume", s_setVolume}, {"pitch", s_pitch}, {"pan", s_pan}, {"fade", s_fade}, {"stop", s_stop}, {"param", s_param}, {"bindParam", s_bindParam}, {"duck", s_duck}, {"snapshot", s_snapshot}, {"applySnapshot", s_applySnap}, {"music", s_music}, {"musicStop", s_musicStop}, {"musicPlaying", s_musicPlaying}, {"define", s_define}, {"post", s_post}, {"postAt", s_postAt}, {"listener", s_listener}}); lib("gfx", {{"fsr", g_fsr}, {"fsrMode", g_fsrMode}, {"fsrSharpness", g_fsrSharp}, {"texBudget", g_texbudget}, {"texStats", g_texstats}, {"texPrefetch", g_texprefetch}, {"glitch", g_glitch}}); lib("hud", {{"text", h_text}, {"rect", h_rect}, {"ring", h_ring}, {"icon", h_icon}, {"size", h_size}}); lib("terrain", {{"height", t_height}, {"raise", t_raise}}); lib("save", {{"write", sv_write}, {"read", sv_read}, {"exists", sv_exists}, {"delete", sv_delete}, {"slots", sv_slots}, {"meta", sv_meta}, {"set", sv_set}, {"get", sv_get}, {"clear", sv_clear}, {"playtime", sv_playtime}, {"version", sv_version}, {"loadedVersion", sv_loadedversion}}); lib("game", {{"time", g_time}, {"time_scale", g_scale}, {"restart", g_restart}, {"daylight", g_day}, {"outfit", g_outfit}, {"store", g_store}, {"stream", g_stream}, {"unstream", g_unstream}, {"preset", g_preset}, {"define", g_define}, {"defines", g_defines}, {"quit", g_quit}}); lib("net", {{"host", n_host}, {"join", n_join}, {"leave", n_leave}, {"role", n_role}, {"peers", n_peers}, {"ping", n_ping}, {"track", n_track}, {"me", n_me}, {"send", n_send}, {"poll", n_poll}, {"input", n_input}});
     lib("loc", {{"t", l_t}, {"set", l_set}, {"lang", l_lang}, {"keys", l_keys}});
     lib("analytics", {{"track", an_track}, {"flush", an_flush}, {"pending", an_pending}, {"enabled", an_enabled}});
     lib("spline", {{"length", sp_length}, {"point", sp_point}, {"tangent", sp_tangent}, {"at", sp_at}, {"tangentAt", sp_tangentat}});
     lib("vsdbg", {{"decide", vs_decide}, {"log", vs_log}, {"setBreak", vs_setbreak}, {"isBreak", vs_isbreak}, {"breakMode", vs_breakmode}, {"step", vs_step}, {"trace", vs_trace}, {"clear", vs_clear}, {"reset", vs_reset}});
+    lua_newtable(L); lua_setglobal(L, "Time");
+    luaL_dostring(L, "Time.deltaTime=0; Time.unscaledDeltaTime=0; Time.fixedDeltaTime=1/60; Time.time=0; Time.unscaledTime=0; Time.timeSinceLevelLoad=0; Time.frameCount=0; Time.timeScale=1");
+    { lua_newtable(L); lua_pushcfunction(L, h_stop); lua_setfield(L, -2, "stop"); int meth = luaL_ref(L, LUA_REGISTRYINDEX);
+      lua_newtable(L); lua_rawgeti(L, LUA_REGISTRYINDEX, meth); lua_setfield(L, -2, "__index"); handleMt = luaL_ref(L, LUA_REGISTRYINDEX); luaL_unref(L, LUA_REGISTRYINDEX, meth); }
+    luaL_dostring(L, "Coroutine = { wait = function(s) return coroutine.yield({kind='wait', t=s or 0}) end, waitRealtime = function(s) return coroutine.yield({kind='waitrt', t=s or 0}) end, waitUntil = function(fn) return coroutine.yield({kind='until', fn=fn}) end, waitFor = function(h) return coroutine.yield({kind='for', h=h}) end, waitForFixedUpdate = function() return coroutine.yield({kind='fixed'}) end, waitForEndOfFrame = function() return coroutine.yield({kind='eof'}) end }");
+    lib("PlayerPrefs", {{"setInt", pp_setInt}, {"getInt", pp_getInt}, {"setFloat", pp_setFloat}, {"getFloat", pp_getFloat}, {"setString", pp_setString}, {"getString", pp_getString}, {"hasKey", pp_hasKey}, {"deleteKey", pp_deleteKey}, {"deleteAll", pp_deleteAll}, {"save", pp_save}});
+    lib("Timer", {{"after", tm_after}, {"every", tm_every}});
+    lib("Tween", {{"to", tw_to}, {"number", tw_number}});
+    lib("GameObject", {{"find", e_find}, {"findAll", e_all}, {"ofType", go_ofType}, {"destroy", e_destroy}, {"spawn", e_spawn}});
     pluginLuaBind(L); }
-Script::~Script() { if (L) lua_close(L); } void Script::reset() {}
+Script::~Script() { if (L) lua_close(L); } void Script::reset() { if (L) { for (auto& t : timers) if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); for (auto& t : tweens) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); } for (auto& c : cos) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } } timers.clear(); tweens.clear(); cos.clear(); unscaledTime = 0; frameCount = 0; }
 static int tb(lua_State* L) { luaL_traceback(L, L, lua_tostring(L, 1), 1); return 1; }
+static bool invoke(lua_State* L, CScript& s, const char* fn, const std::vector<float>& args); // fwd (defined below with loadClass)
+static int selfEnt(lua_State* L, int idx) { lua_getfield(L, idx, "entity"); int id = (int)lua_tointeger(L, -1); lua_pop(L, 1); return id; }
+static bool syncEnabled(lua_State* L, CScript& s) { if (s.ref < 0) return false; lua_rawgeti(L, LUA_REGISTRYINDEX, s.ref); lua_getfield(L, -1, "enabled"); bool want = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : s.enabled; lua_pop(L, 1); lua_pushboolean(L, want); lua_setfield(L, -2, "enabled"); lua_pop(L, 1); s.enabled = want;
+    if (s.enabled && !s.wasOn) { s.wasOn = true; invoke(L, s, "onEnable", {}); } else if (!s.enabled && s.wasOn) { s.wasOn = false; invoke(L, s, "onDisable", {}); } return s.enabled; }
+static int easeIdx(const char* n) { std::string s = n ? n : ""; for (auto& c : s) c = (char)tolower((unsigned char)c);
+    static const char* names[] = {"linear", "inquad", "outquad", "inoutquad", "incubic", "outcubic", "inoutcubic", "insine", "outsine", "inoutsine", "outback", "outbounce", "inoutexpo", "inexpo", "outexpo"};
+    for (int i = 0; i < 15; i++) if (s == names[i]) return i; return 0; }
+static float easeApply(int i, float k) { const float PI = 3.14159265f; switch (i) {
+    case 1: return k * k; case 2: return 1 - (1 - k) * (1 - k); case 3: return k < .5f ? 2 * k * k : 1 - powf(-2 * k + 2, 2) / 2;
+    case 4: return k * k * k; case 5: return 1 - powf(1 - k, 3); case 6: return k < .5f ? 4 * k * k * k : 1 - powf(-2 * k + 2, 3) / 2;
+    case 7: return 1 - cosf(k * PI / 2); case 8: return sinf(k * PI / 2); case 9: return -(cosf(PI * k) - 1) / 2;
+    case 10: { float c1 = 1.70158f, c3 = c1 + 1; return 1 + c3 * powf(k - 1, 3) + c1 * powf(k - 1, 2); }
+    case 11: { float n1 = 7.5625f, d1 = 2.75f; if (k < 1 / d1) return n1 * k * k; if (k < 2 / d1) return n1 * (k -= 1.5f / d1) * k + .75f; if (k < 2.5f / d1) return n1 * (k -= 2.25f / d1) * k + .9375f; return n1 * (k -= 2.625f / d1) * k + .984375f; }
+    case 12: return k < .5f ? powf(2, 10 * 2 * k - 10) / 2 : (2 - powf(2, -10 * (2 * k - 10))) / 2; case 13: return k == 0 ? 0 : powf(2, 10 * k - 10); case 14: return k == 1 ? 1 : 1 - powf(2, -10 * k);
+    default: return k; } }
+static int newHandleRef(Script& S, const char* kind, int id) { lua_State* L = S.L; lua_newtable(L); lua_pushstring(L, kind); lua_setfield(L, -2, "kind"); lua_pushinteger(L, id); lua_setfield(L, -2, "id"); lua_pushboolean(L, false); lua_setfield(L, -2, "done"); lua_rawgeti(L, LUA_REGISTRYINDEX, S.handleMt); lua_setmetatable(L, -2); return luaL_ref(L, LUA_REGISTRYINDEX); }
+F(h_stop) { Script* S = world.script.get(); if (!S || !lua_istable(L, 1)) return 0; lua_getfield(L, 1, "id"); int id = (int)lua_tointeger(L, -1); lua_pop(L, 1); lua_getfield(L, 1, "kind"); const char* k = lua_tostring(L, -1); std::string kind = k ? k : ""; lua_pop(L, 1);
+    if (kind == "timer") for (auto& t : S->timers) if (t.id == id) t.dead = true; else for (auto& t : S->tweens) if (t.id == id) { t.dead = true; t.finished = true; }
+    lua_pushboolean(L, true); lua_setfield(L, 1, "done"); return 0; }
+F(tm_after) { Script* S = world.script.get(); if (!S || !lua_isfunction(L, 2)) return 0; Script::STimer t; t.first = t.period = N(L, 1); lua_pushvalue(L, 2); t.ref = luaL_ref(L, LUA_REGISTRYINDEX); t.scaled = lua_gettop(L) < 3 || lua_toboolean(L, 3); t.id = S->nextHandle++; S->timers.push_back(t); int hr = newHandleRef(*S, "timer", t.id); lua_rawgeti(L, LUA_REGISTRYINDEX, hr); return 1; }
+F(tm_every) { Script* S = world.script.get(); if (!S || !lua_isfunction(L, 2)) return 0; Script::STimer t; t.first = N(L, 1); t.period = lua_gettop(L) >= 4 ? N(L, 4) : t.first; if (t.period <= 0) t.period = t.first > 0 ? t.first : 1e-9; lua_pushvalue(L, 2); t.ref = luaL_ref(L, LUA_REGISTRYINDEX); t.scaled = lua_gettop(L) < 3 || lua_toboolean(L, 3); t.repeating = true; t.id = S->nextHandle++; S->timers.push_back(t); int hr = newHandleRef(*S, "timer", t.id); lua_rawgeti(L, LUA_REGISTRYINDEX, hr); return 1; }
+static int mkTween(lua_State* L, bool numMode) { Script* S = world.script.get(); if (!S) return 0; Script::STween tw; tw.numMode = numMode; int fnIdx;
+    if (numMode) { tw.from = N(L, 1); tw.to = N(L, 2); tw.dur = N(L, 3); fnIdx = 4; } else { tw.dur = N(L, 1); fnIdx = 2; }
+    if (!lua_isfunction(L, fnIdx)) return 0; lua_pushvalue(L, fnIdx); tw.fnRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    int oi = fnIdx + 1; if (lua_gettop(L) >= oi && lua_istable(L, oi)) { lua_getfield(L, oi, "ease"); if (lua_isstring(L, -1)) tw.ease = easeIdx(lua_tostring(L, -1)); lua_pop(L, 1);
+        lua_getfield(L, oi, "delay"); tw.delay = lua_tonumber(L, -1); lua_pop(L, 1); lua_getfield(L, oi, "unscaled"); tw.scaled = !lua_toboolean(L, -1); lua_pop(L, 1);
+        lua_getfield(L, oi, "onComplete"); if (lua_isfunction(L, -1)) tw.doneRef = luaL_ref(L, LUA_REGISTRYINDEX); else lua_pop(L, 1); }
+    tw.id = S->nextHandle++; S->tweens.push_back(tw); int hr = newHandleRef(*S, "tween", tw.id); S->tweens.back().handleRef = hr; lua_rawgeti(L, LUA_REGISTRYINDEX, hr); return 1; }
+F(tw_to) { return mkTween(L, false); } F(tw_number) { return mkTween(L, true); }
+static int mkInvoke(lua_State* L, bool rep) { Script* S = world.script.get(); if (!S) return 0; if (!lua_isstring(L, 2) && !lua_isfunction(L, 2)) return 0; Script::STimer t; t.owner = selfEnt(L, 1); t.scaled = true; t.repeating = rep; t.invokeFn = lua_isfunction(L, 2); double delay = N(L, 3); t.first = delay; t.period = rep ? (lua_gettop(L) >= 4 ? N(L, 4) : delay) : delay; if (t.period <= 0) t.period = delay > 0 ? delay : 1e-9;
+    if (lua_isstring(L, 2)) t.invokeName = lua_tostring(L, 2); else { lua_pushvalue(L, 2); t.ref = luaL_ref(L, LUA_REGISTRYINDEX); }
+    t.id = S->nextHandle++; S->timers.push_back(t); int hr = newHandleRef(*S, "timer", t.id); lua_rawgeti(L, LUA_REGISTRYINDEX, hr); return 1; }
+F(sc_invoke) { return mkInvoke(L, false); } F(sc_invokeRep) { return mkInvoke(L, true); }
+static void coReadYield(Script& S, Script::SCo& c, lua_State* co, int r) { lua_State* L = S.L;
+    if (r == LUA_OK) { c.dead = true; return; }
+    if (r != LUA_YIELD) { LOGE("coroutine error: %s", lua_tostring(co, -1)); c.dead = true; return; }
+    if (c.auxRef) { luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); c.auxRef = 0; }
+    c.mode = Script::CO_EOF; c.t = 0; c.auxId = 0;
+    if (lua_gettop(co) <= 0) return;
+    int tp = lua_type(co, -1);
+    if (tp == LUA_TNUMBER) { c.mode = Script::CO_WAIT; c.t = lua_tonumber(co, -1); lua_pop(co, 1); return; }
+    if (tp != LUA_TTABLE) { lua_pop(co, 1); return; }
+    lua_getfield(co, -1, "kind"); const char* kp = lua_tostring(co, -1); std::string kind = kp ? kp : ""; lua_pop(co, 1);
+    auto getNum = [&](const char* f) { lua_getfield(co, -1, f); double v = lua_tonumber(co, -1); lua_pop(co, 1); return v; };
+    if (kind == "wait") { c.mode = Script::CO_WAIT; c.t = getNum("t"); }
+    else if (kind == "waitrt") { c.mode = Script::CO_WAITRT; c.t = getNum("t"); }
+    else if (kind == "until") { c.mode = Script::CO_UNTIL; lua_getfield(co, -1, "fn"); lua_xmove(co, L, 1); c.auxRef = luaL_ref(L, LUA_REGISTRYINDEX); }
+    else if (kind == "fixed") c.mode = Script::CO_FIXED;
+    else if (kind == "eof") c.mode = Script::CO_EOF;
+    else if (kind == "for") { lua_getfield(co, -1, "h"); if (lua_isthread(co, -1)) { c.mode = Script::CO_FORTHREAD; lua_xmove(co, L, 1); c.auxRef = luaL_ref(L, LUA_REGISTRYINDEX); }
+        else if (lua_istable(co, -1)) { c.mode = Script::CO_FORHANDLE; lua_getfield(co, -1, "id"); c.auxId = (int)lua_tointeger(co, -1); lua_pop(co, 1); lua_xmove(co, L, 1); c.auxRef = luaL_ref(L, LUA_REGISTRYINDEX); } else lua_pop(co, 1); }
+    lua_pop(co, 1); }
+static void coResume(Script& S, size_t idx) { lua_State* L = S.L; lua_rawgeti(L, LUA_REGISTRYINDEX, S.cos[idx].ref); lua_State* co = lua_tothread(L, -1); if (!co) { lua_pop(L, 1); S.cos[idx].dead = true; return; } int nr2 = 0; int r = lua_resume(co, L, 0, &nr2); lua_pop(L, 1); coReadYield(S, S.cos[idx], co, r); }
+static void reapCos(Script& S) { lua_State* L = S.L; for (auto& c : S.cos) if (c.dead) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } S.cos.erase(std::remove_if(S.cos.begin(), S.cos.end(), [](const Script::SCo& c) { return c.dead; }), S.cos.end()); }
+F(sc_startCo) { Script* S = world.script.get(); if (!S || !lua_isfunction(L, 2)) return 0; int owner = selfEnt(L, 1); lua_State* co = lua_newthread(L); Script::SCo c; c.ref = luaL_ref(L, LUA_REGISTRYINDEX); c.owner = owner; S->cos.push_back(c); size_t idx = S->cos.size() - 1;
+    lua_pushvalue(L, 2); lua_xmove(L, co, 1); lua_pushvalue(L, 1); lua_xmove(L, co, 1); int nr2 = 0; int r = lua_resume(co, L, 1, &nr2); coReadYield(*S, S->cos[idx], co, r);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, S->cos[idx].ref); return 1; }
+F(sc_stopCo) { Script* S = world.script.get(); if (!S || !lua_isthread(L, 2)) return 0; lua_State* th = lua_tothread(L, 2); for (auto& c : S->cos) { if (c.dead || !c.ref) continue; lua_rawgeti(L, LUA_REGISTRYINDEX, c.ref); bool same = lua_tothread(L, -1) == th; lua_pop(L, 1); if (same) c.dead = true; } return 0; }
+static void fireTimer(Script& S, Script::STimer& t) { lua_State* L = S.L;
+    if (!t.invokeName.empty()) { if (auto e = world.get(t.owner); e && !e->dead) if (auto cs = e->get<CScript>(); cs && cs->ref >= 0) invoke(L, *cs, t.invokeName.c_str(), {}); return; }
+    if (!t.ref) return; lua_pushcfunction(L, tb); int h = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, t.ref);
+    if (t.invokeFn) { bool pushed = false; if (auto e = world.get(t.owner); e && !e->dead) if (auto cs = e->get<CScript>(); cs && cs->ref >= 0) { lua_rawgeti(L, LUA_REGISTRYINDEX, cs->ref); pushed = true; } if (!pushed) lua_pushnil(L); }
+    if (lua_pcall(L, t.invokeFn ? 1 : 0, 0, h)) LOGE("%s", lua_tostring(L, -1)); lua_settop(L, h - 1); }
+static void tickTimers(Script& S, float dt, float rawDt) { lua_State* L = S.L;
+    for (size_t i = 0; i < S.timers.size(); i++) { if (S.timers[i].dead) continue; S.timers[i].t += S.timers[i].scaled ? dt : rawDt;
+        if (!S.timers[i].fired && S.timers[i].t >= S.timers[i].first) { S.timers[i].fired = true; if (S.timers[i].repeating) S.timers[i].t = 0; fireTimer(S, S.timers[i]); if (!S.timers[i].repeating) { S.timers[i].dead = true; if (S.timers[i].ref) { luaL_unref(L, LUA_REGISTRYINDEX, S.timers[i].ref); S.timers[i].ref = 0; } continue; } }
+        else if (S.timers[i].fired && S.timers[i].repeating && S.timers[i].t >= S.timers[i].period) { S.timers[i].t -= S.timers[i].period; fireTimer(S, S.timers[i]); } }
+    for (auto& t : S.timers) if (t.dead && t.ref) { luaL_unref(L, LUA_REGISTRYINDEX, t.ref); t.ref = 0; }
+    S.timers.erase(std::remove_if(S.timers.begin(), S.timers.end(), [](const Script::STimer& t) { return t.dead; }), S.timers.end()); }
+static void tickTweens(Script& S, float dt, float rawDt) { lua_State* L = S.L;
+    for (size_t i = 0; i < S.tweens.size(); i++) { if (S.tweens[i].dead || S.tweens[i].finished) continue; S.tweens[i].t += S.tweens[i].scaled ? dt : rawDt; if (S.tweens[i].t < S.tweens[i].delay) continue;
+        float k = S.tweens[i].dur > 0 ? clamp01(float((S.tweens[i].t - S.tweens[i].delay) / S.tweens[i].dur)) : 1.f; float e = easeApply(S.tweens[i].ease, k); float v = S.tweens[i].numMode ? S.tweens[i].from + (S.tweens[i].to - S.tweens[i].from) * e : e;
+        int fnr = S.tweens[i].fnRef, doner = S.tweens[i].doneRef, hr = S.tweens[i].handleRef;
+        lua_pushcfunction(L, tb); int h = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, fnr); lua_pushnumber(L, v); if (lua_pcall(L, 1, 0, h)) LOGE("%s", lua_tostring(L, -1)); lua_settop(L, h - 1);
+        if (k >= 1.f) { S.tweens[i].finished = true; S.tweens[i].dead = true;
+            if (hr) { lua_rawgeti(L, LUA_REGISTRYINDEX, hr); lua_pushboolean(L, true); lua_setfield(L, -2, "done"); lua_pop(L, 1); }
+            if (doner) { lua_pushcfunction(L, tb); int h2 = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, doner); if (lua_pcall(L, 0, 0, h2)) LOGE("%s", lua_tostring(L, -1)); lua_settop(L, h2 - 1); } } }
+    for (auto& t : S.tweens) if (t.dead) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); t.fnRef = t.doneRef = t.handleRef = 0; }
+    S.tweens.erase(std::remove_if(S.tweens.begin(), S.tweens.end(), [](const Script::STween& t) { return t.dead; }), S.tweens.end()); }
+static void tickCos(Script& S, int phase, float dt, float rawDt) { lua_State* L = S.L;
+    for (size_t i = 0; i < S.cos.size(); i++) { if (S.cos[i].dead) continue; bool go = false;
+        if (phase == 0) { switch (S.cos[i].mode) {
+            case Script::CO_WAIT: S.cos[i].t -= dt; go = S.cos[i].t <= 0; break;
+            case Script::CO_WAITRT: S.cos[i].t -= rawDt; go = S.cos[i].t <= 0; break;
+            case Script::CO_UNTIL: { lua_pushcfunction(L, tb); int h = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, S.cos[i].auxRef); int ok = lua_pcall(L, 0, 1, h); go = ok == 0 && lua_toboolean(L, -1); lua_settop(L, h - 1); break; }
+            case Script::CO_FORTHREAD: { lua_rawgeti(L, LUA_REGISTRYINDEX, S.cos[i].auxRef); lua_State* th = lua_tothread(L, -1); int st = th ? lua_status(th) : LUA_OK; lua_pop(L, 1); go = st != LUA_YIELD; break; }
+            case Script::CO_FORHANDLE: { go = true; for (auto& t : S.timers) if (t.id == S.cos[i].auxId && !t.dead) { go = false; break; } if (go) for (auto& tw : S.tweens) if (tw.id == S.cos[i].auxId && !tw.finished) { go = false; break; } break; }
+            default: break; } }
+        else if (phase == 3) go = S.cos[i].mode == Script::CO_FIXED;
+        else if (phase == 4) go = S.cos[i].mode == Script::CO_EOF;
+        if (go) coResume(S, i); }
+    reapCos(S); }
+static void updateTime(Script& S, float dt, float rawDt) { S.frameCount++; S.unscaledTime += rawDt; lua_State* L = S.L; lua_getglobal(L, "Time"); if (!lua_istable(L, -1)) { lua_pop(L, 1); return; }
+    auto set = [&](const char* k, double v) { lua_pushnumber(L, v); lua_setfield(L, -2, k); };
+    set("deltaTime", dt); set("unscaledDeltaTime", rawDt); set("fixedDeltaTime", 1.0 / 60); set("time", world.time); set("unscaledTime", S.unscaledTime); set("timeSinceLevelLoad", world.time); set("frameCount", S.frameCount); set("timeScale", world.simScale); lua_pop(L, 1); }
+F(go_ofType) { std::string n = luaL_checkstring(L, 1); lua_newtable(L); int idx = 1; for (auto& e : world.ents) if (!e->dead) for (int i = 0; i < C_COUNT; i++) if (e->c[i] && n == componentName(i)) { lua_pushinteger(L, e->id); lua_rawseti(L, -2, idx++); break; } return 1; }
+F(e_enabled) { auto e = E(L); if (!e) return B(L, false); auto* s = e->get<CScript>(); if (!s) return B(L, false); if (lua_gettop(L) >= 2 && !lua_isnil(L, 2)) s->enabled = lua_toboolean(L, 2); return B(L, s->enabled); }
+static std::string ppKey(lua_State* L, int i) { return "prefs." + std::string(luaL_checkstring(L, i)); }
+F(pp_setInt) { json st = saveSessionState(); st[ppKey(L, 1)] = (long long)luaL_checkinteger(L, 2); saveSetSessionState(st); return 0; }
+F(pp_getInt) { json st = saveSessionState(); auto k = ppKey(L, 1); long long d = lua_gettop(L) >= 2 ? (long long)luaL_optinteger(L, 2, 0) : 0; lua_pushinteger(L, st.contains(k) && st[k].is_number() ? st[k].get<long long>() : d); return 1; }
+F(pp_setFloat) { json st = saveSessionState(); st[ppKey(L, 1)] = (double)luaL_checknumber(L, 2); saveSetSessionState(st); return 0; }
+F(pp_getFloat) { json st = saveSessionState(); auto k = ppKey(L, 1); double d = lua_gettop(L) >= 2 ? luaL_optnumber(L, 2, 0) : 0; lua_pushnumber(L, st.contains(k) && st[k].is_number() ? st[k].get<double>() : d); return 1; }
+F(pp_setString) { json st = saveSessionState(); st[ppKey(L, 1)] = luaL_checkstring(L, 2); saveSetSessionState(st); return 0; }
+F(pp_getString) { json st = saveSessionState(); auto k = ppKey(L, 1); const char* d = lua_gettop(L) >= 2 ? luaL_optstring(L, 2, "") : ""; lua_pushstring(L, st.contains(k) && st[k].is_string() ? st[k].get<std::string>().c_str() : d); return 1; }
+F(pp_hasKey) { json st = saveSessionState(); return B(L, st.contains(ppKey(L, 1))); }
+F(pp_deleteKey) { json st = saveSessionState(); st.erase(ppKey(L, 1)); saveSetSessionState(st); return 0; }
+F(pp_deleteAll) { json st = saveSessionState(); std::vector<std::string> del; for (auto& [k, v] : st.items()) if (k.rfind("prefs.", 0) == 0) del.push_back(k); for (auto& k : del) st.erase(k); saveSetSessionState(st); return 0; }
+F(pp_save) { saveSetSessionState(saveSessionState()); return 0; }
+
 static bool loadClass(lua_State* L, const std::string& p) { std::string s = readText(p); if (s.empty()) { LOGE("script not found: %s", p.c_str()); return false; } if (luaL_loadbuffer(L, s.data(), s.size(), ("@" + p).c_str()) || lua_pcall(L, 0, 1, 0)) { LOGE("%s", lua_tostring(L, -1)); lua_pop(L, 1); return false; } if (!lua_istable(L, -1)) { LOGE("%s must return a table", p.c_str()); lua_pop(L, 1); return false; } return true; }
 static bool invoke(lua_State* L, CScript& s, const char* fn, const std::vector<float>& args) { lua_pushcfunction(L, tb); int h = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, s.ref); lua_getfield(L, -1, fn); if (!lua_isfunction(L, -1)) { lua_settop(L, h - 1); return true; } lua_insert(L, -2); for (float a : args) lua_pushnumber(L, a); bool ok = !lua_pcall(L, 1 + (int)args.size(), 0, h); if (!ok) { LOGE("%s", lua_tostring(L, -1)); } lua_settop(L, h - 1); return ok; }
-void Script::start(Entity& e) { auto s = e.get<CScript>(); if (!s || s->path.empty() || s->ref >= 0) return; if (!loadClass(L, s->path)) { s->ref = -1; return; } lua_newtable(L); lua_pushinteger(L, e.id); lua_setfield(L, -2, "entity"); lua_newtable(L); lua_pushvalue(L, -3); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); s->ref = luaL_ref(L, LUA_REGISTRYINDEX); lua_pop(L, 1); if (!invoke(L, *s, "start", {})) s->ref = -1; }
-void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) luaL_unref(L, LUA_REGISTRYINDEX, s->ref); s->ref = -2; } }
+void Script::start(Entity& e) { auto s = e.get<CScript>(); if (!s || s->path.empty() || s->ref >= 0) return; if (!loadClass(L, s->path)) { s->ref = -1; return; } lua_newtable(L); lua_pushinteger(L, e.id); lua_setfield(L, -2, "entity"); lua_newtable(L); lua_pushvalue(L, -3); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); s->ref = luaL_ref(L, LUA_REGISTRYINDEX); lua_pop(L, 1);
+    { lua_rawgeti(L, LUA_REGISTRYINDEX, s->ref); lua_pushboolean(L, s->enabled); lua_setfield(L, -2, "enabled");
+      lua_pushcfunction(L, sc_startCo); lua_setfield(L, -2, "startCoroutine");
+      lua_pushcfunction(L, sc_stopCo); lua_setfield(L, -2, "stopCoroutine");
+      lua_pushcfunction(L, sc_invoke); lua_setfield(L, -2, "invoke");
+      lua_pushcfunction(L, sc_invokeRep); lua_setfield(L, -2, "invokeRepeating");
+      lua_pop(L, 1); }
+    if (!invoke(L, *s, "init", {})) { s->ref = -1; return; }
+    if (!invoke(L, *s, "start", {})) { s->ref = -1; return; }
+    if (s->enabled) { invoke(L, *s, "onEnable", {}); s->wasOn = true; } }
+void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) { if (s->wasOn) { invoke(L, *s, "onDisable", {}); s->wasOn = false; } invoke(L, *s, "onDestroy", {}); for (auto& t : timers) if (t.owner == e.id) { if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); t.ref = 0; t.dead = true; } for (auto& t : tweens) if (t.owner == e.id) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); t.fnRef = t.doneRef = t.handleRef = 0; t.dead = true; } for (auto& c : cos) if (c.owner == e.id) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); c.ref = c.auxRef = 0; c.dead = true; } luaL_unref(L, LUA_REGISTRYINDEX, s->ref); } s->wasOn = false; s->ref = -2; } }
 bool Script::call(Entity& e, const char* fn, const std::vector<float>& a) { auto s = e.get<CScript>(); return s && s->ref >= 0 && invoke(L, *s, fn, a); }
-static void all(Script& S, const char* fn, float dt) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->ref >= 0 && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i); e && !e->dead) if (auto s = e->get<CScript>(); s->ref >= 0 && !invoke(S.L, *s, fn, {dt})) { LOGE("script disabled on '%s'", e->name.c_str()); s->ref = -1; } }
-void Script::update(float dt) { all(*this, "update", dt); } void Script::late(float dt) { all(*this, "late_update", dt); }
+static void all(Script& S, const char* fn, float dt) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->ref >= 0 && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i); e && !e->dead) if (auto s = e->get<CScript>(); s->ref >= 0) { if (!syncEnabled(S.L, *s)) continue; if (!invoke(S.L, *s, fn, {dt})) { LOGE("script disabled on '%s'", e->name.c_str()); s->ref = -1; } } }
+void Script::update(float dt, float rawDt) { updateTime(*this, dt, rawDt); all(*this, "update", dt); tickTimers(*this, dt, rawDt); tickTweens(*this, dt, rawDt); tickCos(*this, 0, dt, rawDt); }
+void Script::late(float dt) { all(*this, "late_update", dt); tickCos(*this, 4, dt, dt); }
+void Script::fixedTick() { tickCos(*this, 3, 0, 0); }
+void Script::broadcast(const char* fn) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->ref >= 0 && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i); e && !e->dead) if (auto s = e->get<CScript>(); s->ref >= 0) invoke(L, *s, fn, {}); }
 std::vector<std::string> Script::inspect(const std::string& p) { std::vector<std::string> r; if (!loadClass(L, p)) return r; lua_pushnil(L); while (lua_next(L, -2)) { if (lua_isfunction(L, -1) && lua_type(L, -2) == LUA_TSTRING) r.push_back(lua_tostring(L, -2)); lua_pop(L, 1); } lua_pop(L, 1); std::sort(r.begin(), r.end()); return r; }
 }
