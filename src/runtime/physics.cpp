@@ -3,6 +3,7 @@
 #include "runtime/physics.h"
 #include "runtime/cloth.h"
 #include <Jolt/Physics/Collision/ManifoldBetweenTwoFaces.h>
+#include <Jolt/Physics/Constraints/PointConstraint.h>
 #include <thread>
 #include <map>
 #include <cstdarg>
@@ -80,4 +81,68 @@ void World::breakGlass(Entity& e, vec3 hit, vec3 dir, float energy) {
         Shard s; s.body = id.GetIndexAndSequenceNumber(); mat4 l; vec3 X = b - a, Y = cc - a, Z = W * th; if (dot(cross(X, Y), W) < 0) Z = -Z; float mm[16] = {X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, Z.x, Z.y, Z.z, 0, a.x, a.y, a.z, 1}; memcpy(l.m, mm, 64); s.local = l; s.life = g->shardLife * (.7f + .5f * R()); s.area = area; s.mat = nullptr; vec3 col = m ? m->color : vec3(.8f); s.tint = vec4(col * col, 1); shards.push_back(s); made++; }
     burst(hit, dir, 26, {.8f, .92f, 1}, 4.5f, .7f, .018f, .9f, 9); audioPlay("glass" + std::to_string(rand() % 3), .8f, .9f + R() * .25f);
 }
+// ---------------------------------------------------------------- ragdolls
+// One capsule/sphere body per joint + ball-socket (point) constraints at each
+// joint. Bodies are built kinematic from the current pose, switched dynamic
+// on activation (teleported to the live pose first), and their transforms are
+// synced back into CRagdoll joint world poses for the animator to blend with.
+struct RagdollRt { std::vector<JPH::BodyID> bodies; std::vector<JPH::Constraint*> cons; std::vector<float> endOff; std::vector<quat> delta; };
+static std::map<int, RagdollRt> ragdolls;
+static void ragdollDestroy(Physics& P, RagdollRt& r) { auto& bi = P.sys.GetBodyInterface(); for (auto c : r.cons) { P.sys.RemoveConstraint(c); c->Release(); } for (auto id : r.bodies) { bi.RemoveBody(id); bi.DestroyBody(id); } r.cons.clear(); r.bodies.clear(); r.endOff.clear(); r.delta.clear(); }
+static void ragdollPose(World& w, Entity& e, const Model& m, std::vector<mat4>& W) { W.assign(m.joints.size(), mat4()); for (size_t j = 0; j < W.size(); j++) { mat4 o; W[j] = w.sockets(e, m.joints[j].name, o) ? o : e.world; } }
+static void ragdollXf(const std::vector<mat4>& W, const Model& m, int j, float radScale, JPH::RVec3& pos, JPH::Quat& rot, JPH::ShapeRefC& shape, float& mass, float& endOff) {
+    vec3 pj = W[j].pos(); int par = m.joints[j].parent;
+    if (par < 0) { shape = JPH::SphereShapeSettings(.18f).Create().Get(); pos = J3(pj); rot = JPH::Quat::sIdentity(); mass = 3.f; endOff = 0; return; }
+    vec3 pp = W[par].pos(); vec3 d = pj - pp; float len = length(d);
+    if (len < .05f) { shape = JPH::SphereShapeSettings(.02f).Create().Get(); pos = J3(pj); rot = JPH::Quat::sIdentity(); mass = .2f; endOff = 0; return; }
+    float rad = std::clamp(len * .30f * radScale, .025f, .3f);
+    shape = JPH::CapsuleShapeSettings(rad, std::max(len * .5f - rad, .01f)).Create().Get();
+    pos = J3((pj + pp) * .5f); rot = JQ(fromTo(vec3{0, 1, 0}, d / len)); mass = std::clamp(len * 4.f, .4f, 8.f); endOff = len * .5f;
+}
+static void ragdollBuild(World& w, Entity& e, CRagdoll& rg, const Model& m) { 
+    Physics& P = *w.phys; auto& bi = P.sys.GetBodyInterface();
+    RagdollRt& rt = ragdolls[e.id]; ragdollDestroy(P, rt);
+    std::vector<mat4> W; ragdollPose(w, e, m, W);
+    int n = (int)m.joints.size(); std::vector<JPH::Body*> raw(n, nullptr);
+    rt.bodies.assign(n, JPH::BodyID()); rt.endOff.assign(n, 0); rt.delta.assign(n, quat());
+    for (int j = 0; j < n; j++) { JPH::RVec3 pos; JPH::Quat rot; JPH::ShapeRefC sh; float mass, eo; ragdollXf(W, m, j, rg.radiusScale, pos, rot, sh, mass, eo);
+        JPH::BodyCreationSettings bs(sh, pos, rot, JPH::EMotionType::Kinematic, L_RAGDOLL);
+        bs.mMassPropertiesOverride.mMass = mass * rg.massScale; bs.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        bs.mLinearDamping = .01f; bs.mAngularDamping = .08f; bs.mUserData = (JPH::uint64)(uint32_t)e.id;
+        JPH::Body* b = bi.CreateBody(bs); if (!b) { LOGE("ragdoll: body create failed for joint %d", j); continue; } raw[j] = b; rt.bodies[j] = b->GetID(); rt.endOff[j] = eo; rt.delta[j] = conj(quat{rot.GetX(), rot.GetY(), rot.GetZ(), rot.GetW()}) * matQuat(W[j]); }
+    for (int j = 0; j < n; j++) { int par = m.joints[j].parent; if (par < 0) continue;
+        JPH::PointConstraintSettings pc; pc.mSpace = JPH::EConstraintSpace::WorldSpace; pc.mPoint1 = J3(W[j].pos()); pc.mPoint2 = J3(W[j].pos());
+        JPH::Constraint* c = pc.Create(*raw[par], *raw[j]); P.sys.AddConstraint(c); rt.cons.push_back(c); }
+    for (int j = 0; j < n; j++) bi.AddBody(rt.bodies[j], JPH::EActivation::DontActivate); 
+    rg.wpos.assign(n, {}); rg.wquat.assign(n, {});
+}
+static void ragdollTeleport(World& w, Entity& e, CRagdoll& rg, const Model& m, RagdollRt& rt) {
+    auto& bi = w.phys->sys.GetBodyInterface(); std::vector<mat4> W; ragdollPose(w, e, m, W);
+    for (size_t j = 0; j < rt.bodies.size(); j++) { JPH::RVec3 pos; JPH::Quat rot; JPH::ShapeRefC sh; float mass, eo; ragdollXf(W, m, (int)j, rg.radiusScale, pos, rot, sh, mass, eo);
+        bi.SetPositionAndRotation(rt.bodies[j], pos, rot, JPH::EActivation::DontActivate);
+        bi.SetLinearVelocity(rt.bodies[j], JPH::Vec3::sZero()); bi.SetAngularVelocity(rt.bodies[j], JPH::Vec3::sZero()); }
+}
+void ragdollUpdate(World& w, float dt) {
+    if (!w.phys) return;
+    { std::vector<int> dead; for (auto& kv : ragdolls) { bool alive = false; for (auto& e : w.ents) if (e->id == kv.first && !e->dead) alive = true; if (!alive) dead.push_back(kv.first); } for (int id : dead) { ragdollDestroy(*w.phys, ragdolls[id]); ragdolls.erase(id); } }
+    for (auto& ep : w.ents) { Entity& e = *ep; auto* rg = e.get<CRagdoll>(); if (!rg || e.dead) continue;
+        auto* mo = e.get<CModel>(); if (!mo) continue; auto* m = renderer.model(mo->path); if (!m) continue;
+        auto it = ragdolls.find(e.id);
+        if (rg->active) {
+            if (it == ragdolls.end()) { ragdollBuild(w, e, *rg, *m); it = ragdolls.find(e.id); }
+            if (rg->blend <= 0.f) { ragdollTeleport(w, e, *rg, *m, it->second); auto& bi = w.phys->sys.GetBodyInterface(); for (auto id : it->second.bodies) bi.SetMotionType(id, JPH::EMotionType::Dynamic, JPH::EActivation::Activate); }
+        }
+        float step = dt / std::max(rg->blendTime, .001f);
+        rg->blend = std::clamp(rg->blend + (rg->active ? step : -step), 0.f, 1.f);
+        if (!rg->active && rg->blend <= 0.f && it != ragdolls.end()) { auto& bi = w.phys->sys.GetBodyInterface(); for (auto id : it->second.bodies) bi.SetMotionType(id, JPH::EMotionType::Kinematic, JPH::EActivation::DontActivate); }
+    }
+}
+void ragdollSync(World& w) {
+    if (!w.phys) return;
+    for (auto& ep : w.ents) { Entity& e = *ep; auto* rg = e.get<CRagdoll>(); if (!rg || rg->blend <= .001f) continue;
+        auto it = ragdolls.find(e.id); if (it == ragdolls.end()) continue; RagdollRt& rt = it->second;
+        if (rg->wpos.size() != rt.bodies.size()) { rg->wpos.assign(rt.bodies.size(), {}); rg->wquat.assign(rt.bodies.size(), {}); }
+        for (size_t j = 0; j < rt.bodies.size(); j++) { mat4 m; JPH::Mat44 t = w.phys->sys.GetBodyInterface().GetWorldTransform(rt.bodies[j]); t.StoreFloat4x4((JPH::Float4*)m.m); quat bq = matQuat(m); rg->wpos[j] = m.pos() + rotate(bq, vec3{0, rt.endOff[j], 0}); rg->wquat[j] = normalize(bq * rt.delta[j]); } }
+}
+
 }
