@@ -1,0 +1,9 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ x86_64-macos, arm64-macos ]
+install-name: '/System/Library/Frameworks/IOKit.framework/IOKit'
+current-version: 1
+compatibility-version: 1
+exports:
+  - targets: [ x86_64-macos, arm64-macos ]
+    symbols: [ '_IODisplayCreateInfoDictionary', '_IOHIDDeviceCopyMatchingElements', '_IOHIDDeviceGetProperty', '_IOHIDDeviceGetValue', '_IOHIDElementGetLogicalMax', '_IOHIDElementGetLogicalMin', '_IOHIDElementGetType', '_IOHIDElementGetTypeID', '_IOHIDElementGetUsage', '_IOHIDElementGetUsagePage', '_IOHIDManagerCreate', '_IOHIDManagerOpen', '_IOHIDManagerRegisterDeviceMatchingCallback', '_IOHIDManagerRegisterDeviceRemovalCallback', '_IOHIDManagerScheduleWithRunLoop', '_IOHIDManagerSetDeviceMatchingMultiple', '_IOHIDValueGetIntegerValue', '_IOIteratorNext', '_IOObjectRelease', '_IORegistryEntryCreateCFProperty', '_IOServiceGetMatchingServices', '_IOServiceMatching' ]

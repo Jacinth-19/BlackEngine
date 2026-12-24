@@ -1,0 +1,18 @@
+[
+  {
+    "defines": [
+      "GLASSHOUSE"
+    ],
+    "inputmap": "inputmap.json",
+    "mainMenu": true,
+    "name": "Desktop (dev)",
+    "platform": 0,
+    "quality": "auto",
+    "scenes": [
+      "levels/glasshouse.blevel",
+      "levels/harbour.blevel",
+      "levels/systems.blevel",
+      "levels/nettest.blevel"
+    ]
+  }
+]

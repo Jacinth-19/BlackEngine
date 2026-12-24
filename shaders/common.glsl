@@ -1,0 +1,8 @@
+#define MAX_LIGHTS 16
+struct PointLight { vec4 posRadius; vec4 color; vec4 spot; }; // spot: xyz direction light travels, w cos(outer); color.w cos(inner); w=-2 legacy point
+layout(std140, set = 0, binding = 0) uniform Frame {
+    mat4 viewProj; mat4 lightViewProj[3]; vec4 camPos; vec4 sunDir; vec4 sunColor; vec4 params; // params: ambient, shadowTexel, time, envMips
+    PointLight lights[MAX_LIGHTS]; ivec4 counts; vec4 cascade; vec4 giMin, giInv; vec4 mood; mat4 mirVP; vec4 mirP; // mood: wetness, cloud, rain, unused // cascade: half width of the three shadow maps in metres. giInv.w: 1 when the light grid is ready
+} F;
+struct Instance { mat4 model; vec4 tint; vec4 misc; }; // misc: jointOffset, blink, flash, unused
+layout(push_constant) uniform Material { vec4 base; vec4 emissive; vec4 mr; uvec4 mode; vec4 fx; } M; // mr: rough, metal, tile, alphaCut   mode: shading, flags, hasNormal, shadow map   fx: dissolve amount, dissolve edge glow strength

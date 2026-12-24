@@ -1,0 +1,131 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "StreamBox1",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    1,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.2,
+      0.7,
+      0.9
+     ],
+     "Roughness": 0.8,
+     "Metallic": 0,
+     "Tiling (m)": 1,
+     "Shading": "Standard"
+    },
+    "Rigid Body": {
+     "Type": "Static",
+     "Mass": 20
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 2,
+   "name": "StreamBox2",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    2,
+    1,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.9,
+      0.7,
+      0.2
+     ],
+     "Roughness": 0.8,
+     "Metallic": 0,
+     "Tiling (m)": 1,
+     "Shading": "Standard"
+    },
+    "Rigid Body": {
+     "Type": "Static",
+     "Mass": 20
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 3,
+   "name": "StreamBox3",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -2,
+    1,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.4,
+      0.9,
+      0.4
+     ],
+     "Roughness": 0.8,
+     "Metallic": 0,
+     "Tiling (m)": 1,
+     "Shading": "Standard"
+    },
+    "Rigid Body": {
+     "Type": "Static",
+     "Mass": 20
+    }
+   },
+   "children": []
+  }
+ ]
+}

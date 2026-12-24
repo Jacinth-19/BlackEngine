@@ -1,0 +1,13 @@
+{
+  "start": "n1",
+  "nodes": {
+    "n1": {
+      "speaker": "Mira",
+      "text": "Mind the crates, friend.",
+      "voice": "",
+      "emotion": "warm",
+      "next": "",
+      "effects": "give:old_map:1,flag:met_mira=1"
+    }
+  }
+}

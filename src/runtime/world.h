@@ -1,0 +1,141 @@
+// Black Engine - world: entities, reflected components, simulation
+#pragma once
+#include "runtime/renderer.h"
+#include "runtime/crash.h"
+#include "runtime/platform.h"
+#include "runtime/cloth.h"
+#include "core/core.h"
+#include "json.hpp"
+#include <memory>
+#include <unordered_map>
+struct lua_State;
+namespace blk {
+using json = nlohmann::json;
+// One visitor describes each component once; level IO, the inspector and Lua get/set all run through it.
+struct Visitor {
+    virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
+};
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_COUNT };
+struct VideoPlayer;
+struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
+std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
+#define COMP(T, I, N) static constexpr int ID = I; int id() const override { return I; } const char* name() const override { return N; }
+extern const char* SHAPES[7]; extern const char* SHADINGS[8]; extern const char* LIGHTTYPES[3];
+struct CMesh : Component { COMP(CMesh, C_MESH, "Mesh") int shape = 0; std::string texture, graph; float graphFresnel = .45f; vec3 color{.8f, .8f, .8f}; float roughness = 1, metallic = 1, tiling = 2, normalStrength = 1; vec3 emissive; float glow = 0; int shading = 0; float opacity = 1, dissolve = 0; bool shadows = true; std::shared_ptr<GenMesh> gen; MaterialGpu gpu; std::string sig; void visit(Visitor& v) override; };
+struct CModel : Component { COMP(CModel, C_MODEL, "Model Instance") std::string path; vec3 tint{1, 1, 1}; bool shadows = true; void visit(Visitor& v) override { v.f("Path", path, "bmdl"); v.f("Tint", tint, true); v.f("Cast shadows", shadows); } };
+struct AnimLayer { std::string clip; float weight = 0, time = 0; };
+struct CAnimator : Component { COMP(CAnimator, C_ANIMATOR, "Animator") bool alwaysUpdate = true, rootMotion = false; std::string graph, retargetFrom, retargetMap; float recover = .4f, speed = 1; void visit(Visitor& v) override { v.f("Always update", alwaysUpdate); v.f("Apply root motion", rootMotion); v.f("Graph", graph, "json"); v.f("Face graph", faceGraph, "face.json"); v.f("Face clip (Audio2Face)", faceClip, "face.json"); v.f("Retarget clips from", retargetFrom, "bmdl"); v.f("Retarget bone map", retargetMap); v.f("Recover time", recover, 0, 2); v.f("Speed", speed, 0, 4); }
+    // runtime
+    vec3 pushF, lean; float pushT = 0; /* force of cloth on the body, N */ json g = json::object(); std::string loaded; float mvF = 0, mvR = 0, sF = 0, sR = 0, aimW = 0, aimT = 0, aimYaw = 0, aimPitch = 0, kick = 0, phase = 0, idleT = 0, blinkT = 2, blink = 0, airW = 0, airT = 0, hold = 0, actT = -1, vy = 0, landK = 0; bool grounded = true; std::string action; vec3 handL{}, handR{}; float handWL = 0, handWR = 0; vec3 footL{}, footR{}; float footWL = 0, footWR = 0; /* ikFoot targets (world) */ std::vector<float> faceEnv; float faceT = 0, faceDur = 0, jaw = 0, jawT = 0, lip = 0, lipT = 0, brow = 0, browT = 0, talk = 0; std::string faceGraph, faceClip, faceLoaded, faceClipLoaded; std::vector<float> faceLipEnv; std::vector<vec3> faceClipData; float faceClipT = 0, faceClipFps = 30; bool faceClipOn = false;
+    std::map<std::string, float> params; /* animation-controller parameters (Lua anim.param) */
+    std::string ctrlCur, ctrlFrom; float ctrlT = 0, ctrlFromT = 0, ctrlFade = 1, ctrlDur = .2f;
+    bool mmOn = false; std::vector<quat> mmPrev; float mmBlend = 1, mmTimer = 0, mmT = 0, mmScale = 1, mmYaw = 0; int mmClip = -1; bool mmInit = false; vec3 mmFootL{}, mmFootR{}, mmFootLv{}, mmFootRv{}, mmHipV{}, mmPrevFootL{}, mmPrevFootR{}, mmPrevHip{}; std::vector<quat> local; std::vector<vec3> pos; std::vector<mat4> global, palette; std::vector<AnimLayer> layers; std::string state = "Idle"; };
+struct CFootIK : Component { COMP(CFootIK, C_FOOTIK, "Foot IK") bool align = true; float footHeight = .085f, maxSlope = 35, reach = .45f; std::string lThigh = "LeftUpLeg", lCalf = "LeftLeg", lFoot = "LeftFoot", lToe = "LeftToeBase", rThigh = "RightUpLeg", rCalf = "RightLeg", rFoot = "RightFoot", rToe = "RightToeBase"; float drop = 0, off[2] = {}, load[2] = {}; /* load: planted-foot pressure 0..1 (toe splay/arch settle) */ vec3 nrm[2] = {{0, 1, 0}, {0, 1, 0}};
+    void visit(Visitor& v) override { v.f("Align to ground", align); v.f("Foot height", footHeight, 0, .5f, .001f); v.f("Left calf", lCalf); v.f("Left foot", lFoot); v.f("Left thigh", lThigh); v.f("Left toe", lToe); v.f("Max slope", maxSlope, 0, 80, .5f); v.f("Reach", reach, 0, 1); v.f("Right calf", rCalf); v.f("Right foot", rFoot); v.f("Right thigh", rThigh); v.f("Right toe", rToe); } };
+struct CAttach : Component { COMP(CAttach, C_ATTACH, "Attach to bone") std::string bone = "RightHand"; vec3 offset, rotation; bool upright = false; void visit(Visitor& v) override { v.f("Bone", bone); v.f("Offset", offset); v.f("Rotation", rotation); v.f("Character axes", upright); } };
+struct CLight : Component { COMP(CLight, C_LIGHT, "Light") vec3 color{1, .85f, .6f}; float intensity = 8, radius = 8; bool nightOnly = false, baked = false; int type = 0; float angle = 38, penumbra = .45f, width = 1.4f, height = .9f; void visit(Visitor& v) override { v.f("Color", color, true); v.f("Type", type, LIGHTTYPES, 3); v.f("Intensity", intensity, 0, 200, .1f); v.f("Radius", radius, 0, 60, .1f); v.f("Cone angle (deg)", angle, 2, 120, .5f); v.f("Soft edge", penumbra, 0, 1, .01f); v.f("Area width (m)", width, .05f, 12, .05f); v.f("Area height (m)", height, .05f, 12, .05f); v.f("Only after dark", nightOnly); v.f("Bake into light grid", baked); } };
+struct CSky : Component { COMP(CSky, C_SKY, "Sky and sun") float time = 16.5f, yaw = 35, dayLength = 0, sun = 3.0f, ambient = 1, fog = 1, cloud = 0, ao = 1, reflections = .6f, outline = 1, bloom = .8f, saturation = 1.08f, contrast = 1.04f, exposure = 1, autoExposure = .7f, grain = 1, ca = 0, wind = 1.6f, windYaw = 40, gusts = .6f; vec3 outlineColor{.03f, .03f, .05f}; void visit(Visitor& v) override { v.f("Time of day", time, 0, 24, .02f); v.f("Sun yaw", yaw, -180, 180, .5f); v.f("Day length (s)", dayLength, 0, 3600, 1); v.f("Sun strength", sun, 0, 12); v.f("Ambient", ambient, 0, 4); v.f("Volumetric fog", fog, 0, 6); v.f("Cloud cover", cloud, 0, 1, .01f); v.f("Ambient occlusion", ao, 0, 3); v.f("Reflections", reflections, 0, 2); v.f("Outline width", outline, 0, 4); v.f("Outline color", outlineColor, true); v.f("Bloom", bloom, 0, 3); v.f("Saturation", saturation, 0, 2); v.f("Contrast", contrast, .5f, 1.5f); v.f("Exposure", exposure, .1f, 4); v.f("Auto exposure", autoExposure, 0, 1); v.f("Film grain", grain, 0, 3, .01f); v.f("Chromatic aberration", ca, 0, .05f, .0005f); v.f("Wind (m/s)", wind, 0, 30, .05f); v.f("Wind heading", windYaw, -180, 180, .5f); v.f("Gusts", gusts, 0, 2); } };
+struct COcean : Component { COMP(COcean, C_OCEAN, "Ocean") float amplitude = 1, wavelength = 60, speed = 1, steepness = 1, fresnel = 1, foam = 1, opacity = .92f, reflectivity = 1; vec3 deepColor{.004f, .09f, .16f}, shallowColor{.05f, .45f, .55f}; void visit(Visitor& v) override { v.f("Amplitude", amplitude, 0, 5, .01f); v.f("Wavelength (m)", wavelength, 2, 300, .5f); v.f("Wave speed", speed, 0, 4, .01f); v.f("Steepness", steepness, 0, 2, .01f); v.f("Deep color", deepColor, true); v.f("Shallow color", shallowColor, true); v.f("Fresnel", fresnel, 0, 3, .01f); v.f("Foam", foam, 0, 2, .01f); v.f("Opacity", opacity, 0, 1, .01f); v.f("Reflectivity", reflectivity, 0, 2, .01f); } };
+struct CCamera : Component { COMP(CCamera, C_CAMERA, "Camera") float fov = 60, nearZ = .08f, farZ = 400; void visit(Visitor& v) override { v.f("Field of view", fov, 20, 110, .2f); v.f("Near", nearZ, .01f, 5); v.f("Far", farZ, 10, 5000, 1); } };
+extern const char* BODYTYPES[3]; extern const char* LIGHTTYPES[3];
+struct CBody : Component { COMP(CBody, C_BODY, "Rigid Body") int type = 0; float mass = 10, friction = .7f, bounce = .1f; bool box = false; uint32_t body = 0xffffffff; void visit(Visitor& v) override { v.f("Type", type, BODYTYPES, 3); v.f("Simple box", box); v.f("Mass", mass, .01f, 5000, .1f); v.f("Friction", friction, 0, 2); v.f("Bounce", bounce, 0, 1); } };
+struct CCharacter : Component { COMP(CCharacter, C_CHARACTER, "Character") float radius = .26f, height = 1.6f, maxSlope = 48, stepUp = .38f, gravity = 20, mass = 55; vec3 shove; /* speed given by cloth, dies out */ void* ctl = nullptr; vec3 want, vel; bool grounded = false; float jump = 0; ~CCharacter(); void visit(Visitor& v) override { v.f("Radius", radius, .05f, 2); v.f("Height", height, .2f, 4); v.f("Max slope", maxSlope, 0, 89, .5f); v.f("Step up", stepUp, 0, 1); v.f("Gravity", gravity, 0, 60, .1f); v.f("Mass", mass, 1, 1000, .5f); } };
+struct CGlass : Component { COMP(CGlass, C_GLASS, "Breakable Glass") float strength = 1, shardLife = 9; int density = 26; bool broken = false; void visit(Visitor& v) override { v.f("Strength", strength, 0, 100, .1f); float d = (float)density; v.f("Shard density", d, 6, 60, 1); density = (int)d; v.f("Shard lifetime", shardLife, 1, 60, .1f); } };
+extern const char* CLOTHSHAPES[3]; extern const char* CLOTHPINS[6]; extern const char* FABRICS[8];
+bool modelTriangles(const std::string& path, std::vector<vec3>& p, std::vector<uint32_t>& f);   // welded solid triangles of a model, at most 5000
+std::vector<float> wavEnvelope(const std::string& path, float& dur);   // 20 ms amplitude envelope of a PCM16 wav (for audio-driven faces)
+bool faceLoadGraph(CAnimator& a, const std::string& path);   // node graph (text/audio/emotion -> face) into the solver envelopes
+bool faceLoadClip(CAnimator& a, const std::string& path);    // Audio2Face-style blendshape clip (52 ARKit channels) -> jaw/lip/brow frames
+struct CCloth : Component { COMP(CCloth, C_CLOTH, "Cloth") int shape = 0, fabric = 1, pins = 1; float width = 1.6f, height = 2, bottom = .55f, depth = .8f, fullness = 1, arc = 0, cell = .07f; bool smooth = true; float density = .2f, stretch = 10, area = 20, bend = 1e-3f, friction = .5f, drag = 1, damping = .9f, thickness = .006f, margin = .006f; bool bodies = true, characters = true, noArms = false, others = true, self = false; float push = 1, tear = 0; float wind = 1; int rate = 180, iterations = 5; float distance = 35; ClothPtr rt; bool preview = false; void visit(Visitor& v) override; };
+struct CScript : Component { COMP(CScript, C_SCRIPT, "Script") std::string path; int ref = -2; std::vector<std::string> hooks; void visit(Visitor& v) override { v.f("Path", path, "lua"); } };
+// Procedural building generator. The settings are the level file; the meshes below are rebuilt whenever a setting changes.
+enum PcgBucket { PCG_WALL, PCG_ROOF, PCG_FLOOR, PCG_TRIM, PCG_GLASS, PCG_WOOD, PCG_LANDSCAPE, PCG_BUCKETS };
+extern const char* PCGROOFS[4];
+struct CVfx : Component {
+    COMP(CVfx, C_VFX, "VFX Emitter")
+    std::string graph = "fx/sparks.json"; float rate = 24, speed = 2.2f, life = .8f, size = .06f, spread = 1, gravity = 3; vec3 color{1, .75f, .35f}; float burstEvery = 0; float acc = 0, burstT = 0;
+    void visit(Visitor& v) override { v.f("Graph", graph, "graph"); v.f("Rate (per s)", rate, 0, 400, .5f); v.f("Speed (m/s)", speed, 0, 30, .05f); v.f("Life (s)", life, .05f, 10, .05f); v.f("Size (m)", size, .005f, 2, .005f); v.f("Spread", spread, 0, 2, .05f); v.f("Gravity", gravity, -20, 20, .1f); v.f("Burst every (s)", burstEvery, 0, 30, .5f); v.f("Color", color, true); }
+};
+struct CTerrain : Component { COMP(CTerrain, C_TERRAIN, "Terrain") float size = 200, seed = 1, heightScale = 10; int res = 3; bool collision = true; std::string heights;
+    void visit(Visitor& v) override { static const char* RN[] = {"33", "65", "97", "129", "193", "257"}; v.f("Size", size, 10, 2000, 1); v.f("Resolution", res, RN, 6); v.f("Seed", seed, 0, 100000, 1); v.f("Height scale", heightScale, 0, 200, .1f); v.f("Collision", collision); v.f("Heights", heights); }
+    std::vector<float> h; uint64_t sig = 0; int tris = 0; };
+struct CVideo : Component { COMP(CVideo, C_VIDEO, "Video Screen") std::string source; bool loop = true, autoplay = true; std::shared_ptr<VideoPlayer> vp; MaterialGpu gpu; uint64_t boundView = 0; void visit(Visitor& v) override { v.f("Source", source, "bvid"); v.f("Loop", loop); v.f("Autoplay", autoplay); } };
+// A flat quad laid just off a surface: signage, posters, graffiti, wear.
+// Drawn double-sided with alpha blending; fade over distance is baked into Opacity.
+struct CDecal : Component { COMP(CDecal, C_DECAL, "Decal") std::string texture; vec3 color{1, 1, 1}; float opacity = .9f, offset = .012f; bool shadows = false; MaterialGpu gpu; std::string sig;
+    void visit(Visitor& v) override { v.f("Texture", texture, "tex"); v.f("Color", color, true); v.f("Opacity", opacity, 0, 1, .01f); v.f("Surface offset", offset, 0, .1f, .001f); v.f("Cast shadows", shadows); } };
+// Verlet spring bones (Euphoria-flavoured secondary motion): named bones swing
+// under gravity + inertia on top of the animated pose. Blank bone list auto-detects
+// Hair/Breast/Skirt/Scarf/Tie/*_End bones. Body sway adds a soft torso/head lag.
+struct CSprings : Component { COMP(CSprings, C_SPRINGS, "Spring Bones") std::string bones; float stiffness = .9f, damping = 10, gravity = 1, sway = .5f;
+    struct RT { int joint = -1, parent = -1; vec3 cur, prev, prevA; float len = 0; bool init = false; };
+    std::vector<RT> rt; std::string sig; vec3 swayV{}, swayO{}, swayA{}; bool swayInit = false;
+    void visit(Visitor& v) override { v.f("Bones (blank = auto)", bones); v.f("Stiffness", stiffness, 0, 1, .01f); v.f("Damping", damping, 0, 40, .5f); v.f("Gravity", gravity, 0, 3, .05f); v.f("Body sway", sway, 0, 1, .01f); } };
+// CPU verlet hair strands anchored to the Head bone, drawn as tapered streaks.
+// Identity + personality seed for the Lua NPC brain (scripts/npc.lua):
+// traits shape temperament/curiosity-driven behaviour and witness memory.
+struct CNpc : Component { COMP(CNpc, C_NPC, "NPC Brain") int role = 0; float wanderRadius = 14, temper = .5f, kindness = .5f, courage = .5f, curiosity = .5f; /* personality (patent-lead traits) */ float sociability = .5f, talkativeness = .5f, perception = 1; std::string dialogue;
+    void visit(Visitor& v) override { static const char* RN[] = {"Villager", "Guard", "Merchant"}; v.f("Role", role, RN, 3); v.f("Wander radius", wanderRadius, 2, 60, .5f); v.f("Temper", temper, 0, 1, .01f); v.f("Kindness", kindness, 0, 1, .01f); v.f("Courage", courage, 0, 1, .01f); v.f("Curiosity", curiosity, 0, 1, .01f); v.f("Sociability", sociability, 0, 1, .01f); v.f("Talkativeness", talkativeness, 0, 1, .01f); v.f("Perception", perception, .3f, 2, .05f); v.f("Dialogue file", dialogue, "dlg.json"); } };
+// Catmull-Rom spline whose control points are this entity's children
+// (see runtime/spline.h). Drive cameras, rails, patrol routes along it.
+struct CPath : Component { COMP(CPath, C_PATH, "Spline Path") bool closed = false; void visit(Visitor& v) override { v.f("Closed loop", closed); } };
+// Local fog volume: while the camera is inside the entity's box, fog density
+// is raised to at least Density (see World::applySky).
+struct CVolume : Component { COMP(CVolume, C_VOLUME, "Fog Volume") float density = .45f; vec3 color{.72f, .8f, .88f}; void visit(Visitor& v) override { v.f("Density", density, 0, 1, .01f); v.f("Color", color, true); } };
+struct CHair : Component { COMP(CHair, C_HAIR, "Hair Strands") int strands = 28, segments = 6; float len = .32f, radius = .115f; vec3 color{.16f, .1f, .07f};
+    struct Strand { vec3 anchor{}; vec3 p[8], q[8]; };
+    std::vector<Strand> rt; bool init = false;
+    void visit(Visitor& v) override { float s1 = (float)strands, s2 = (float)segments; v.f("Strands", s1, 4, 64, 1); strands = (int)s1; v.f("Segments", s2, 2, 8, 1); segments = (int)s2; v.f("Length", len, .05f, 1, .01f); v.f("Head radius", radius, .05f, .25f, .002f); v.f("Color", color, true); } };
+struct CPCG : Component {
+    COMP(CPCG, C_PCG, "PCG Building")
+    bool enabled = true;
+    float seed = 12345, width = 12, depth = 9, floors = 2, floorHeight = 3, foundation = .45f, wallThickness = .18f;
+    int roof = 1; float roofHeight = 2.2f, overhang = .35f;
+    float roomsX = 2, roomsZ = 2, variation = .5f;
+    std::string wallTexture = "plastered_wall_04", roofTexture = "box_profile_metal_sheet", floorTexture = "concrete_floor_worn_001";
+    vec3 wallColor{.78f, .72f, .64f}, roofColor{.34f, .32f, .30f}, floorColor{.56f, .53f, .49f}, trimColor{.92f, .90f, .85f}, doorColor{.38f, .24f, .15f};
+    float roughness = .85f, metallic = 0, normalStrength = .7f;
+    bool buildFloors = true, interiorWalls = true, stairs = true, buildRoof = true, windows = true, doors = true, scatter = true, collision = true, path = true;
+    float doorWidth = .95f, doorHeight = 2.15f, doorAngle = 0, windowWidth = 1.25f, windowHeight = 1.35f, windowSill = .95f;
+    float scatterCount = 14, scatterRadius = 18, treeAmount = .55f;
+    int layout = 0; // 0 single building, 1 street row, 2 village ring (Unreal-PCG-style placement)
+    float layoutCount = 6, layoutSpacing = 4;
+    // runtime cache (never saved)
+    std::shared_ptr<GenMesh> gen[PCG_BUCKETS]; MaterialGpu mat[PCG_BUCKETS]; uint64_t sig = 0; int tris = 0, parts = 0;
+    void visit(Visitor& v) override;
+};
+void pcgEnsure(Entity& e, bool force = false);
+int pcgTriangles(const CPCG& c);
+void pcgBounds(const CPCG& c, vec3& lo, vec3& hi);
+struct Entity {
+    int id = 0, parent = 0; std::string name; bool visible = true, isTemplate = false, open = false; vec3 pos, rot, scale{1, 1, 1}; mat4 world; std::vector<int> kids; std::unique_ptr<Component> c[C_COUNT]; float flash = 0; bool dead = false, started = false; std::string streamTag; struct PluginComp { int type = -1; void* inst = nullptr; json fields = json::object(); }; std::vector<PluginComp> pcomps; // plugin components (runtime/plugins.h)
+    template <class T> T* get() const { return (T*)c[T::ID].get(); } template <class T> T& add() { if (!c[T::ID]) c[T::ID] = std::make_unique<T>(); return *(T*)c[T::ID].get(); }
+};
+struct RayHit { bool hit = false; float t = 0; vec3 p, n; int ent = 0; };
+struct Input { vec2 move, look; uint32_t down = 0, pressed = 0; bool touch = false; float rumL = 0, rumR = 0; void begin() { pressed = 0; look = {}; } };
+enum Btn { B_FIRE = 1, B_JUMP = 2, B_AIM = 4, B_SPRINT = 8, B_RESTART = 16, B_INTERACT = 32, B_OUTFIT = 64, B_PAUSE = 128 };
+struct HudCmd { int kind; float x, y, w, h, size, align; uint32_t col, col2; std::string text; float frac; };
+struct Physics; struct Script; struct Audio;
+struct World {
+    std::vector<std::unique_ptr<Entity>> ents; std::unordered_map<int, Entity*> byId; int nextId = 1; bool playing = false; float time = 0, simScale = 1; std::string levelPath; Input input; std::vector<HudCmd> hud; std::string pendingLevel; std::string outfit;
+    struct { float phys = 0, script = 0, anim = 0; int bodies = 0, active = 0, shards = 0, particles = 0; } stats;
+    World(); ~World(); void clear(); bool load(const std::string& path); bool loadAdd(const std::string& path, const std::string& tag); int unloadTag(const std::string& tag); void fromJson(const json& j); json toJson() const; bool save(const std::string& path);
+    Entity* get(int id) const { auto i = byId.find(id); return i == byId.end() ? nullptr : i->second; } Entity* find(const std::string& n) const; Entity* create(const std::string& name, int parent = 0); Entity* clone(int id, int parent, bool keepTemplate = false); void destroy(int id); void reparent(int id, int parent); void updateTransforms(); mat4 local(const Entity& e) const { return trs(e.pos, fromEuler(e.rot), e.scale); }
+    json entJson(const Entity& e) const; Entity* entFrom(const json& j, int idOverride = 0);
+    void play(); void stop(); void update(float dt); void submit(bool editor); bool camera(View& v, float aspect); void applySky(float dt);
+    RayHit ray(vec3 o, vec3 d, float maxT, bool dynamics = true, int ignore = 0); RayHit pick(vec3 o, vec3 d); void breakGlass(Entity& e, vec3 p, vec3 dir, float energy); void impulse(int ent, vec3 p, vec3 j); void bounds(const Entity& e, vec3& lo, vec3& hi) const;
+    void burst(vec3 p, vec3 dir, int n, vec3 col, float speed, float life, float size, float spread, float grav); void tracer(vec3 a, vec3 b, vec3 col, float life, float w); void flashLight(vec3 p, vec3 col, float r, float life);
+    bool boneAxes(const Entity& e, const std::string& bone, mat4& out) const; void shove(int id, vec3 impulse, vec3 angular); bool awake(int id); void motion(int id, vec3& v, vec3& w); void addBody(Entity& e); void removeBody(Entity& e); void animate(Entity& e, float dt); mat4 boneFrame(const Entity& e, const std::string& bone) const; bool sockets(const Entity& body, const std::string& bone, mat4& out) const;
+    struct Particle { vec3 p, v, c; float life, max, size, g; }; struct Tracer { vec3 a, b, c; float life, max, w; }; struct Flash { vec3 p, c; float r, life, max; }; struct Shard { uint32_t body; mat4 local; float life, area; MaterialGpu* mat; vec4 tint; }; std::vector<Particle> parts; std::vector<Tracer> tracers; std::vector<Flash> flashes; std::vector<Shard> shards; MaterialGpu shardMat; bool shardMatOk = false;
+    std::unique_ptr<Physics> phys; std::unique_ptr<Script> script; float day = 1; vec3 wind, windPush; float gusts = 0; float acc = 0; int weather = 0; float wet = 0, cloudNow = 0, windFactor = 1, frameDt = 0; struct RainDrop { vec3 p; float sp, len, sway; }; std::vector<RainDrop> rain; void purge();
+};
+extern World world;
+struct Script { lua_State* L = nullptr; Script(); ~Script(); void start(Entity& e); void stop(Entity& e); bool call(Entity& e, const char* fn, const std::vector<float>& args = {}); void update(float dt); void late(float dt); std::vector<std::string> inspect(const std::string& path); void reset(); };
+void audioInit(); void audioUpdate(float dt); int audioPlay(const std::string& n, float vol, float pitch, bool loop = false); int audioPlayAt(const std::string& n, float vol, float pitch, bool loop, vec3 pos, float range); int audioPlayEx(const std::string& n, float vol, float pitch, bool loop, int bus, float pan, float fadeInSec); int audioPlayAtEx(const std::string& n, float vol, float pitch, bool loop, vec3 pos, float range, int bus, float fadeInSec); void audioSetPos(int i, vec3 pos); int audioHandle(const std::string& n, float vol, float pitch, bool loop, int bus); void audioBusVol(int bus, float v); float audioBusVolGet(int bus); void audioBusVerb(int bus, float wet); float audioBusVerbGet(int bus); void audioBusEq(int bus, float gainDb, float freq); float audioBusEqGet(int bus); const char* audioBusName(int bus); void audioSetVolume(int i, float v); void audioSetPitch(int i, float p); void audioSetPan(int i, float p); void audioFadeIn(int i, float sec); void audioFadeOut(int i, float sec, bool stopAfter); void audioStop(int i); void audioSetListener(vec3 p, vec3 f, vec3 u); void audioStopAll(); void audioPause(bool p); void audioMasterSet(float v); extern float audioMaster;
+void audioParamSet(const std::string& name, float v); float audioParamGet(const std::string& name); void audioParamBind(const std::string& param, const std::string& kind, int target, float inMin, float inMax, float outMin, float outMax);
+void audioDuck(int triggerBus, int targetBus, float db, float attack = .05f, float release = .4f);
+void audioSnapshot(const std::string& name); void audioApplySnapshot(const std::string& name, float fadeSec);
+void audioMusic(const std::string& n, float fadeSec, float vol); void audioMusicStop(float fadeSec); bool audioMusicPlaying();
+void audioDefineEvent(const std::string& name, const std::vector<std::string>& sounds, int bus, float volJit, float pitchJit); int audioPostEvent(const std::string& name, bool spatial, vec3 pos, float range);
+bool setProperty(Entity& e, const std::string& comp, const std::string& key, const json& v); json getProperty(Entity& e, const std::string& comp, const std::string& key);
+}

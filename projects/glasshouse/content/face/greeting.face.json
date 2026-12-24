@@ -1,0 +1,8 @@
+{
+  "name": "greeting",
+  "nodes": [
+    { "type": "text", "text": "Hello, traveller. Mind the puddles on the quay.", "weight": 1.0 },
+    { "type": "emotion", "name": "joy", "weight": 0.9 },
+    { "type": "audio", "path": "audio/mira_line1.wav", "weight": 0.6 }
+  ]
+}

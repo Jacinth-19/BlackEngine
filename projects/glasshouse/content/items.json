@@ -1,0 +1,5 @@
+{
+  "brass_key": { "name": "Brass key", "weight": 0.2, "stack": 5, "desc": "Opens the harbour gate." },
+  "old_map": { "name": "Old harbour map", "weight": 0.4, "stack": 1, "desc": "Smells of salt and lamp oil." },
+  "lamp_oil": { "name": "Lamp oil", "weight": 0.8, "stack": 4, "desc": "For the dock lanterns." }
+}

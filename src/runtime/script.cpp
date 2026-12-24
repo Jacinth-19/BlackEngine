@@ -1,0 +1,303 @@
+// Black Engine - Lua 5.4 bindings
+#include "runtime/world.h"
+#include "runtime/app.h"   // Project (build profile player settings)
+#include "runtime/savegame.h"
+#include "runtime/inputmap.h"
+#include "runtime/net.h"
+#include "runtime/loc.h"
+#include "runtime/analytics.h"
+#include "runtime/spline.h"
+#include "runtime/vsdbg.h"
+#include "runtime/terrain.h"
+#include "core/phosphor.h"
+#include "runtime/plugins.h"
+#include "runtime/navmesh.h"
+#include "runtime/video.h"
+#include "runtime/rtrace.h"
+extern "C" {
+#include "lua.h"
+#include "lualib.h"
+#include "lauxlib.h"
+}
+#include <unordered_map>
+namespace blk {
+static float N(lua_State* L, int i, float d = 0) { return (float)luaL_optnumber(L, i, d); } static int I(lua_State* L, int i) { return (int)luaL_optinteger(L, i, 0); } static vec3 V(lua_State* L, int i) { return {N(L, i), N(L, i + 1), N(L, i + 2)}; } static Entity* E(lua_State* L, int i = 1) { return world.get((int)luaL_optinteger(L, i, 0)); } static int P3(lua_State* L, vec3 v) { lua_pushnumber(L, v.x); lua_pushnumber(L, v.y); lua_pushnumber(L, v.z); return 3; } static int B(lua_State* L, bool b) { lua_pushboolean(L, b); return 1; }
+#define F(name) static int name(lua_State* L)
+F(l_print) { std::string s; for (int i = 1; i <= lua_gettop(L); i++) { s += (i > 1 ? "  " : ""); s += luaL_tolstring(L, i, nullptr); lua_pop(L, 1); } logf(3, "%s", s.c_str()); return 0; }
+F(e_find) { auto e = world.find(luaL_checkstring(L, 1)); if (!e) return 0; lua_pushinteger(L, e->id); return 1; }
+F(e_all) { std::string p = luaL_checkstring(L, 1); lua_newtable(L); int n = 0; for (auto& e : world.ents) if (!e->dead && !e->isTemplate && e->name.rfind(p, 0) == 0) { bool t = false; for (auto q = world.get(e->parent); q; q = world.get(q->parent)) t |= q->isTemplate; if (t) continue; lua_pushinteger(L, e->id); lua_rawseti(L, -2, ++n); } return 1; }
+F(e_child) { auto e = E(L); std::string n = luaL_checkstring(L, 2); if (e) for (int k : e->kids) if (auto c = world.get(k); c && c->name == n) { lua_pushinteger(L, k); return 1; } return 0; }
+F(e_parent) { auto e = E(L); if (!e || !e->parent) return 0; lua_pushinteger(L, e->parent); return 1; }
+F(e_alive) { auto e = E(L); return B(L, e && !e->dead); } F(e_name) { auto e = E(L); if (!e) return 0; lua_pushstring(L, e->name.c_str()); return 1; }
+F(e_pos) { auto e = E(L); return e ? P3(L, e->world.pos()) : 0; } F(e_local) { auto e = E(L); return e ? P3(L, e->pos) : 0; } F(e_rot) { auto e = E(L); return e ? P3(L, e->rot) : 0; } F(e_scale) { auto e = E(L); return e ? P3(L, e->scale) : 0; }
+F(e_setpos) { if (auto e = E(L)) e->pos = V(L, 2); return 0; } F(e_setrot) { if (auto e = E(L)) e->rot = V(L, 2); return 0; } F(e_setscale) { if (auto e = E(L)) e->scale = V(L, 2); return 0; } F(e_visible) { if (auto e = E(L)) e->visible = lua_toboolean(L, 2); return 0; } F(e_shown) { auto e = E(L); return B(L, e && e->visible); }
+F(e_destroy) { world.destroy((int)luaL_checkinteger(L, 1)); return 0; } F(e_flash) { if (auto e = E(L)) { std::vector<Entity*> st{e}; while (!st.empty()) { auto x = st.back(); st.pop_back(); x->flash = N(L, 2, 1); for (int k : x->kids) if (auto c = world.get(k)) st.push_back(c); } } return 0; }
+F(e_spawn) { auto s = world.find(luaL_checkstring(L, 1)); if (!s) return luaL_error(L, "no entity or template '%s'", lua_tostring(L, 1)); auto e = world.clone(s->id, 0); e->pos = V(L, 2); e->visible = true; e->isTemplate = false; world.updateTransforms(); lua_pushinteger(L, e->id); return 1; }
+F(e_set) { auto e = E(L); if (!e) return 0; json v; int t = lua_type(L, 4); if (t == LUA_TBOOLEAN) v = (bool)lua_toboolean(L, 4); else if (t == LUA_TSTRING) v = lua_tostring(L, 4); else if (lua_gettop(L) >= 6) v = {lua_tonumber(L, 4), lua_tonumber(L, 5), lua_tonumber(L, 6)}; else v = lua_tonumber(L, 4); return B(L, setProperty(*e, luaL_checkstring(L, 2), luaL_checkstring(L, 3), v)); }
+F(e_getp) { auto e = E(L); if (!e) return 0; json v = getProperty(*e, luaL_checkstring(L, 2), luaL_checkstring(L, 3)); if (v.is_boolean()) return B(L, v); if (v.is_number()) { lua_pushnumber(L, v); return 1; } if (v.is_string()) { lua_pushstring(L, v.get<std::string>().c_str()); return 1; } if (v.is_array()) return P3(L, {v[0], v[1], v[2]}); return 0; }
+F(e_call) { auto e = E(L); if (!e) return 0; auto s = e->get<CScript>(); if (!s || s->ref < 0) return 0; int n = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, s->ref); lua_getfield(L, -1, luaL_checkstring(L, 2)); if (!lua_isfunction(L, -1)) return 0; lua_insert(L, -2); for (int i = 3; i <= n; i++) lua_pushvalue(L, i); int top = lua_gettop(L) - (n - 2) - 2; lua_call(L, n - 2 + 1, LUA_MULTRET); return lua_gettop(L) - top; }
+F(e_socket) { auto e = E(L); mat4 m; if (!e || !world.sockets(*e, luaL_checkstring(L, 2), m)) return 0; P3(L, m.pos()); P3(L, normalize(m.col(2))); return 6; }
+F(e_point) { auto e = E(L); return e ? P3(L, xfPoint(e->world, V(L, 2))) : 0; }
+F(p_ray) { auto h = world.ray(V(L, 1), V(L, 4), N(L, 7, 100), true, (int)luaL_optinteger(L, 8, 0)); if (!h.hit) return 0; lua_newtable(L); auto s = [&](const char* k, float v) { lua_pushnumber(L, v); lua_setfield(L, -2, k); }; s("x", h.p.x); s("y", h.p.y); s("z", h.p.z); s("nx", h.n.x); s("ny", h.n.y); s("nz", h.n.z); s("t", h.t); lua_pushinteger(L, h.ent); lua_setfield(L, -2, "ent"); return 1; }
+F(p_impulse) { world.impulse((int)luaL_checkinteger(L, 1), V(L, 2), V(L, 5)); return 0; }
+F(p_breakg) { auto e = E(L); if (!e || !e->get<CGlass>() || e->get<CGlass>()->broken) return B(L, false); world.breakGlass(*e, V(L, 2), V(L, 5), N(L, 8, 4)); return B(L, true); } F(p_isglass) { auto e = E(L); return B(L, e && e->get<CGlass>() && !e->get<CGlass>()->broken); }
+F(l_hit) { vec3 h; int id = 0; if (!clothRay(V(L, 1), V(L, 4), N(L, 7, 100), N(L, 8, 0), h, id)) return 0; P3(L, h); lua_pushinteger(L, id); return 4; } F(l_blast) { clothBlast(V(L, 1), N(L, 4, 2), N(L, 5, 6)); return 0; } F(l_cut) { clothCut(V(L, 1), N(L, 4, .1f)); return 0; } F(l_release) { if (auto e = E(L)) clothPin(*e, false); return 0; } F(l_repin) { if (auto e = E(L)) clothPin(*e, true); return 0; } F(l_reset) { if (auto e = E(L)) clothReset(*e); return 0; }
+F(l_grab) { if (auto e = E(L)) clothGrab(*e, V(L, 2)); return 0; } F(l_drag) { if (auto e = E(L)) clothDrag(*e, V(L, 2)); return 0; } F(l_letgo) { if (auto e = E(L)) clothLetGo(*e); return 0; }
+F(l_strain) { auto e = E(L); int t = 0; float s2 = e ? clothStrain(*e, t) : 0; lua_pushnumber(L, s2 * 100); lua_pushinteger(L, t); return 2; }
+F(l_drop) { auto e = E(L); std::string ts = luaL_optstring(L, 2, "water"); int ty = ts == "blood" ? 1 : ts == "lotion" ? 2 : 0; if (e) clothDrop(*e, ty, (int)luaL_optinteger(L, 3, 6)); return 0; }
+F(l_drops) { auto e = E(L); lua_pushinteger(L, e ? clothDrops(*e) : 0); return 1; }
+F(l_falling) { auto e = E(L); lua_pushinteger(L, e ? clothFalling(*e) : 0); return 1; }
+F(l_dropy) { auto e = E(L); lua_pushnumber(L, e ? clothDropY(*e) : -1); return 1; }
+F(l_wipe) { auto e = E(L); if (e) clothWipe(*e); return 0; }
+F(l_near) { auto e = E(L); lua_pushnumber(L, e ? clothNear(*e, V(L, 2)) : 1e9); return 1; }
+F(l_bounds) { auto e = E(L); vec3 lo, hi; if (!e || !clothWorldBounds(*e, lo, hi)) return 0; P3(L, lo); P3(L, hi); return 6; }
+F(l_wind) { if (lua_gettop(L) >= 3) world.windPush = V(L, 1); return P3(L, world.wind + world.windPush); }
+F(c_move) { if (auto e = E(L)) if (auto c = e->get<CCharacter>()) { c->want = {N(L, 2), 0, N(L, 3)}; if (N(L, 4) > 0) c->jump = N(L, 4); } return 0; } F(c_ground) { auto e = E(L); return B(L, e && e->get<CCharacter>() && e->get<CCharacter>()->grounded); } F(c_vel) { auto e = E(L); return e && e->get<CCharacter>() ? P3(L, e->get<CCharacter>()->vel) : 0; } F(c_push) { if (auto e = E(L)) if (auto c = e->get<CCharacter>()) c->vel += V(L, 2); return 0; } F(c_warp) { if (auto e = E(L)) { e->pos = V(L, 2); world.updateTransforms(); if (auto c = e->get<CCharacter>()) { world.removeBody(*e); c->vel = {}; world.addBody(*e); } } return 0; }
+static CAnimator* A(lua_State* L) { auto e = E(L); return e ? e->get<CAnimator>() : nullptr; }
+F(a_move) { if (auto a = A(L)) { a->mvF = N(L, 2); a->mvR = N(L, 3); bool g = lua_toboolean(L, 4); if (g && !a->grounded && a->vy < -4) a->landK = clamp01(-a->vy / 12); a->grounded = g; a->vy = N(L, 5); } return 0; } F(a_aim) { if (auto a = A(L)) { a->aimT = N(L, 2); a->aimYaw = N(L, 3); a->aimPitch = N(L, 4); } return 0; } F(a_kick) { if (auto a = A(L)) a->kick = N(L, 2, 1); return 0; } F(a_hold) { if (auto a = A(L)) a->hold = N(L, 2, 1); return 0; } F(a_play) { if (auto a = A(L)) { a->action = luaL_checkstring(L, 2); a->actT = 0; } return 0; } F(a_retarget) { if (auto a = A(L)) { a->retargetFrom = lua_isstring(L, 2) ? lua_tostring(L, 2) : ""; a->retargetMap = ""; if (lua_istable(L, 3)) { json m = json::object(); lua_pushnil(L); while (lua_next(L, 3) != 0) { if (lua_isstring(L, -2) && lua_isstring(L, -1)) m[lua_tostring(L, -2)] = lua_tostring(L, -1); lua_pop(L, 1); } a->retargetMap = m.dump(); } } return 0; }
+F(a_retargetFrom) { auto a = A(L); lua_pushstring(L, a ? a->retargetFrom.c_str() : ""); return 1; }
+F(a_phase) { auto a = A(L); lua_pushnumber(L, a ? a->phase : 0); return 1; }
+static json luaToJson(lua_State* L, int idx); static void jsonToLua(lua_State* L, const json& j);
+F(a_face) { auto a = A(L); if (!a) return 0; if (lua_gettop(L) < 2) { lua_pushnumber(L, a->jawT); lua_pushnumber(L, a->lipT); lua_pushnumber(L, a->browT); return 3; } a->jawT = N(L, 2, a->jawT); if (lua_gettop(L) >= 3) a->lipT = N(L, 3, a->lipT); if (lua_gettop(L) >= 4) a->browT = N(L, 4, a->browT); return 0; }
+F(a_faceGraph) { auto a = A(L); if (!a || lua_gettop(L) < 2) return 0; return B(L, faceLoadGraph(*a, luaL_checkstring(L, 2))); }
+F(a_faceStream) { auto a = A(L); if (!a || lua_gettop(L) < 2) return 0; return B(L, faceLoadClip(*a, luaL_checkstring(L, 2))); }
+F(a_param) { auto a = A(L); if (!a) return 0; const char* n = luaL_checkstring(L, 2); if (lua_gettop(L) >= 3) a->params[n] = N(L, 3); lua_pushnumber(L, a->params.count(n) ? a->params[n] : 0); return 1; }
+F(a_state) { auto a = A(L); lua_pushstring(L, a ? a->state.c_str() : ""); return 1; }
+F(a_graph) { auto a = A(L); if (!a) { lua_pushnil(L); return 1; } if (lua_gettop(L) >= 2 && lua_type(L, 2) == LUA_TSTRING) { a->graph = lua_tostring(L, 2); a->loaded = ""; a->ctrlCur = ""; a->ctrlFrom = ""; a->ctrlFade = 1; } lua_pushstring(L, a->graph.c_str()); return 1; }
+F(a_faceAudio) { auto a = A(L); if (!a) return 0; a->faceLipEnv.clear(); a->faceClipOn = false; a->faceEnv = wavEnvelope(luaL_checkstring(L, 2), a->faceDur); a->faceT = 0; return B(L, !a->faceEnv.empty()); }
+F(a_faceStop) { auto a = A(L); if (a) { a->faceEnv.clear(); a->faceLipEnv.clear(); a->faceClipOn = false; a->faceClipData.clear(); a->jawT = a->lipT = a->browT = 0; } return 0; }
+F(a_match) { auto a = A(L); if (a) a->mmOn = lua_toboolean(L, 2); return 0; }
+F(j_decode) { std::string txt = luaL_checkstring(L, 1); json j = json::parse(txt, nullptr, false); if (j.is_discarded()) { lua_pushnil(L); return 1; } jsonToLua(L, j); return 1; }
+F(j_encode) { json j = luaToJson(L, 1); lua_pushstring(L, j.dump().c_str()); return 1; }
+F(j_load) { std::string txt = readText(luaL_checkstring(L, 1)); if (txt.empty()) { lua_pushnil(L); return 1; } json j = json::parse(txt, nullptr, false); if (j.is_discarded()) { lua_pushnil(L); return 1; } jsonToLua(L, j); return 1; }
+F(a_ikhand) { auto a = A(L); if (!a) return 0; const char* side = luaL_optstring(L, 2, "R"); float w = N(L, 6, 1.f); vec3 t{N(L, 3), N(L, 4), N(L, 5)}; if (side[0] == 'L' || side[0] == 'l') { a->handL = t; a->handWL = w; } else { a->handR = t; a->handWR = w; } return 0; }
+F(a_ikfoot) { auto a = A(L); if (!a) return 0; const char* side = luaL_optstring(L, 2, "R"); float w = N(L, 6, 1.f); vec3 t{N(L, 3), N(L, 4), N(L, 5)}; if (side[0] == 'L' || side[0] == 'l') { a->footL = t; a->footWL = w; } else { a->footR = t; a->footWR = w; } return 0; }
+F(a_springs) { auto e = E(L); if (!e) return 0; auto* sp = e->get<CSprings>(); if (!sp) { e->c[C_SPRINGS] = makeComponent(C_SPRINGS); sp = e->get<CSprings>(); }
+    if (lua_type(L, 2) == LUA_TSTRING) { std::string b = luaL_checkstring(L, 2); if (b != sp->bones) { sp->bones = b; sp->sig.clear(); sp->rt.clear(); } }
+    if (lua_gettop(L) >= 3) sp->stiffness = N(L, 3, sp->stiffness); if (lua_gettop(L) >= 4) sp->damping = N(L, 4, sp->damping); if (lua_gettop(L) >= 5) sp->gravity = N(L, 5, sp->gravity); if (lua_gettop(L) >= 6) sp->sway = N(L, 6, sp->sway); return 0; }
+F(a_hair) { auto e = E(L); if (!e) return 0; auto* h = e->get<CHair>(); if (!h) { e->c[C_HAIR] = makeComponent(C_HAIR); h = e->get<CHair>(); }
+    if (lua_gettop(L) >= 2) h->strands = I(L, 2); if (lua_gettop(L) >= 3) h->len = N(L, 3, h->len);
+    if (lua_gettop(L) >= 6) h->color = {N(L, 4), N(L, 5), N(L, 6)};
+    if (lua_gettop(L) >= 3) { h->rt.clear(); h->init = false; } return 0; } F(a_weight) { auto a = A(L); lua_pushnumber(L, a ? a->aimW : 0); return 1; }
+static int btn(const char* s) { static const std::unordered_map<std::string, int> m{{"fire", B_FIRE}, {"jump", B_JUMP}, {"aim", B_AIM}, {"sprint", B_SPRINT}, {"restart", B_RESTART}, {"interact", B_INTERACT}, {"outfit", B_OUTFIT}, {"pause", B_PAUSE}}; auto i = m.find(s); return i == m.end() ? 0 : i->second; }
+F(i_move) { lua_pushnumber(L, world.input.move.x); lua_pushnumber(L, world.input.move.y); return 2; } F(i_look) { lua_pushnumber(L, world.input.look.x); lua_pushnumber(L, world.input.look.y); return 2; } F(i_down) { const char* n = luaL_checkstring(L, 1); return B(L, inputActDown(n) || (world.input.down & btn(n))); } F(i_released) { return B(L, inputActReleased(luaL_checkstring(L, 1))); } F(i_axis) { lua_pushnumber(L, inputAxis(luaL_checkstring(L, 1))); return 1; }
+F(i_actions) { lua_newtable(L); int i = 1; for (auto& n : inputActionNames()) { lua_pushstring(L, n.c_str()); lua_seti(L, -2, i++); } return 1; }
+F(i_press) { inputInject(luaL_checkstring(L, 1), true); return 0; }
+F(i_release) { inputInject(luaL_checkstring(L, 1), false); return 0; }
+F(i_bind) { return B(L, inputBindKey(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); } F(i_pressed) { const char* n = luaL_checkstring(L, 1); return B(L, inputActPressed(n) || (world.input.pressed & btn(n))); } F(i_touch) { return B(L, world.input.touch); } F(i_rumble) { world.input.rumL = std::min(1.f, std::max(0.f, N(L, 1))); world.input.rumR = std::min(1.f, std::max(0.f, N(L, 2, N(L, 1)))); return 0; }
+static View lastV; F(cam_set) { for (auto& e : world.ents) if (auto c = e->get<CCamera>(); c && e->visible) { vec3 p = V(L, 1), t = V(L, 4), f = normalize(t - p); e->pos = p; e->rot = {std::asin(-f.y) / DEG, std::atan2(f.x, f.z) / DEG, 0}; if (lua_gettop(L) > 6) c->fov = N(L, 7, 60); break; } return 0; }
+F(cam_project) { View v; float asp = renderer.outH ? renderer.outW / float(renderer.outH) : 1.78f; if (!world.camera(v, asp)) return 0; vec4 c = v.proj * v.view * vec4(V(L, 1), 1); lua_pushnumber(L, c.w > .01f ? c.x / c.w * .5f + .5f : -1); lua_pushnumber(L, c.w > .01f ? .5f - c.y / c.w * .5f : -1); B(L, c.w > .01f); return 3; }
+F(fx_burst) { world.burst(V(L, 1), V(L, 4), (int)N(L, 7, 10), V(L, 8), N(L, 11, 3), N(L, 12, .5f), N(L, 13, .03f), N(L, 14, 1), N(L, 15, 6)); return 0; } F(fx_tracer) { world.tracer(V(L, 1), V(L, 4), V(L, 7), N(L, 10, .08f), N(L, 11, .015f)); return 0; } F(fx_light) { world.flashLight(V(L, 1), V(L, 4), N(L, 7, 5), N(L, 8, .1f)); return 0; }
+F(s_play) { audioPlay(luaL_checkstring(L, 1), N(L, 2, 1), N(L, 3, 1), lua_toboolean(L, 4)); return 0; }
+F(s_playAt) { lua_pushinteger(L, audioPlayAt(luaL_checkstring(L, 1), N(L, 2, .7f), N(L, 3, 1), lua_toboolean(L, 4), vec3(N(L, 5), N(L, 6), N(L, 7)), N(L, 8, 30))); return 1; }
+F(s_handle) { lua_pushinteger(L, audioHandle(luaL_checkstring(L, 1), N(L, 2, .7f), N(L, 3, 1), lua_toboolean(L, 4), I(L, 5))); return 1; }
+F(s_setPos) { audioSetPos(I(L, 1), vec3(N(L, 2), N(L, 3), N(L, 4))); return 0; }
+F(s_vol) { audioBusVol(I(L, 1), N(L, 2, 1)); return 0; }
+F(s_setVolume) { audioSetVolume(I(L, 1), N(L, 2, 1)); return 0; }
+F(s_stop) { audioStop(I(L, 1)); return 0; }
+F(p_available) { return B(L, platformAvailable()); } F(p_backend) { lua_pushstring(L, platformBackendName()); return 1; } F(p_user) { lua_pushstring(L, platformUserName()); return 1; }
+F(p_achSet) { platformSetAchievement(I(L, 1), lua_gettop(L) > 1 ? (bool)lua_toboolean(L, 2) : true); return 0; } F(p_achGet) { return B(L, platformGetAchievement(I(L, 1))); }
+F(p_statSet) { platformSetStat(luaL_checkstring(L, 1), N(L, 2)); return 0; } F(p_statGet) { lua_pushnumber(L, platformGetStat(luaL_checkstring(L, 1))); return 1; }
+F(p_rich) { platformRichPresence(luaL_checkstring(L, 1)); return 0; } F(p_overlayOn) { return B(L, platformOverlayEnabled()); } F(p_overlay) { platformOpenOverlay(); return 0; }
+F(p_cloudWrite) { const char* n = luaL_checkstring(L, 1); size_t len = 0; const char* d = luaL_checklstring(L, 2, &len); lua_pushboolean(L, platformCloudWrite(n, std::vector<uint8_t>((const uint8_t*)d, (const uint8_t*)d + len))); return 1; }
+F(p_cloudRead) { std::vector<uint8_t> data; if (!platformCloudRead(luaL_checkstring(L, 1), data)) { lua_pushnil(L); return 1; } lua_pushlstring(L, (const char*)data.data(), data.size()); return 1; }
+F(p_cloudExists) { return B(L, platformCloudExists(luaL_checkstring(L, 1))); } F(p_quit) { return B(L, platformQuitRequested()); }
+F(s_pitch) { audioSetPitch(I(L, 1), N(L, 2, 1)); return 0; } F(s_pan) { audioSetPan(I(L, 1), N(L, 2)); return 0; }
+F(s_fade) { int id = I(L, 1); if (lua_gettop(L) > 1) audioFadeIn(id, N(L, 2)); if (lua_gettop(L) > 2) audioFadeOut(id, N(L, 3), lua_toboolean(L, 4)); return 0; }
+F(s_busVol) { lua_pushnumber(L, audioBusVolGet(I(L, 1))); return 1; } F(s_master) { if (lua_gettop(L) > 0) audioMasterSet(std::clamp(N(L, 1, .8f), 0.f, 1.f)); lua_pushnumber(L, audioMaster); return 1; } F(s_verb) { if (lua_gettop(L) > 1) audioBusVerb(I(L, 1), N(L, 2)); lua_pushnumber(L, audioBusVerbGet(I(L, 1))); return 1; }
+F(s_eq) { if (lua_gettop(L) > 1) audioBusEq(I(L, 1), N(L, 2), N(L, 3, 1000)); lua_pushnumber(L, audioBusEqGet(I(L, 1))); return 1; }
+F(s_param) { const char* n = luaL_checkstring(L, 1); if (lua_gettop(L) > 1) audioParamSet(n, N(L, 2)); lua_pushnumber(L, audioParamGet(n)); return 1; }
+F(s_bindParam) { audioParamBind(luaL_checkstring(L, 1), luaL_checkstring(L, 2), I(L, 3), N(L, 4, 0), N(L, 5, 1), N(L, 6, 0), N(L, 7, 1)); return 0; }
+F(s_duck) { audioDuck(I(L, 1), I(L, 2), N(L, 3, -6), N(L, 4, .05f), N(L, 5, .4f)); return 0; }
+F(s_snapshot) { audioSnapshot(luaL_checkstring(L, 1)); return 0; } F(s_applySnap) { audioApplySnapshot(luaL_checkstring(L, 1), N(L, 2, .5f)); return 0; }
+F(s_music) { audioMusic(luaL_checkstring(L, 1), N(L, 2, 1), N(L, 3, .8f)); return 0; } F(s_musicStop) { audioMusicStop(N(L, 1, 1)); return 0; } F(s_musicPlaying) { return B(L, audioMusicPlaying()); }
+F(s_define) { std::vector<std::string> snd; luaL_checktype(L, 2, LUA_TTABLE); int n = (int)lua_rawlen(L, 2); for (int i = 1; i <= n; i++) { lua_rawgeti(L, 2, i); if (lua_isstring(L, -1)) snd.push_back(lua_tostring(L, -1)); lua_pop(L, 1); } audioDefineEvent(luaL_checkstring(L, 1), snd, I(L, 3), N(L, 4, .15f), N(L, 5, .1f)); return 0; }
+F(s_post) { lua_pushinteger(L, audioPostEvent(luaL_checkstring(L, 1), false, {}, 0)); return 1; }
+F(s_postAt) { lua_pushinteger(L, audioPostEvent(luaL_checkstring(L, 1), true, vec3(N(L, 2), N(L, 3), N(L, 4)), N(L, 5, 30))); return 1; }
+F(s_listener) { audioSetListener(vec3(N(L, 1), N(L, 2), N(L, 3)), vec3(N(L, 4, 0), N(L, 5, 0), N(L, 6, -1)), vec3(N(L, 7, 0), N(L, 8, 1), N(L, 9, 0))); return 0; }
+static uint32_t col(lua_State* L, int i) { return rgba(N(L, i, 1), N(L, i + 1, 1), N(L, i + 2, 1), N(L, i + 3, 1)); }
+static void anchor(lua_State* L, HudCmd& c) { const char* a = luaL_checkstring(L, 1); c.kind = 0; c.align = a[1] == 'l' ? 0.f : a[1] == 'c' ? .5f : 1.f; c.frac = a[0] == 't' ? 0.f : a[0] == 'c' ? .5f : 1.f; c.x = N(L, 2); c.y = N(L, 3); }
+F(h_text) { HudCmd c{}; anchor(L, c); c.text = luaL_checkstring(L, 4); c.size = N(L, 5, 16); c.col = col(L, 6); c.w = N(L, 10, 0); world.hud.push_back(c); return 0; } F(h_rect) { HudCmd c{}; anchor(L, c); c.kind = 1; c.w = N(L, 4); c.h = N(L, 5); c.col = col(L, 6); c.size = N(L, 10, 0); world.hud.push_back(c); return 0; } F(h_ring) { HudCmd c{}; anchor(L, c); c.kind = 2; c.w = N(L, 4); c.h = N(L, 5, 2); c.col = col(L, 6); c.size = N(L, 10, 1); world.hud.push_back(c); return 0; }
+F(g_glitch) { if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TNUMBER) glitchSet((float)lua_tonumber(L, 1)); lua_pushnumber(L, glitchAmount()); return 1; }
+F(g_fsr) { if (lua_type(L, 1) == LUA_TSTRING) { const char* s = lua_tostring(L, 1); int m = 0; if (!strcmp(s, "ultraquality")) m = 1; else if (!strcmp(s, "quality")) m = 2; else if (!strcmp(s, "balanced")) m = 3; else if (!strcmp(s, "performance")) m = 4; else if (!strcmp(s, "ultra") || !strcmp(s, "ultraperformance")) m = 5; fsrSetMode(m); } else fsrSetMode((int)luaL_optnumber(L, 1, fsrMode())); return 0; }
+F(g_fsrMode) { lua_pushinteger(L, fsrMode()); lua_pushstring(L, fsrModeName(fsrMode())); return 2; }
+F(g_fsrSharp) { if (lua_gettop(L) >= 1) fsrSetSharpness((float)luaL_checknumber(L, 1)); lua_pushnumber(L, fsrSharpness()); return 1; }
+F(h_size) { lua_pushnumber(L, renderer.outH ? 720.f * renderer.outW / renderer.outH : 1280); lua_pushnumber(L, 720); return 2; }
+F(h_icon) { static const std::unordered_map<std::string, const char*> m{{"heart", PH_HEART}, {"lightning", PH_LIGHTNING}, {"clock", PH_CLOCK}, {"crosshair", PH_CROSSHAIR}, {"diamond", PH_DIAMOND}, {"trophy", PH_TROPHY}, {"skull", PH_SKULL}, {"target", PH_TARGET}, {"arrow", PH_CARET_DOWN}, {"star", PH_STAR}, {"coat", PH_COAT_HANGER}, {"restart", PH_ARROW_CLOCKWISE}, {"window", PH_APP_WINDOW}, {"warning", PH_WARNING}, {"check", PH_CHECK_CIRCLE}, {"moon", PH_MOON_STARS}, {"sun", PH_SUN}}; auto i = m.find(luaL_checkstring(L, 1)); lua_pushstring(L, i == m.end() ? "" : i->second); return 1; }
+static json luaToJson(lua_State* L, int idx) {
+    idx = lua_absindex(L, idx);
+    int t = lua_type(L, idx);
+    if (t == LUA_TNUMBER) return json(lua_tonumber(L, idx));
+    if (t == LUA_TSTRING) return json(lua_tostring(L, idx));
+    if (t == LUA_TBOOLEAN) return json((bool)lua_toboolean(L, idx));
+    if (t != LUA_TTABLE) return nullptr;
+    int len = (int)lua_rawlen(L, idx);
+    if (len > 0) {
+        json arr = json::array(); bool okArr = true;
+        for (int i = 1; i <= len && okArr; i++) { lua_geti(L, idx, i); if (lua_isnil(L, -1)) okArr = false; else arr.push_back(luaToJson(L, -1)); lua_pop(L, 1); }
+        if (okArr) return arr;
+    }
+    json obj = json::object();
+    lua_pushnil(L);
+    while (lua_next(L, idx) != 0) { int kt = lua_type(L, -2); if (kt == LUA_TSTRING || kt == LUA_TNUMBER) obj[lua_tostring(L, -2)] = luaToJson(L, -1); lua_pop(L, 1); }
+    return obj;
+}
+static void jsonToLua(lua_State* L, const json& j) {
+    if (j.is_null()) lua_pushnil(L);
+    else if (j.is_boolean()) lua_pushboolean(L, j.get<bool>());
+    else if (j.is_number_integer() || j.is_number_unsigned()) lua_pushinteger(L, (lua_Integer)j.get<long long>());
+    else if (j.is_number()) lua_pushnumber(L, j.get<double>());
+    else if (j.is_string()) lua_pushstring(L, j.get<std::string>().c_str());
+    else if (j.is_array()) { lua_newtable(L); for (size_t i = 0; i < j.size(); i++) { jsonToLua(L, j[i]); lua_seti(L, -2, (int)i + 1); } }
+    else if (j.is_object()) { lua_newtable(L); for (auto& [k, v] : j.items()) { jsonToLua(L, v); lua_setfield(L, -2, k.c_str()); } }
+    else lua_pushnil(L);
+}
+static void pushSaveMeta(lua_State* L, const SaveMeta& m) {
+    lua_newtable(L);
+    lua_pushinteger(L, m.slot); lua_setfield(L, -2, "slot");
+    lua_pushstring(L, m.name.c_str()); lua_setfield(L, -2, "name");
+    lua_pushstring(L, m.level.c_str()); lua_setfield(L, -2, "level");
+    lua_pushinteger(L, (lua_Integer)m.time); lua_setfield(L, -2, "time");
+    lua_pushnumber(L, m.playtime); lua_setfield(L, -2, "playtime");
+}
+F(sv_write) { int slot = (int)luaL_checkinteger(L, 1); const char* n = lua_isstring(L, 2) ? lua_tostring(L, 2) : ""; lua_pushboolean(L, saveWriteSlot(slot, n ? n : "")); return 1; }
+F(sv_read) { int slot = (int)luaL_checkinteger(L, 1); bool ok = saveSlotExists(slot); if (ok) saveRequestLoad(slot); lua_pushboolean(L, ok); return 1; }
+F(sv_exists) { lua_pushboolean(L, saveSlotExists((int)luaL_checkinteger(L, 1))); return 1; }
+F(sv_delete) { lua_pushboolean(L, saveDeleteSlot((int)luaL_checkinteger(L, 1))); return 1; }
+F(sv_slots) { lua_newtable(L); int i = 1; for (auto& m : saveListSlots()) { pushSaveMeta(L, m); lua_seti(L, -2, i++); } return 1; }
+F(sv_meta) { SaveMeta m; if (!saveReadMeta((int)luaL_checkinteger(L, 1), m)) { lua_pushnil(L); return 1; } pushSaveMeta(L, m); return 1; }
+static int gSaveMigratedFor = -1;
+// Applies a pending slot-format migration on first save-state access after a
+// load. A game may define a global function onSaveMigrate(stateTable, fromVersion)
+// returning the migrated table; engine envelope fields are handled in C++.
+static void saveApplyMigration(lua_State* L) {
+    int lv = saveLoadedVersion();
+    if (lv < 0 || lv >= saveFormatVersion() || gSaveMigratedFor == lv) return;
+    gSaveMigratedFor = lv;
+    lua_getglobal(L, "onSaveMigrate");
+    if (!lua_isfunction(L, -1)) { lua_pop(L, 1); return; }
+    jsonToLua(L, saveSessionState());
+    lua_pushinteger(L, lv);
+    if (lua_pcall(L, 2, 1, 0) == 0) { json ns = luaToJson(L, -1); if (ns.is_object()) saveSetSessionState(ns); }
+    else LOGE("[save] onSaveMigrate failed: %s", lua_tostring(L, -1));
+    lua_pop(L, 1);
+}
+F(sv_set) { saveApplyMigration(L); json st = saveSessionState(); st[luaL_checkstring(L, 1)] = luaToJson(L, 2); saveSetSessionState(st); return 0; }
+F(sv_get) { saveApplyMigration(L); json st = saveSessionState(); const char* k = luaL_checkstring(L, 1); if (st.contains(k)) jsonToLua(L, st[k]); else if (lua_gettop(L) >= 2) lua_pushvalue(L, 2); else lua_pushnil(L); return 1; }
+F(sv_clear) { saveSetSessionState(json::object()); return 0; }
+F(sv_playtime) { lua_pushnumber(L, savePlaytime()); return 1; }
+F(sv_version) { lua_pushinteger(L, saveFormatVersion()); return 1; }
+F(sv_loadedversion) { lua_pushinteger(L, saveLoadedVersion()); return 1; }
+static Entity* terrEnt(lua_State* L, CTerrain*& tc) { auto e = E(L, 1); tc = e ? e->get<CTerrain>() : nullptr; return tc ? e : nullptr; }
+F(t_height) { CTerrain* tc; auto e = terrEnt(L, tc); if (!e) { lua_pushnil(L); return 1; } terrainEnsure(*e); vec3 lp = xfPoint(inverse(e->world), {N(L, 2), 0, N(L, 3)}); float y = terrainHeightAt(*tc, lp.x, lp.z); lua_pushnumber(L, xfPoint(e->world, {lp.x, y, lp.z}).y); return 1; }
+F(t_raise) { CTerrain* tc; auto e = terrEnt(L, tc); if (!e) { lua_pushboolean(L, false); return 1; } vec3 lp = xfPoint(inverse(e->world), {N(L, 2), 0, N(L, 3)}); terrainBrush(*tc, lp.x, lp.z, N(L, 4, 5), 0, N(L, 5), false, 0); terrainEncode(*tc); terrainEnsure(*e, true); lua_pushboolean(L, true); return 1; }
+F(g_time) { lua_pushnumber(L, world.time); return 1; } F(g_scale) { world.simScale = N(L, 1, 1); return 0; } F(g_restart) { world.pendingLevel = lua_isstring(L, 1) ? lua_tostring(L, 1) : world.levelPath; return 0; } F(g_day) { lua_pushnumber(L, world.day); return 1; }
+F(g_quit) { requestQuit = true; return 0; }
+F(g_preset) { lua_pushstring(L, project.quality.c_str()); return 1; }
+F(g_define) { lua_pushboolean(L, lua_isstring(L, 1) && project.hasDefine(lua_tostring(L, 1))); return 1; }
+F(g_defines) { lua_newtable(L); int i = 1; for (auto& d : project.defines) { lua_pushstring(L, d.c_str()); lua_rawseti(L, -2, i++); } return 1; }
+F(g_outfit) { if (lua_isstring(L, 1)) world.outfit = lua_tostring(L, 1); lua_pushstring(L, world.outfit.c_str()); return 1; }
+static json& saved() { static json j; if (j.is_null()) { j = json::object(); if (!vfs().writeDir.empty()) if (FILE* f = fopen((vfs().writeDir + "/save.json").c_str(), "rb")) { char b[4096]; size_t n = fread(b, 1, sizeof b, f); fclose(f); auto k = json::parse(b, b + n, nullptr, false); if (k.is_object()) { j = k; j.erase("__v"); } } } return j; }
+F(rt_build) { lua_pushboolean(L, rtBuild(world, rtScene())); return 1; }
+F(rt_count) { rtBuild(world, rtScene()); lua_pushinteger(L, rtScene().triCount()); return 1; }
+F(rt_ray) { vec3 o{N(L, 1), N(L, 2), N(L, 3)}, d{N(L, 4), N(L, 5), N(L, 6)}; float len = length(d); if (len < 1e-6f) { lua_pushnil(L); return 1; } RtHit h; int eid = -1; float maxT = N(L, 7, 500); if (!rtRaycast(world, o, d / len, maxT, h, eid)) { lua_pushnil(L); return 1; } lua_newtable(L); lua_pushnumber(L, h.point.x); lua_setfield(L, -2, "x"); lua_pushnumber(L, h.point.y); lua_setfield(L, -2, "y"); lua_pushnumber(L, h.point.z); lua_setfield(L, -2, "z"); lua_pushnumber(L, h.t); lua_setfield(L, -2, "dist"); lua_pushnumber(L, h.normal.x); lua_setfield(L, -2, "nx"); lua_pushnumber(L, h.normal.y); lua_setfield(L, -2, "ny"); lua_pushnumber(L, h.normal.z); lua_setfield(L, -2, "nz"); lua_pushinteger(L, eid); lua_setfield(L, -2, "entity"); return 1; }
+F(rt_shadow) { vec3 o{N(L, 1), N(L, 2), N(L, 3)}, d{N(L, 4), N(L, 5), N(L, 6)}; float len = length(d); lua_pushboolean(L, len > 1e-6f && rtShadow(world, o, d / len, N(L, 7, 500))); return 1; }
+F(rt_ao) { lua_pushnumber(L, rtAO(world, vec3(N(L, 1), N(L, 2), N(L, 3)), normalize(vec3(N(L, 4, 0), N(L, 5, 1), N(L, 6, 0))), N(L, 7, 2))); return 1; }
+F(rt_hw) { lua_pushboolean(L, rtHardwareAvailable()); return 1; }
+F(n_bake) { lua_pushboolean(L, navBake()); return 1; }
+F(n_ready) { lua_pushboolean(L, navReady()); return 1; }
+F(n_clear) { navClear(); return 0; }
+F(n_nearest) { vec3 p{N(L, 1), N(L, 2), N(L, 3)}; if (!navNearest(p)) return 0; return P3(L, p); }
+F(n_path) { vec3 a{N(L, 1), N(L, 2), N(L, 3)}, b{N(L, 4), N(L, 5), N(L, 6)}; auto pts = navPath(a, b); if (pts.empty()) { lua_pushnil(L); return 1; } lua_newtable(L); int ti = 1; for (auto& q : pts) { lua_newtable(L); lua_pushnumber(L, q.x); lua_setfield(L, -2, "x"); lua_pushnumber(L, q.y); lua_setfield(L, -2, "y"); lua_pushnumber(L, q.z); lua_setfield(L, -2, "z"); lua_rawseti(L, -2, ti++); } return 1; }
+F(n_agent_add) { int id = navAgentAdd({N(L, 1), N(L, 2), N(L, 3)}, N(L, 4, .38f), N(L, 5, 1.7f), N(L, 6, 2.5f)); lua_pushinteger(L, id); return 1; }
+F(n_agent_target) { navAgentTarget(I(L, 1), {N(L, 2), N(L, 3), N(L, 4)}); return 0; }
+F(n_agent_pos) { return P3(L, navAgentPos(I(L, 1))); }
+F(n_agent_remove) { navAgentRemove(I(L, 1)); return 0; }
+F(n_debug) { navSetDebug(lua_toboolean(L, 1) != 0); return 0; }
+static VideoPlayer* vent(lua_State* L) { auto e = E(L); if (!e) return nullptr; auto* v = e->get<CVideo>(); if (!v) return nullptr; videoEnsure(*v); return v->vp.get(); }
+F(v_play) { if (auto* p = vent(L)) p->play(); return 0; } F(v_pause) { if (auto* p = vent(L)) p->pause(); return 0; } F(v_stop) { if (auto* p = vent(L)) p->stop(); return 0; }
+F(v_seek) { if (auto* p = vent(L)) p->seek(N(L, 2)); return 0; } F(v_time) { auto* p = vent(L); lua_pushnumber(L, p ? p->time() : 0); return 1; }
+F(v_dur) { auto* p = vent(L); lua_pushnumber(L, p ? p->duration() : 0); return 1; } F(v_playing) { auto* p = vent(L); return B(L, p && p->playing()); }
+F(v_frame) { auto* p = vent(L); lua_pushinteger(L, p ? p->frame() : -1); return 1; } F(v_frames) { auto* p = vent(L); lua_pushinteger(L, p ? p->frames() : 0); return 1; }
+F(g_store) { std::string k = luaL_checkstring(L, 1); if (lua_gettop(L) > 1) { saved()[k] = N(L, 2); if (!vfs().writeDir.empty()) { json out = saved(); out["__v"] = 2; saveWriteFileAtomic(vfs().writeDir + "/save.json", out.dump()); } } lua_pushnumber(L, saved().value(k, 0.0)); return 1; }
+// ---- systems pack bindings: net / loc / analytics / spline / vsdbg / streaming / emotion / textures
+F(n_host) { return B(L, netHost((int)luaL_checkinteger(L, 1))); }
+F(n_join) { return B(L, netJoin(luaL_checkstring(L, 1), (int)luaL_checkinteger(L, 2))); }
+F(n_leave) { netLeave(); return B(L, true); }
+F(n_role) { lua_pushstring(L, netRole().c_str()); return 1; }
+F(n_peers) { lua_pushinteger(L, netPeerCount()); return 1; }
+F(n_ping) { lua_pushnumber(L, netPingMs()); return 1; }
+F(n_track) { netTrack(luaL_checkstring(L, 1)); return 0; }
+F(n_me) { netMe(luaL_checkstring(L, 1)); return 0; }
+F(n_send) { return B(L, netSendEvent(luaL_checkstring(L, 1), (float)N(L, 2), (float)N(L, 3), (float)N(L, 4))); }
+F(n_poll) { NetEvent ev; if (!netPollEvent(ev)) { lua_pushnil(L); return 1; } lua_pushstring(L, ev.ev.c_str()); lua_pushnumber(L, ev.a); lua_pushnumber(L, ev.b); lua_pushnumber(L, ev.c); lua_pushstring(L, ev.from.c_str()); return 5; }
+F(n_input) { float mx = 0, my = 0, lx = 0, ly = 0; uint32_t btn = 0; if (!netLastInput(luaL_checkstring(L, 1), mx, my, lx, ly, btn)) { lua_pushnil(L); return 1; } lua_pushnumber(L, mx); lua_pushnumber(L, my); lua_pushnumber(L, lx); lua_pushnumber(L, ly); lua_pushinteger(L, (lua_Integer)btn); return 5; }
+F(l_t) { lua_pushstring(L, locGet(luaL_checkstring(L, 1)).c_str()); return 1; }
+F(l_set) { locSet(luaL_checkstring(L, 1)); return 0; }
+F(l_lang) { lua_pushstring(L, locLang().c_str()); return 1; }
+F(l_keys) { lua_pushinteger(L, locKeyCount()); return 1; }
+F(an_track) { analyticsTrack(luaL_checkstring(L, 1), lua_gettop(L) >= 2 ? luaToJson(L, 2) : json::object()); return 0; }
+F(an_flush) { lua_pushinteger(L, analyticsFlush()); return 1; }
+F(an_pending) { lua_pushinteger(L, analyticsPending()); return 1; }
+F(an_enabled) { if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TBOOLEAN) analyticsSetEnabled(lua_toboolean(L, 1)); return B(L, analyticsEnabled()); }
+F(sp_length) { auto e = E(L); if (!e) return 0; lua_pushnumber(L, splineOf(*e).totalLen); return 1; }
+F(sp_point) { auto e = E(L); if (!e) return 0; return P3(L, splineOf(*e).pointAt((float)N(L, 2))); }
+F(sp_tangent) { auto e = E(L); if (!e) return 0; return P3(L, splineOf(*e).tangentAt((float)N(L, 2))); }
+F(sp_at) { auto e = E(L); if (!e) return 0; return P3(L, splineOf(*e).pointAtDist((float)N(L, 2))); }
+F(sp_tangentat) { auto e = E(L); if (!e) return 0; return P3(L, splineOf(*e).tangentAtDist((float)N(L, 2))); }
+F(vs_decide) { lua_pushinteger(L, vsdbgDecide(luaL_checkstring(L, 1))); return 1; }
+F(vs_log) { vsdbgLog(luaL_checkstring(L, 1)); return 0; }
+F(vs_setbreak) { vsdbgSetBreak(luaL_checkstring(L, 1), lua_toboolean(L, 2)); return 0; }
+F(vs_isbreak) { return B(L, vsdbgIsBreak(luaL_checkstring(L, 1))); }
+F(vs_breakmode) { if (lua_gettop(L) >= 1 && lua_type(L, 1) == LUA_TBOOLEAN) vsdbgSetBreakMode(lua_toboolean(L, 1)); return B(L, vsdbgBreakMode()); }
+F(vs_step) { vsdbgStep(); return 0; }
+F(vs_trace) { lua_newtable(L); int i = 1; for (auto& m : vsdbgTrace()) { lua_pushstring(L, m.c_str()); lua_seti(L, -2, i++); } return 1; }
+F(vs_clear) { vsdbgClear(); return 0; }
+F(vs_reset) { vsdbgReset(); return 0; }
+F(w_set) { const char* n = lua_tostring(L, 1); world.weather = !n ? 0 : !strcmp(n, "cloud") ? 1 : !strcmp(n, "rain") ? 2 : !strcmp(n, "storm") ? 3 : !strcmp(n, "snow") ? 4 : 0; return 0; }
+F(w_get) { static const char* WN[] = {"clear", "cloud", "rain", "storm", "snow"}; lua_pushstring(L, WN[std::clamp(world.weather, 0, 4)]); return 1; }
+F(w_wet) { lua_pushnumber(L, world.wet); return 1; }
+F(w_cloud) { lua_pushnumber(L, world.cloudNow); return 1; }
+F(w_hour) { float prev = -1; for (auto& e : world.ents) if (auto s2 = e->get<CSky>()) { prev = s2->time; if (lua_gettop(L) >= 1 && lua_isnumber(L, 1)) s2->time = fmodf(fabsf((float)lua_tonumber(L, 1)), 24.f); break; } lua_pushnumber(L, prev); return 1; }
+F(w_time) { return w_hour(L); }
+F(g_stream) { return B(L, world.loadAdd(luaL_checkstring(L, 1), luaL_checkstring(L, 2))); }
+F(g_unstream) { lua_pushinteger(L, world.unloadTag(luaL_checkstring(L, 1))); return 1; }
+F(a_emotion) { auto a = A(L); if (!a || lua_gettop(L) < 2) return 0; std::string n2 = luaL_checkstring(L, 2); float j = 0, l = 0, b = 0; bool known = true;
+    if (n2 == "neutral") { j = 0; l = 0; b = 0; }
+    else if (n2 == "warm") { j = .05f; l = .05f; b = .25f; }
+    else if (n2 == "joy" || n2 == "happy") { j = .18f; l = .12f; b = .45f; }
+    else if (n2 == "sad") { j = .02f; l = .08f; b = .7f; }
+    else if (n2 == "angry") { j = .04f; l = .25f; b = 1.f; }
+    else if (n2 == "fearful") { j = .38f; l = .3f; b = .85f; }
+    else if (n2 == "surprised") { j = .5f; l = .15f; b = .15f; }
+    else if (n2 == "disgust") { j = .12f; l = .5f; b = .55f; }
+    else if (n2 == "tired") { j = .3f; l = .05f; b = .5f; }
+    else known = false;
+    if (!known) return 0;
+    float amt = (float)N(L, 3, 1.); a->jawT = clamp01(j * amt); a->lipT = clamp01(l * amt); a->browT = clamp01(b * amt); return 0; }
+F(g_texbudget) { if (lua_gettop(L) >= 1) renderer.setTexBudget((float)N(L, 1)); lua_pushnumber(L, renderer.texBudget()); return 1; }
+F(g_texstats) { lua_pushnumber(L, (double)renderer.texBytesUsed() / 1048576.0); lua_pushnumber(L, renderer.texBudget()); lua_pushinteger(L, renderer.texCachedCount()); lua_pushinteger(L, renderer.texPoolCount()); lua_pushinteger(L, renderer.texEvictedCount()); return 5; }
+F(g_texprefetch) { renderer.prefetchTexture(luaL_checkstring(L, 1)); return B(L, true); }
+Script::Script() { L = luaL_newstate(); luaL_openlibs(L); lua_register(L, "print", l_print); lua_register(L, "loadscript", [](lua_State* L) { std::string str = readText(luaL_checkstring(L, 1)); if (str.empty()) { lua_pushnil(L); return 1; } if (luaL_loadbuffer(L, str.data(), str.size(), luaL_checkstring(L, 1))) { lua_pop(L, 1); lua_pushnil(L); return 1; } return 1; }); auto lib = [&](const char* n, std::initializer_list<luaL_Reg> r) { lua_newtable(L); for (auto& x : r) { lua_pushcfunction(L, x.func); lua_setfield(L, -2, x.name); } lua_setglobal(L, n); };
+lib("cloth", {{"hit", l_hit}, {"blast", l_blast}, {"cut", l_cut}, {"release", l_release}, {"pin", l_repin}, {"reset", l_reset}, {"wind", l_wind}, {"grab", l_grab}, {"drag", l_drag}, {"letgo", l_letgo}, {"strain", l_strain}, {"drop", l_drop}, {"drops", l_drops}, {"falling", l_falling}, {"dropY", l_dropy}, {"wipe", l_wipe}, {"near", l_near}, {"bounds", l_bounds}});
+    lib("weather", {{"set", w_set}, {"get", w_get}, {"wet", w_wet}, {"cloud", w_cloud}, {"hour", w_hour}, {"time", w_time}});
+    lib("nav", {{"bake", n_bake}, {"ready", n_ready}, {"clear", n_clear}, {"nearest", n_nearest}, {"path", n_path}, {"agentAdd", n_agent_add}, {"agentTarget", n_agent_target}, {"agentPos", n_agent_pos}, {"agentRemove", n_agent_remove}, {"debug", n_debug}}); lib("video", {{"play", v_play}, {"pause", v_pause}, {"stop", v_stop}, {"seek", v_seek}, {"time", v_time}, {"duration", v_dur}, {"playing", v_playing}, {"frame", v_frame}, {"frames", v_frames}}); lib("rt", {{"build", rt_build}, {"triCount", rt_count}, {"raycast", rt_ray}, {"shadow", rt_shadow}, {"ao", rt_ao}, {"hardware", rt_hw}}); lib("plat", {{"available", p_available}, {"backend", p_backend}, {"userName", p_user}, {"setAchievement", p_achSet}, {"achievement", p_achGet}, {"setStat", p_statSet}, {"stat", p_statGet}, {"richPresence", p_rich}, {"overlayEnabled", p_overlayOn}, {"overlay", p_overlay}, {"cloudWrite", p_cloudWrite}, {"cloudRead", p_cloudRead}, {"cloudExists", p_cloudExists}, {"quitRequested", p_quit}});
+    lib("json", {{"decode", j_decode}, {"encode", j_encode}, {"load", j_load}});
+lib("ent", {{"find", e_find}, {"all", e_all}, {"child", e_child}, {"parent", e_parent}, {"alive", e_alive}, {"name", e_name}, {"pos", e_pos}, {"local_pos", e_local}, {"rot", e_rot}, {"scale", e_scale}, {"set_pos", e_setpos}, {"set_rot", e_setrot}, {"set_scale", e_setscale}, {"show", e_visible}, {"shown", e_shown}, {"destroy", e_destroy}, {"flash", e_flash}, {"spawn", e_spawn}, {"set", e_set}, {"get", e_getp}, {"call", e_call}, {"socket", e_socket}, {"point", e_point}}); lib("phys", {{"ray", p_ray}, {"impulse", p_impulse}, {"shatter", p_breakg}, {"is_glass", p_isglass}}); lib("char", {{"move", c_move}, {"grounded", c_ground}, {"velocity", c_vel}, {"push", c_push}, {"warp", c_warp}}); lib("anim", {{"move", a_move}, {"aim", a_aim}, {"kick", a_kick}, {"hold", a_hold}, {"play", a_play}, {"phase", a_phase}, {"aim_weight", a_weight}, {"retarget", a_retarget}, {"retargetFrom", a_retargetFrom}, {"ikHand", a_ikhand}, {"ikFoot", a_ikfoot}, {"springs", a_springs}, {"hair", a_hair}, {"face", a_face}, {"faceState", a_face}, {"faceAudio", a_faceAudio}, {"faceStop", a_faceStop}, {"faceGraph", a_faceGraph}, {"faceStream", a_faceStream}, {"match", a_match}, {"emotion", a_emotion}, {"param", a_param}, {"state", a_state}, {"graph", a_graph}}); lib("input", {{"move", i_move}, {"look", i_look}, {"down", i_down}, {"pressed", i_pressed}, {"touch", i_touch}, {"rumble", i_rumble}, {"released", i_released}, {"axis", i_axis}, {"actions", i_actions}, {"bind", i_bind}, {"press", i_press}, {"release", i_release}});
+    lib("cam", {{"set", cam_set}, {"project", cam_project}}); lib("fx", {{"burst", fx_burst}, {"tracer", fx_tracer}, {"light", fx_light}}); lib("sound", {{"play", s_play}, {"playAt", s_playAt}, {"handle", s_handle}, {"set", s_setPos}, {"vol", s_vol}, {"busVol", s_busVol}, {"master", s_master}, {"verb", s_verb}, {"eq", s_eq}, {"setVolume", s_setVolume}, {"pitch", s_pitch}, {"pan", s_pan}, {"fade", s_fade}, {"stop", s_stop}, {"param", s_param}, {"bindParam", s_bindParam}, {"duck", s_duck}, {"snapshot", s_snapshot}, {"applySnapshot", s_applySnap}, {"music", s_music}, {"musicStop", s_musicStop}, {"musicPlaying", s_musicPlaying}, {"define", s_define}, {"post", s_post}, {"postAt", s_postAt}, {"listener", s_listener}}); lib("gfx", {{"fsr", g_fsr}, {"fsrMode", g_fsrMode}, {"fsrSharpness", g_fsrSharp}, {"texBudget", g_texbudget}, {"texStats", g_texstats}, {"texPrefetch", g_texprefetch}, {"glitch", g_glitch}}); lib("hud", {{"text", h_text}, {"rect", h_rect}, {"ring", h_ring}, {"icon", h_icon}, {"size", h_size}}); lib("terrain", {{"height", t_height}, {"raise", t_raise}}); lib("save", {{"write", sv_write}, {"read", sv_read}, {"exists", sv_exists}, {"delete", sv_delete}, {"slots", sv_slots}, {"meta", sv_meta}, {"set", sv_set}, {"get", sv_get}, {"clear", sv_clear}, {"playtime", sv_playtime}, {"version", sv_version}, {"loadedVersion", sv_loadedversion}}); lib("game", {{"time", g_time}, {"time_scale", g_scale}, {"restart", g_restart}, {"daylight", g_day}, {"outfit", g_outfit}, {"store", g_store}, {"stream", g_stream}, {"unstream", g_unstream}, {"preset", g_preset}, {"define", g_define}, {"defines", g_defines}, {"quit", g_quit}}); lib("net", {{"host", n_host}, {"join", n_join}, {"leave", n_leave}, {"role", n_role}, {"peers", n_peers}, {"ping", n_ping}, {"track", n_track}, {"me", n_me}, {"send", n_send}, {"poll", n_poll}, {"input", n_input}});
+    lib("loc", {{"t", l_t}, {"set", l_set}, {"lang", l_lang}, {"keys", l_keys}});
+    lib("analytics", {{"track", an_track}, {"flush", an_flush}, {"pending", an_pending}, {"enabled", an_enabled}});
+    lib("spline", {{"length", sp_length}, {"point", sp_point}, {"tangent", sp_tangent}, {"at", sp_at}, {"tangentAt", sp_tangentat}});
+    lib("vsdbg", {{"decide", vs_decide}, {"log", vs_log}, {"setBreak", vs_setbreak}, {"isBreak", vs_isbreak}, {"breakMode", vs_breakmode}, {"step", vs_step}, {"trace", vs_trace}, {"clear", vs_clear}, {"reset", vs_reset}});
+    pluginLuaBind(L); }
+Script::~Script() { if (L) lua_close(L); } void Script::reset() {}
+static int tb(lua_State* L) { luaL_traceback(L, L, lua_tostring(L, 1), 1); return 1; }
+static bool loadClass(lua_State* L, const std::string& p) { std::string s = readText(p); if (s.empty()) { LOGE("script not found: %s", p.c_str()); return false; } if (luaL_loadbuffer(L, s.data(), s.size(), ("@" + p).c_str()) || lua_pcall(L, 0, 1, 0)) { LOGE("%s", lua_tostring(L, -1)); lua_pop(L, 1); return false; } if (!lua_istable(L, -1)) { LOGE("%s must return a table", p.c_str()); lua_pop(L, 1); return false; } return true; }
+static bool invoke(lua_State* L, CScript& s, const char* fn, const std::vector<float>& args) { lua_pushcfunction(L, tb); int h = lua_gettop(L); lua_rawgeti(L, LUA_REGISTRYINDEX, s.ref); lua_getfield(L, -1, fn); if (!lua_isfunction(L, -1)) { lua_settop(L, h - 1); return true; } lua_insert(L, -2); for (float a : args) lua_pushnumber(L, a); bool ok = !lua_pcall(L, 1 + (int)args.size(), 0, h); if (!ok) { LOGE("%s", lua_tostring(L, -1)); } lua_settop(L, h - 1); return ok; }
+void Script::start(Entity& e) { auto s = e.get<CScript>(); if (!s || s->path.empty() || s->ref >= 0) return; if (!loadClass(L, s->path)) { s->ref = -1; return; } lua_newtable(L); lua_pushinteger(L, e.id); lua_setfield(L, -2, "entity"); lua_newtable(L); lua_pushvalue(L, -3); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); s->ref = luaL_ref(L, LUA_REGISTRYINDEX); lua_pop(L, 1); if (!invoke(L, *s, "start", {})) s->ref = -1; }
+void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) luaL_unref(L, LUA_REGISTRYINDEX, s->ref); s->ref = -2; } }
+bool Script::call(Entity& e, const char* fn, const std::vector<float>& a) { auto s = e.get<CScript>(); return s && s->ref >= 0 && invoke(L, *s, fn, a); }
+static void all(Script& S, const char* fn, float dt) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->ref >= 0 && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i); e && !e->dead) if (auto s = e->get<CScript>(); s->ref >= 0 && !invoke(S.L, *s, fn, {dt})) { LOGE("script disabled on '%s'", e->name.c_str()); s->ref = -1; } }
+void Script::update(float dt) { all(*this, "update", dt); } void Script::late(float dt) { all(*this, "late_update", dt); }
+std::vector<std::string> Script::inspect(const std::string& p) { std::vector<std::string> r; if (!loadClass(L, p)) return r; lua_pushnil(L); while (lua_next(L, -2)) { if (lua_isfunction(L, -1) && lua_type(L, -2) == LUA_TSTRING) r.push_back(lua_tostring(L, -2)); lua_pop(L, 1); } lua_pop(L, 1); std::sort(r.begin(), r.end()); return r; }
+}

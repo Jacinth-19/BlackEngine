@@ -1,0 +1,14 @@
+{
+  "start": "Idle",
+  "states": [
+    { "name": "Idle", "clip": "idle", "speed": 1, "loop": true },
+    { "name": "Walk", "clip": "walk", "speed": 1, "loop": true },
+    { "name": "Run", "clip": "run", "speed": 1, "loop": true }
+  ],
+  "transitions": [
+    { "from": "Idle", "to": "Walk", "param": "Speed", "op": ">", "value": 0.05, "fade": 0.25 },
+    { "from": "Walk", "to": "Run", "param": "Speed", "op": ">", "value": 2.6, "fade": 0.25 },
+    { "from": "Run", "to": "Walk", "param": "Speed", "op": "<", "value": 2.4, "fade": 0.25 },
+    { "from": "Walk", "to": "Idle", "param": "Speed", "op": "<", "value": 0.03, "fade": 0.25 }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+ "name": "shoe_sneaker",
+ "sub": "shoe.sneaker",
+ "base": [
+  0.85,
+  0.85,
+  0.86
+ ],
+ "amt": 0.8,
+ "rough": 0.95
+}

@@ -1,0 +1,1233 @@
+{
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "Light",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "open": true,
+      "components": {}
+    },
+    {
+      "id": 2,
+      "name": "Sky",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 1,
+      "components": {
+        "Sky and sun": {
+          "Time of day": 10,
+          "Sun yaw": 60,
+          "Volumetric fog": 0.1,
+          "Outline width": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "Player",
+      "pos": [
+        0,
+        0.02,
+        -4
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "open": true,
+      "components": {
+        "Character": {
+          "Radius": 0.25,
+          "Height": 1.65
+        },
+        "Script": {
+          "Path": "scripts/player.lua"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Body",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 3,
+      "components": {
+        "Model Instance": {
+          "Path": "models/petite_street.bmdl"
+        },
+        "Animator": {
+          "Always update": true,
+          "Graph": "anim/player.json"
+        },
+        "Foot IK": {}
+      }
+    },
+    {
+      "id": 5,
+      "name": "Pistol",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 4,
+      "components": {
+        "Attach to bone": {
+          "Bone": "RightHand",
+          "Offset": [
+            0,
+            0.02,
+            -0.01
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "name": "Slide",
+      "pos": [
+        0,
+        0.052,
+        0.045
+      ],
+      "parent": 5,
+      "scale": [
+        0.026,
+        0.03,
+        0.19
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.5,
+            0.52,
+            0.56
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 7,
+      "name": "Frame",
+      "pos": [
+        0,
+        0.03,
+        0.035
+      ],
+      "parent": 5,
+      "scale": [
+        0.023,
+        0.018,
+        0.165
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.24,
+            0.25,
+            0.28
+          ],
+          "Roughness": 0.45,
+          "Metallic": 0.7,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 8,
+      "name": "Grip",
+      "pos": [
+        0,
+        -0.022,
+        -0.022
+      ],
+      "parent": 5,
+      "rot": [
+        14,
+        0,
+        0
+      ],
+      "scale": [
+        0.026,
+        0.095,
+        0.042
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.18,
+            0.17,
+            0.17
+          ],
+          "Roughness": 0.8,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 9,
+      "name": "Trigger guard",
+      "pos": [
+        0,
+        0.006,
+        0.03
+      ],
+      "parent": 5,
+      "scale": [
+        0.012,
+        0.006,
+        0.05
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.24,
+            0.25,
+            0.28
+          ],
+          "Roughness": 0.45,
+          "Metallic": 0.7,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 10,
+      "name": "Barrel",
+      "pos": [
+        0,
+        0.052,
+        0.143
+      ],
+      "parent": 5,
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        0.013,
+        0.01,
+        0.013
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.24,
+            0.25,
+            0.28
+          ],
+          "Roughness": 0.35,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 11,
+      "name": "Sight",
+      "pos": [
+        0,
+        0.071,
+        0.125
+      ],
+      "parent": 5,
+      "scale": [
+        0.004,
+        0.009,
+        0.009
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            1,
+            0.5,
+            0.2
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2,
+          "Emissive": [
+            1,
+            0.35,
+            0.1
+          ],
+          "Glow": 3
+        }
+      }
+    },
+    {
+      "id": 13,
+      "name": "Eyes",
+      "pos": [
+        0,
+        1.6,
+        -7.2
+      ],
+      "rot": [
+        4,
+        0,
+        0
+      ],
+      "components": {
+        "Camera": {
+          "Field of view": 62
+        }
+      }
+    },
+    {
+      "id": 14,
+      "name": "Floor",
+      "pos": [
+        0,
+        -0.25,
+        0
+      ],
+      "scale": [
+        30,
+        0.5,
+        30
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.7,
+            0.6,
+            0.52
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 3
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 15,
+      "name": "Wall",
+      "pos": [
+        0,
+        0,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "components": {}
+    },
+    {
+      "id": 16,
+      "name": "Wall panel",
+      "pos": [
+        -4.35,
+        1.7,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.2999999999999998,
+        3.4,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 17,
+      "name": "Wall panel",
+      "pos": [
+        -3.0,
+        0.45,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.4000000000000004,
+        0.9,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 18,
+      "name": "Wall panel",
+      "pos": [
+        -3.0,
+        2.9,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.4000000000000004,
+        1.0,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 19,
+      "name": "Window frame",
+      "pos": [
+        -3.665,
+        1.65,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        0.07,
+        1.5,
+        0.3
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 20,
+      "name": "Window frame",
+      "pos": [
+        -2.335,
+        1.65,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        0.07,
+        1.5,
+        0.3
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 21,
+      "name": "Window frame",
+      "pos": [
+        -3,
+        2.3649999999999998,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.2599999999999998,
+        0.07,
+        0.3
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 22,
+      "name": "Window sill",
+      "pos": [
+        -3,
+        0.93,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.52,
+        0.06,
+        0.4
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 23,
+      "name": "Glass",
+      "pos": [
+        -3.0000000000000004,
+        1.645,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.2099999999999997,
+        1.3499999999999999,
+        0.016
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 26
+        }
+      }
+    },
+    {
+      "id": 24,
+      "name": "Wall panel",
+      "pos": [
+        -1.4,
+        1.7,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.7999999999999998,
+        3.4,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 25,
+      "name": "Wall panel",
+      "pos": [
+        1.0,
+        0.2,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        3.0,
+        0.4,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 26,
+      "name": "Wall panel",
+      "pos": [
+        1.0,
+        3.0999999999999996,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        3.0,
+        0.6000000000000001,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 27,
+      "name": "Window frame",
+      "pos": [
+        -0.46499999999999997,
+        1.5999999999999999,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        0.07,
+        2.4,
+        0.3
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 28,
+      "name": "Window frame",
+      "pos": [
+        2.465,
+        1.5999999999999999,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        0.07,
+        2.4,
+        0.3
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 29,
+      "name": "Window frame",
+      "pos": [
+        1,
+        2.7649999999999997,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        2.86,
+        0.07,
+        0.3
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 30,
+      "name": "Window sill",
+      "pos": [
+        1,
+        0.43000000000000005,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        3.12,
+        0.06,
+        0.4
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 31,
+      "name": "Glass",
+      "pos": [
+        0.285,
+        1.595,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.38,
+        2.25,
+        0.016
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 26
+        }
+      }
+    },
+    {
+      "id": 32,
+      "name": "Glass",
+      "pos": [
+        1.715,
+        1.595,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        1.38,
+        2.25,
+        0.016
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 26
+        }
+      }
+    },
+    {
+      "id": 33,
+      "name": "Window bar",
+      "pos": [
+        1.0,
+        1.5999999999999999,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        0.05,
+        2.33,
+        0.07
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 34,
+      "name": "Wall panel",
+      "pos": [
+        3.75,
+        1.7,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        2.5,
+        3.4,
+        0.24
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "plastered_wall_04",
+          "Color": [
+            0.66,
+            0.55,
+            0.47
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2.4
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 35,
+      "name": "Wall cap",
+      "pos": [
+        0,
+        3.4499999999999997,
+        0
+      ],
+      "parent": 15,
+      "scale": [
+        10.1,
+        0.1,
+        0.38
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "concrete_panels",
+          "Color": [
+            0.8,
+            0.78,
+            0.76
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 36,
+      "name": "Glass",
+      "pos": [
+        -5,
+        1.05,
+        6
+      ],
+      "scale": [
+        1.6,
+        2,
+        0.02
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 16
+        }
+      }
+    },
+    {
+      "id": 37,
+      "name": "Glass",
+      "pos": [
+        -3,
+        1.05,
+        6
+      ],
+      "scale": [
+        1.6,
+        2,
+        0.02
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 24
+        }
+      }
+    },
+    {
+      "id": 38,
+      "name": "Glass",
+      "pos": [
+        -1,
+        1.05,
+        6
+      ],
+      "scale": [
+        1.6,
+        2,
+        0.02
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 32
+        }
+      }
+    },
+    {
+      "id": 39,
+      "name": "Glass",
+      "pos": [
+        1,
+        1.05,
+        6
+      ],
+      "scale": [
+        1.6,
+        2,
+        0.02
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 40
+        }
+      }
+    },
+    {
+      "id": 40,
+      "name": "Glass",
+      "pos": [
+        3,
+        1.05,
+        6
+      ],
+      "scale": [
+        1.6,
+        2,
+        0.02
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 48
+        }
+      }
+    },
+    {
+      "id": 41,
+      "name": "Glass",
+      "pos": [
+        5,
+        1.05,
+        6
+      ],
+      "scale": [
+        1.6,
+        2,
+        0.02
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Shading": "Glass",
+          "Color": [
+            0.82,
+            0.93,
+            0.95
+          ],
+          "Roughness": 0.04,
+          "Metallic": 0,
+          "Opacity": 0.2,
+          "Cast shadows": false
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        },
+        "Breakable Glass": {
+          "Shard density": 56
+        }
+      }
+    }
+  ]
+}

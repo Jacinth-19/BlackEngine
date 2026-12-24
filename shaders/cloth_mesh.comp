@@ -1,0 +1,12 @@
+#version 450
+// Solver positions to a drawable vertex buffer: Loop-subdivided positions (pass 0), then normals and tangents (pass 1).
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer P { vec4 pos[]; }; layout(std430, binding = 1) readonly buffer T { uint t[]; }; layout(std430, binding = 2) buffer F { vec4 fine[]; }; layout(std430, binding = 3) buffer V { uint vb[]; };
+layout(push_constant) uniform C { uint pass, nFine, nRender, rowOff, rowList, vfOff, vfList, faces, vmap; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (pass == 0) { if (i >= nFine) return; vec3 p = vec3(0); for (uint k = t[rowOff + i]; k < t[rowOff + i + 1]; k++) p += pos[t[rowList + 2 * k]].xyz * uintBitsToFloat(t[rowList + 2 * k + 1]); fine[i] = vec4(p, 0); return; }
+    if (i >= nRender) return; uint f = t[vmap + i]; vec3 n = vec3(0), g = vec3(0);
+    for (uint k = t[vfOff + f]; k < t[vfOff + f + 1]; k++) { uint q = faces + 5 * t[vfList + k]; vec3 a = fine[t[q]].xyz, e1 = fine[t[q + 1]].xyz - a, e2 = fine[t[q + 2]].xyz - a; n += cross(e1, e2); g += e1 * uintBitsToFloat(t[q + 4]) - e2 * uintBitsToFloat(t[q + 3]); }
+    n = normalize(n + vec3(0, 1e-12, 0)); g -= n * dot(n, g); g = dot(g, g) > 1e-20 ? normalize(g) : vec3(1, 0, 0); uint o = 12 * i; vec3 p = fine[f].xyz; vb[o] = floatBitsToUint(p.x); vb[o + 1] = floatBitsToUint(p.y); vb[o + 2] = floatBitsToUint(p.z); vb[o + 3] = packSnorm4x8(vec4(n, 0)); vb[o + 4] = packSnorm4x8(vec4(g, 1));
+}

@@ -1,0 +1,11 @@
+{
+  "harbour_errands": {
+    "name": "Harbour errands",
+    "desc": "Mira needs a hand before the ferry docks.",
+    "steps": [
+      { "type": "talk", "target": "Mira", "text": "Talk to Mira at the fountain" },
+      { "type": "collect", "target": "brass_key", "count": 2, "text": "Collect 2 brass keys" },
+      { "type": "reach", "target": "GuardPost", "text": "Report to the guard post" }
+    ]
+  }
+}

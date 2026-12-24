@@ -1,0 +1,7 @@
+{
+  "name": "dissolve_noise",
+  "sub": "dissolve",
+  "base": [1.0, 1.0, 1.0],
+  "amt": 1.0,
+  "rough": 0.5
+}

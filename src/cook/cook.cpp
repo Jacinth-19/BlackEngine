@@ -1,0 +1,576 @@
+// blackcook - turns DCC assets (glTF/GLB, PNG, JPG) into mobile-ready .bmdl / .btex
+#define CGLTF_IMPLEMENTATION
+#include "cgltf.h"
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
+#include "meshoptimizer.h"
+#include "astcenc.h"
+#include "core/formats.h"
+#include <vector>
+#include <array>
+#include <string>
+#include <map>
+#include <set>
+#include <unordered_map>
+#include <thread>
+#include <cstdio>
+#include <filesystem>
+using namespace blk; using std::vector; using std::string; namespace fs = std::filesystem;
+static string S(const char* s) { return s ? s : ""; }
+static uint64_t fnv(const void* d, size_t n, uint64_t h = 1469598103934665603ull) { auto p = (const uint8_t*)d; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull; return h; }
+
+// ---------------------------------------------------------------- textures
+struct Img { int w = 0, h = 0; vector<uint8_t> px; };
+static Img decode(const void* d, size_t n) { Img i; int c; auto p = stbi_load_from_memory((const uint8_t*)d, (int)n, &i.w, &i.h, &c, 4); if (!p) { printf("  ! cannot decode image: %s\n", stbi_failure_reason()); return i; } i.px.assign(p, p + i.w * i.h * 4); stbi_image_free(p); return i; }
+static Img half(const Img& a, bool srgb, bool nrm) {
+    Img r; r.w = std::max(1, a.w / 2); r.h = std::max(1, a.h / 2); r.px.resize(r.w * r.h * 4);
+    static float lin[256]; if (lin[255] == 0) for (int i = 0; i < 256; i++) lin[i] = std::pow(i / 255.f, 2.2f);
+    for (int y = 0; y < r.h; y++) for (int x = 0; x < r.w; x++) {
+        float s[4] = {}, wa = 0; for (int k = 0; k < 4; k++) { const uint8_t* p = &a.px[(std::min(y * 2 + (k >> 1), a.h - 1) * a.w + std::min(x * 2 + (k & 1), a.w - 1)) * 4]; float al = srgb ? p[3] / 255.f + 1e-3f : 1.f; wa += al; for (int c = 0; c < 3; c++) s[c] += (srgb ? lin[p[c]] : p[c] / 255.f) * al; s[3] += p[3] / 255.f; }
+        for (int c = 0; c < 3; c++) s[c] /= wa; s[3] *= .25f; if (nrm) { vec3 v = normalize(vec3(s[0] * 2 - 1, s[1] * 2 - 1, s[2] * 2 - 1)); s[0] = v.x * .5f + .5f; s[1] = v.y * .5f + .5f; s[2] = v.z * .5f + .5f; }
+        for (int c = 0; c < 4; c++) r.px[(y * r.w + x) * 4 + c] = (uint8_t)std::clamp((srgb && c < 3 ? std::pow(s[c], 1 / 2.2f) : s[c]) * 255.f + .5f, 0.f, 255.f);
+    } return r;
+}
+static void writeTex(const fs::path& out, Img im, bool srgb, bool nrm, int maxDim, unsigned block = 6) {
+    if (!im.w) return; while (std::max(im.w, im.h) > maxDim) im = half(im, srgb, nrm);
+    vector<Img> mips{im}; while (mips.back().w > 4 || mips.back().h > 4) mips.push_back(half(mips.back(), srgb, nrm));
+    // Alpha-tested cards thin out in the mips; boost alpha to keep their coverage.
+    astcenc_config cfg; astcenc_config_init(srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, block, block, 1, ASTCENC_PRE_FAST, nrm ? 0 : 0, &cfg);
+    unsigned nt = std::max(1u, std::thread::hardware_concurrency()); astcenc_context* ctx; if (astcenc_context_alloc(&cfg, nt, &ctx)) { printf("astc ctx failed\n"); exit(1); }
+    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb"); BtexHeader h{{'B', 'T', 'E', 'X'}, (uint32_t)im.w, (uint32_t)im.h, (uint32_t)mips.size(), srgb, block}; fwrite(&h, sizeof h, 1, f);
+    astcenc_swizzle sw{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+    for (auto& m : mips) { vector<uint8_t> o(((m.w + block - 1) / block) * ((m.h + block - 1) / block) * 16); void* sl = m.px.data(); astcenc_image ai{(unsigned)m.w, (unsigned)m.h, 1, ASTCENC_TYPE_U8, &sl};
+        vector<std::thread> th; for (unsigned t = 0; t < nt; t++) th.emplace_back([&, t] { astcenc_compress_image(ctx, &ai, &sw, o.data(), o.size(), t); }); for (auto& t : th) t.join(); astcenc_compress_reset(ctx); fwrite(o.data(), 1, o.size(), f); }
+    fclose(f); astcenc_context_free(ctx);
+}
+static void writeKtx2(const fs::path& out, Img im, bool srgb, bool nrm, int maxDim) {
+    if (!im.w) return; while (std::max(im.w, im.h) > maxDim) im = half(im, srgb, nrm);
+    vector<Img> mips{im}; while (mips.back().w > 4 || mips.back().h > 4) mips.push_back(half(mips.back(), srgb, nrm));
+    const unsigned block = 6;
+    astcenc_config cfg; astcenc_config_init(srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, block, block, 1, ASTCENC_PRE_FAST, 0, &cfg);
+    unsigned nt = std::max(1u, std::thread::hardware_concurrency()); astcenc_context* ctx; if (astcenc_context_alloc(&cfg, nt, &ctx)) { printf("astc ctx failed\n"); exit(1); }
+    vector<vector<uint8_t>> enc(mips.size());
+    astcenc_swizzle sw{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+    for (size_t i = 0; i < mips.size(); i++) { auto& m = mips[i]; enc[i].resize(((m.w + block - 1) / block) * ((m.h + block - 1) / block) * 16); void* sl = m.px.data(); astcenc_image ai{(unsigned)m.w, (unsigned)m.h, 1, ASTCENC_TYPE_U8, &sl};
+        vector<std::thread> th; for (unsigned t = 0; t < nt; t++) th.emplace_back([&, t] { astcenc_compress_image(ctx, &ai, &sw, enc[i].data(), enc[i].size(), t); }); for (auto& t : th) t.join(); astcenc_compress_reset(ctx); }
+    astcenc_context_free(ctx);
+    // KTX2 layout: 80-byte header, level index (entry 0 = base mip), DFD, then level
+    // data smallest-mip-first (spec section 3.7), 16-byte aligned for ASTC.
+    uint32_t dfd[11] = {44, 0, 2 | (40u << 16), 162 | (1u << 8) | ((srgb ? 2u : 1u) << 16), 5 | (5u << 8), 16, 0, 127u << 16, 0, 0, 0xFFFFFFFFu};
+    uint64_t dataStart = 80 + 24ull * mips.size() + 44; dataStart = (dataStart + 15) & ~15ull;
+    vector<std::array<uint64_t, 3>> idx(mips.size()); uint64_t cur = dataStart;
+    for (int i = (int)mips.size() - 1; i >= 0; i--) { idx[i] = {cur, enc[i].size(), enc[i].size()}; cur += enc[i].size(); }
+    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb");
+    static const uint8_t ID[12] = {0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A};
+    fwrite(ID, 1, 12, f);
+    uint32_t hdr[9] = {srgb ? 166u : 165u, 1, (uint32_t)im.w, (uint32_t)im.h, 0, 0, 1, (uint32_t)mips.size(), 0};
+    fwrite(hdr, 4, 9, f);
+    uint32_t dfdOff = (uint32_t)(80 + 24 * mips.size());
+    uint32_t tail[4] = {dfdOff, 44, 0, 0}; fwrite(tail, 4, 4, f);
+    uint64_t sgd = 0; fwrite(&sgd, 8, 1, f);
+    uint64_t pad80 = 0; fwrite(&pad80, 8, 1, f); // fixed header is 80 bytes; level index follows
+    for (auto& e : idx) fwrite(e.data(), 8, 3, f);
+    fwrite(dfd, 4, 11, f);
+    static const uint8_t zero = 0; long pos = ftell(f); while ((uint64_t)pos < dataStart) { fputc(zero, f); pos++; }
+    for (int i = (int)mips.size() - 1; i >= 0; i--) fwrite(enc[i].data(), 1, enc[i].size(), f);
+    fclose(f);
+}
+static void writeBvid(const fs::path& out, const vector<vector<uint8_t>>& frames, const vector<uint32_t>& delays, uint32_t w, uint32_t h) {
+    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb");
+    fwrite("BVID", 1, 4, f); uint32_t hdr[3] = {w, h, (uint32_t)frames.size()}; fwrite(hdr, 4, 3, f); uint32_t zero = 0; fwrite(&zero, 4, 1, f);
+    for (size_t i = 0; i < frames.size(); i++) { uint32_t len = (uint32_t)frames[i].size(), d = delays[i]; fwrite(&len, 4, 1, f); fwrite(&d, 4, 1, f); }
+    for (auto& fr : frames) fwrite(fr.data(), 1, fr.size(), f);
+    fclose(f);
+}
+static int cookVideo(int c, char** v) {
+    fs::path in = v[2], out = v[3]; int fps = c > 4 ? atoi(v[4]) : 12; if (fps < 1) fps = 12;
+    vector<vector<uint8_t>> frames; vector<uint32_t> delays; uint32_t W = 0, H = 0;
+    auto readAll = [&](const fs::path& p) { vector<uint8_t> b(fs::file_size(p)); FILE* f = fopen(p.string().c_str(), "rb"); if (f) { fread(b.data(), 1, b.size(), f); fclose(f); } return b; };
+    auto addFrame = [&](const vector<uint8_t>& bytes, uint32_t delay) {
+        int w = 0, h = 0; if (!stbi_info_from_memory(bytes.data(), (int)bytes.size(), &w, &h, nullptr)) { printf("  ! unreadable frame\n"); return; }
+        if (!W) { W = w; H = h; } if ((uint32_t)w != W || (uint32_t)h != H) { printf("  ! frame size mismatch, skipped\n"); return; }
+        frames.push_back(bytes); delays.push_back(delay);
+    };
+    string ext = in.extension().string();
+    if (fs::is_directory(in)) {
+        vector<fs::path> files; for (auto& e : fs::directory_iterator(in)) { string x = e.path().extension().string(); if (x == ".png" || x == ".PNG" || x == ".jpg" || x == ".jpeg") files.push_back(e.path()); }
+        sort(files.begin(), files.end());
+        for (auto& f : files) addFrame(readAll(f), 1000 / fps);
+    } else if (ext == ".gif" || ext == ".GIF") {
+        auto b = readAll(in); int w = 0, h = 0, comp = 0, n = 0; int* dl = nullptr;
+        uint8_t* px = stbi_load_gif_from_memory(b.data(), (int)b.size(), &dl, &w, &h, &n, &comp, 4);
+        if (!px || !n) { printf("cannot decode gif\n"); return 1; }
+        W = w; H = h;
+        for (int i = 0; i < n; i++) { int len = 0; unsigned char* png = stbi_write_png_to_mem(px + (size_t)i * w * h * 4, w * 4, w, h, 4, &len); if (!png) continue; frames.emplace_back(png, png + len); free(png); int d = dl ? dl[i] : 100; delays.push_back(d > 0 ? d : 100); }
+        if (dl) free(dl);
+        stbi_image_free(px);
+    } else {
+        addFrame(readAll(in), 1000 / fps);
+    }
+    if (!frames.size() || !W) { printf("no frames cooked\n"); return 1; }
+    writeBvid(out, frames, delays, W, H);
+    printf("%s -> %s (%u frames, %ux%u, %.1f KB)\n", in.string().c_str(), out.string().c_str(), (unsigned)frames.size(), W, H, fs::file_size(out) / 1e3);
+    return 0;
+}
+// ---------------------------------------------------------------- mesh
+struct V { vec3 p, n; vec4 t; vec2 uv; vec4 c{1, 1, 1, 1}; float rough = 1, metal = 0; uint8_t j[4] = {}; float w[4] = {1, 0, 0, 0}; vec3 blink; };
+struct Group { BmdlMat mat{}; vector<V> v; vector<uint32_t> i; bool strands = false, body = false, garment = false, flat = false; };
+static mat4 nodeWorld(const cgltf_node* n) { mat4 m; cgltf_node_transform_world(n, m.m); return m; }
+static string cleanJoint(const char* n) { string s = S(n); if (s.rfind("mixamorig", 0) == 0) s = s.substr(9); if (!s.empty() && s[0] == ':') s = s.substr(1); return s; }
+static cgltf_data* load(const char* p) { cgltf_options o{}; cgltf_data* d = nullptr; if (cgltf_parse_file(&o, p, &d) || cgltf_load_buffers(&o, d, p)) { printf("cannot load %s\n", p); exit(1); } return d; }
+
+struct Clip { string name; float dur; vector<vec3> root; vector<vector<quat>> q; };
+struct Joint { string name; int parent; const cgltf_node* node; mat4 world; };
+
+static void sampleChannel(const cgltf_animation_sampler* s, float t, float* out, int n) {
+    size_t c = s->input->count; float a, b; size_t k = 0; while (k + 1 < c) { cgltf_accessor_read_float(s->input, k + 1, &b, 1); if (b >= t) break; k++; }
+    cgltf_accessor_read_float(s->input, k, &a, 1); size_t k2 = std::min(k + 1, c - 1); cgltf_accessor_read_float(s->input, k2, &b, 1); float u = b > a ? clamp01((t - a) / (b - a)) : 0;
+    float x[4], y[4]; cgltf_accessor_read_float(s->output, k, x, n); cgltf_accessor_read_float(s->output, k2, y, n);
+    if (n == 4) { quat q = nlerp(quat(x[0], x[1], x[2], x[3]), quat(y[0], y[1], y[2], y[3]), u); memcpy(out, &q, 16); } else for (int i = 0; i < n; i++) out[i] = blk::lerp(x[i], y[i], u);
+}
+// Retarget through world-space rotation deltas, first aligning each target bone's rest direction to the source's.
+static vector<Clip> retarget(const char* path, vector<Joint>& J) {
+    cgltf_data* d = load(path); vector<Clip> out; std::map<string, cgltf_node*> src; for (size_t i = 0; i < d->nodes_count; i++) src[cleanJoint(d->nodes[i].name)] = &d->nodes[i];
+    vector<cgltf_node*> S_(J.size()); vector<quat> srcRest(J.size()), tgtRest(J.size()), align(J.size()); vector<vec3> restPos(J.size());
+    std::map<string, int> idx; for (size_t i = 0; i < J.size(); i++) { idx[J[i].name] = (int)i; S_[i] = src.count(J[i].name) ? src[J[i].name] : nullptr; if (S_[i]) srcRest[i] = matQuat(nodeWorld(S_[i])); tgtRest[i] = matQuat(J[i].world); }
+    for (size_t i = 0; i < J.size(); i++) { if (!S_[i]) continue; int ch = -1; for (size_t k = i + 1; k < J.size(); k++) if (J[k].parent == (int)i && S_[k]) { if (ch < 0 || J[k].name.find("Spine") != string::npos || J[k].name.find("Middle1") != string::npos || J[k].name == "Neck") ch = (int)k; }
+        if (ch < 0 || J[i].name == "Hips" || J[i].name.find("Foot") != string::npos) continue; vec3 a = J[ch].world.pos() - J[i].world.pos(), b = nodeWorld(S_[ch]).pos() - nodeWorld(S_[i]).pos(); if (length(a) > 1e-5f && length(b) > 1e-5f) align[i] = fromTo(a, b); }
+    int hips = idx["Hips"]; float hs = J[hips].world.pos().y / nodeWorld(S_[hips]).pos().y; vec3 hSrc = nodeWorld(S_[hips]).pos();
+    vector<cgltf_node> saved(d->nodes, d->nodes + d->nodes_count);
+    for (size_t a = 0; a < d->animations_count; a++) {
+        auto& an = d->animations[a]; Clip c; c.name = S(an.name); float dur = 0; for (size_t i = 0; i < an.samplers_count; i++) { float t; cgltf_accessor_read_float(an.samplers[i].input, an.samplers[i].input->count - 1, &t, 1); dur = std::max(dur, t); }
+        c.dur = dur; int fr = std::max(2, (int)std::ceil(dur * 30) + 1);
+        for (int f = 0; f < fr; f++) { float t = dur * f / (fr - 1);
+            for (size_t i = 0; i < an.channels_count; i++) { auto& ch = an.channels[i]; if (!ch.target_node) continue; auto n = ch.target_node; if (ch.target_path == cgltf_animation_path_type_rotation) { sampleChannel(ch.sampler, t, n->rotation, 4); n->has_rotation = 1; } else if (ch.target_path == cgltf_animation_path_type_translation) { sampleChannel(ch.sampler, t, n->translation, 3); n->has_translation = 1; } }
+            vector<quat> W(J.size()), L(J.size()); for (size_t i = 0; i < J.size(); i++) { quat pw = J[i].parent >= 0 ? W[J[i].parent] : quat(); if (S_[i]) W[i] = normalize(matQuat(nodeWorld(S_[i])) * conj(srcRest[i]) * align[i] * tgtRest[i]); else W[i] = pw * conj(J[i].parent >= 0 ? tgtRest[J[i].parent] : quat()) * tgtRest[i]; L[i] = normalize(conj(pw) * W[i]); }
+            vec3 h = nodeWorld(S_[hips]).pos() - hSrc; c.root.push_back(h * hs); c.q.push_back(L); }
+        memcpy(d->nodes, saved.data(), saved.size() * sizeof(cgltf_node)); printf("  clip %-12s %.2fs %d frames\n", c.name.c_str(), dur, fr); out.push_back(c);
+    } cgltf_free(d); return out;
+}
+static vector<uint32_t> simplify(const Group& g, const vector<uint32_t>& idx, size_t tris, float err) {
+    if (idx.size() / 3 <= tris) return idx; vector<uint32_t> o(idx.size());
+    if (g.strands) { // hair cards / brow strands: drop whole connected components, decimating them would tear them
+        vector<uint32_t> par(g.v.size()); for (size_t i = 0; i < par.size(); i++) par[i] = (uint32_t)i; auto find = [&](uint32_t a) { while (par[a] != a) a = par[a] = par[par[a]]; return a; };
+        for (size_t i = 0; i < idx.size(); i += 3) { uint32_t a = find(idx[i]); par[find(idx[i + 1])] = a; par[find(idx[i + 2])] = a; }
+        float keep = float(tris) / (idx.size() / 3); o.clear(); for (size_t i = 0; i < idx.size(); i += 3) { uint32_t r = find(idx[i]); if ((r * 2654435761u >> 8) % 10000 < keep * 10000) o.insert(o.end(), {idx[i], idx[i + 1], idx[i + 2]}); } return o;
+    }
+    vector<float> at; at.reserve(g.v.size() * 5); for (auto& v : g.v) at.insert(at.end(), {v.n.x, v.n.y, v.n.z, v.uv.x, v.uv.y}); float uvw = g.garment ? 0.0f : .4f; float w[5] = {.5f, .5f, .5f, uvw, uvw};
+    size_t n = meshopt_simplifyWithAttributes(o.data(), idx.data(), idx.size(), &g.v[0].p.x, g.v.size(), sizeof(V), at.data(), 20, w, 5, nullptr, tris * 3, err, 0, nullptr); o.resize(n); return o;
+}
+static int8_t sn(float f) { return (int8_t)std::lround(std::clamp(f, -1.f, 1.f) * 127); } static uint8_t un(float f) { return (uint8_t)std::lround(clamp01(f) * 255); }
+
+static int cookModel(int argc, char** argv) {
+    string in = argv[2], outp = argv[3], anim; size_t budget = 20000; int texmax = 1024; float scale = 1; std::set<string> skip; string onlyNode;
+    for (int i = 4; i < argc; i++) { string a = argv[i]; if (a == "--tris") budget = atoi(argv[++i]); else if (a == "--texmax") texmax = atoi(argv[++i]); else if (a == "--anim") anim = argv[++i]; else if (a == "--scale") scale = atof(argv[++i]); else if (a == "--skip") skip.insert(argv[++i]); else if (a == "--node") onlyNode = argv[++i]; }
+    printf("%s\n", in.c_str()); cgltf_data* d = load(in.c_str()); fs::path out = outp; string stem = out.stem().string(); fs::path texdir = out.parent_path() / "tex";
+    vector<Joint> J; std::map<const cgltf_node*, int> jmap; bool skinned = d->skins_count > 0;
+    if (skinned) { std::set<const cgltf_node*> js; for (size_t i = 0; i < d->skins[0].joints_count; i++) js.insert(d->skins[0].joints[i]); auto rec = [&](auto& self, const cgltf_node* n, int parent) -> void { int me = parent; if (js.count(n)) { me = (int)J.size(); jmap[n] = me; J.push_back({cleanJoint(n->name), parent, n, nodeWorld(n)}); } for (size_t i = 0; i < n->children_count; i++) self(self, n->children[i], me); }; for (size_t i = 0; i < d->nodes_count; i++) if (!d->nodes[i].parent) rec(rec, &d->nodes[i], -1); if (scale != 1) for (auto& j : J) for (int k = 12; k < 15; k++) j.world.m[k] *= scale; }
+    // textures, de-duplicated by content
+    std::map<string, string> texDone; size_t texBytes = 0;
+    auto bytes = [&](const cgltf_image* im) -> vector<uint8_t> { if (im->buffer_view) { auto p = (const uint8_t*)im->buffer_view->buffer->data + im->buffer_view->offset; return {p, p + im->buffer_view->size}; } string u = S(im->uri); cgltf_decode_uri(u.data()); fs::path p = fs::path(in).parent_path() / u.c_str(); FILE* f = fopen(p.string().c_str(), "rb"); if (!f) { printf("missing %s\n", p.c_str()); return {}; } vector<uint8_t> b(fs::file_size(p)); fread(b.data(), 1, b.size(), f); fclose(f); return b; };
+    auto tex = [&](const cgltf_texture_view& tv, const char* kind, int cap, bool keepAO) -> string {
+        if (!tv.texture || !tv.texture->image) return ""; auto b = bytes(tv.texture->image); if (b.empty()) return ""; char key[64]; snprintf(key, 64, "%s_%s_%08x", stem.c_str(), kind, (uint32_t)fnv(b.data(), b.size())); if (texDone.count(key)) return texDone[key];
+        Img im = decode(b.data(), b.size()); if (!im.w) return ""; string k = kind; bool srgb = k == "col", nrm = k == "nrm"; if (k == "orm" && !keepAO) for (size_t i = 0; i < im.px.size(); i += 4) im.px[i] = 255; if (k == "col") { bool flat = im.w <= 128; (void)flat; }
+        string file = string(key) + ".btex"; writeTex(texdir / file, im, srgb, nrm, cap); texBytes += fs::file_size(texdir / file); printf("  tex %-34s %dx%d\n", file.c_str(), im.w, im.h); return texDone[key] = "tex/" + file; };
+    std::map<string, Group> groups; vector<string> order;
+    for (size_t ni = 0; ni < d->nodes_count; ni++) { auto& n = d->nodes[ni]; if (!n.mesh || skip.count(S(n.name))) continue; if (!onlyNode.empty() && S(n.name).find(onlyNode) == string::npos) continue; mat4 W = nodeWorld(&n);
+        int rigid = -1; if (skinned && !n.skin) for (auto p = n.parent; p; p = p->parent) if (jmap.count(p)) { rigid = jmap[p]; break; }
+        vector<mat4> pal; if (n.skin) { pal.resize(n.skin->joints_count); for (size_t k = 0; k < pal.size(); k++) { mat4 ib; if (n.skin->inverse_bind_matrices) cgltf_accessor_read_float(n.skin->inverse_bind_matrices, k, ib.m, 16); pal[k] = nodeWorld(n.skin->joints[k]) * ib; } }
+        for (size_t pi = 0; pi < n.mesh->primitives_count; pi++) { auto& pr = n.mesh->primitives[pi]; auto* m = pr.material; if (pr.type != cgltf_primitive_type_triangles) continue; auto& pbr = m->pbr_metallic_roughness; string mn = S(m->name), nn = S(n.name);
+            Group tmp; auto& M = tmp.mat; bool skin = mn.find("Character surface") != string::npos, hair = mn.find("Fitted cards") != string::npos, brow = mn.find("Eyebrow") != string::npos, lash = mn.find("Eyelash") != string::npos, eye = mn.find("Cornea") != string::npos, lens = mn.find("lens") != string::npos;
+            bool garment = skinned && n.skin && !skin && !eye && !hair && !brow && !lash && !lens && mn.find("eyelets") == string::npos && mn.find("snaps") == string::npos; /* worn cloth on a skinned body: sheen/weave shading */
+            M.shading = skin ? SH_SKIN : hair || brow || lash ? SH_HAIR : eye ? SH_EYE : lens ? SH_GLASS : garment ? SH_FABRIC : SH_STANDARD; if (m->alpha_mode == cgltf_alpha_mode_blend) M.flags |= hair || brow || lash ? MF_CUTOUT : MF_BLEND; if (m->alpha_mode == cgltf_alpha_mode_mask) M.flags |= MF_CUTOUT; if (m->double_sided) M.flags |= MF_DOUBLE;
+            int cap = skin ? texmax * 2 : texmax; string a = tex(pbr.base_color_texture, "col", eye ? 512 : cap, false), nr = tex(m->normal_texture, "nrm", cap, false), mr = tex(pbr.metallic_roughness_texture, "orm", cap, m->occlusion_texture.texture && m->occlusion_texture.texture->image == pbr.metallic_roughness_texture.texture->image);
+            snprintf(M.name, 48, "%s", skinned ? (nn + "/" + mn).substr(0, 47).c_str() : mn.c_str()); snprintf(M.albedo, 64, "%s", a.c_str()); snprintf(M.normal, 64, "%s", nr.c_str()); snprintf(M.orm, 64, "%s", mr.c_str()); for (float& f : M.base) f = 1; M.mr[0] = M.mr[1] = 1;
+            char kb[64]; snprintf(kb, 64, "|%u|%u", M.shading, M.flags); string key = a + "|" + nr + "|" + mr + kb + (brow ? "b" : lash ? "l" : hair ? "h" : ""); if (!groups.count(key)) { groups[key] = tmp; order.push_back(key); } auto& g = groups[key]; g.strands |= hair || brow; g.body |= skin; g.garment |= garment;
+            const cgltf_accessor *P = 0, *N = 0, *T = 0, *U = 0, *C = 0, *JA = 0, *WA = 0; for (size_t k = 0; k < pr.attributes_count; k++) { auto& at = pr.attributes[k]; if (at.type == cgltf_attribute_type_position) P = at.data; if (at.type == cgltf_attribute_type_normal) N = at.data; if (at.type == cgltf_attribute_type_tangent) T = at.data; if (at.type == cgltf_attribute_type_texcoord && at.index == 0) U = at.data; if (at.type == cgltf_attribute_type_color && at.index == 0) C = at.data; if (at.type == cgltf_attribute_type_joints && at.index == 0) JA = at.data; if (at.type == cgltf_attribute_type_weights && at.index == 0) WA = at.data; }
+            vector<const cgltf_accessor*> bl; for (size_t k = 0; k < pr.targets_count; k++) { const char* tn = k < n.mesh->target_names_count ? n.mesh->target_names[k] : ""; if (S(tn).rfind("eyeBlink", 0) == 0) for (size_t q = 0; q < pr.targets[k].attributes_count; q++) if (pr.targets[k].attributes[q].type == cgltf_attribute_type_position) bl.push_back(pr.targets[k].attributes[q].data); }
+            float us = 1, vs = 1, uo = 0, vo = 0; auto& tv = pbr.base_color_texture.texture ? pbr.base_color_texture : m->normal_texture; if (tv.has_transform) { us = tv.transform.scale[0]; vs = tv.transform.scale[1]; uo = tv.transform.offset[0]; vo = tv.transform.offset[1]; }
+            uint32_t base = (uint32_t)g.v.size(); vector<int> remap(P->count, -1);
+            size_t ic = pr.indices ? pr.indices->count : P->count; for (size_t k = 0; k < ic; k++) { size_t vi = pr.indices ? cgltf_accessor_read_index(pr.indices, k) : k; if (remap[vi] < 0) { V v; float f[4] = {}; cgltf_accessor_read_float(P, vi, &v.p.x, 3); if (N) cgltf_accessor_read_float(N, vi, &v.n.x, 3); if (T) cgltf_accessor_read_float(T, vi, &v.t.x, 4); if (U) cgltf_accessor_read_float(U, vi, &v.uv.x, 2); v.uv = {v.uv.x * us + uo, v.uv.y * vs + vo};
+                    for (float& q : f) q = 1; if (C) cgltf_accessor_read_float(C, vi, f, C->type == cgltf_type_vec3 ? 3 : 4); v.c = {f[0] * pbr.base_color_factor[0], f[1] * pbr.base_color_factor[1], f[2] * pbr.base_color_factor[2], f[3] * pbr.base_color_factor[3]}; v.rough = pbr.roughness_factor; v.metal = pbr.metallic_factor;
+                    for (auto b : bl) { vec3 dv; cgltf_accessor_read_float(b, vi, &dv.x, 3); v.blink += dv; }
+                    mat4 X = W; if (n.skin) { cgltf_uint ju[4] = {}; float w[4] = {}; cgltf_accessor_read_uint(JA, vi, ju, 4); cgltf_accessor_read_float(WA, vi, w, 4); float s = w[0] + w[1] + w[2] + w[3]; if (s < 1e-6f) { w[0] = s = 1; } std::memset(X.m, 0, 64); for (int q = 0; q < 4; q++) { v.w[q] = w[q] / s; v.j[q] = (uint8_t)jmap[n.skin->joints[ju[q]]]; for (int e = 0; e < 16; e++) X.m[e] += pal[ju[q]].m[e] * v.w[q]; } } else if (rigid >= 0) v.j[0] = (uint8_t)rigid;
+                    v.p = xfPoint(X, v.p) * scale; v.n = normalize(xfDir(X, v.n)); vec3 tt = xfDir(X, v.t.xyz()); if (length(tt) > 1e-6f) tt = normalize(tt); v.t = vec4(tt, v.t.w); remap[vi] = (int)g.v.size(); g.v.push_back(v); } g.i.push_back(remap[vi]); }
+            if (!U) g.flat = true; if (!T && !nr.empty()) { vector<vec3> ta(g.v.size() - base), tb(g.v.size() - base); for (size_t k = g.i.size() - ic; k < g.i.size(); k += 3) { V *A = &g.v[g.i[k]], *B = &g.v[g.i[k + 1]], *Cc = &g.v[g.i[k + 2]]; vec3 e1 = B->p - A->p, e2 = Cc->p - A->p; float x1 = B->uv.x - A->uv.x, x2 = Cc->uv.x - A->uv.x, y1 = B->uv.y - A->uv.y, y2 = Cc->uv.y - A->uv.y, r = x1 * y2 - x2 * y1; if (std::fabs(r) < 1e-14f) continue; r = 1 / r; vec3 t = (e1 * y2 - e2 * y1) * r, bt = (e2 * x1 - e1 * x2) * r; for (int q = 0; q < 3; q++) { ta[g.i[k + q] - base] += t; tb[g.i[k + q] - base] += bt; } } for (size_t k = 0; k < ta.size(); k++) { V& v = g.v[base + k]; vec3 t = ta[k] - v.n * dot(v.n, ta[k]); if (length(t) < 1e-9f) t = cross(v.n, std::fabs(v.n.y) < .9f ? vec3(0, 1, 0) : vec3(1, 0, 0)); t = normalize(t); v.t = vec4(t, dot(cross(v.n, t), tb[k]) < 0 ? 1.f : -1.f); /* glTF V runs down */ } }
+        } }
+    // remove body surface that is covered by clothing (invisible, and would poke through when decimated)
+    if (skinned) { std::unordered_map<uint64_t, vector<vec3>> grid; const float C = .012f; auto key = [&](int x, int y, int z) { return (uint64_t(x + 100000) << 42) ^ (uint64_t(y + 100000) << 21) ^ uint64_t(z + 100000); }; for (auto& [k, g] : groups) if (g.garment && !(g.mat.flags & MF_BLEND)) for (auto& v : g.v) grid[key((int)std::floor(v.p.x / C), (int)std::floor(v.p.y / C), (int)std::floor(v.p.z / C))].push_back(v.p);
+        for (auto& [k, g] : groups) if (g.body) { vector<uint8_t> cov(g.v.size()); for (size_t i = 0; i < g.v.size(); i++) { vec3 p = g.v[i].p; int x = (int)std::floor(p.x / C), y = (int)std::floor(p.y / C), z = (int)std::floor(p.z / C); for (int a = -1; a < 2 && !cov[i]; a++) for (int b = -1; b < 2 && !cov[i]; b++) for (int c = -1; c < 2 && !cov[i]; c++) { auto it = grid.find(key(x + a, y + b, z + c)); if (it != grid.end()) for (auto& q : it->second) { vec3 e = q - p; float l = length(e); if (l < C && dot(e, g.v[i].n) > l * .35f) { cov[i] = 1; break; } } } }
+            // erode by welding on position so borders stay underneath the hem
+            std::map<std::tuple<int, int, int>, uint32_t> weld; vector<uint32_t> w(g.v.size()); for (size_t i = 0; i < g.v.size(); i++) { auto t = std::make_tuple((int)std::lround(g.v[i].p.x * 2e4f), (int)std::lround(g.v[i].p.y * 2e4f), (int)std::lround(g.v[i].p.z * 2e4f)); w[i] = weld.emplace(t, (uint32_t)i).first->second; }
+            for (int it = 0; it < 5; it++) { auto c2 = cov; for (size_t i = 0; i < g.i.size(); i += 3) if (!cov[w[g.i[i]]] || !cov[w[g.i[i + 1]]] || !cov[w[g.i[i + 2]]]) for (int q = 0; q < 3; q++) c2[w[g.i[i + q]]] = 0; cov = c2; }
+            vector<uint32_t> ni; for (size_t i = 0; i < g.i.size(); i += 3) if (!(cov[w[g.i[i]]] && cov[w[g.i[i + 1]]] && cov[w[g.i[i + 2]]])) ni.insert(ni.end(), {g.i[i], g.i[i + 1], g.i[i + 2]}); printf("  body under clothing removed: %zu -> %zu tris\n", g.i.size() / 3, ni.size() / 3); g.i = ni; } }
+    size_t srcTris = 0; for (auto& [k, g] : groups) srcTris += g.i.size() / 3;
+    vector<Vertex> VB; vector<uint32_t> IB; vector<BmdlSub> SB; vector<BmdlMat> MB; vec3 mn(1e9f), mx(-1e9f); size_t lt[3] = {};
+    for (auto& k : order) { auto& g = groups[k]; size_t t = g.i.size() / 3; if (!t) continue; bool brow = strstr(g.mat.name, "Eyebrow"); double share = double(t) / srcTris; if (g.strands) share *= brow ? .35 : 1.6; if (g.body) share *= 1.5; size_t want = std::max<size_t>((size_t)(budget * share), std::min<size_t>(t, 300)); if (g.strands && !brow) want = std::max<size_t>(want, std::min<size_t>(t, 16000));
+        BmdlSub s{(uint32_t)MB.size()}; vector<uint32_t> L[3]; L[0] = simplify(g, g.i, want, g.garment ? .03f : .01f); L[1] = simplify(g, L[0], L[0].size() / 3 * 45 / 100, .05f); L[2] = simplify(g, L[1], L[1].size() / 3 * 40 / 100, .15f); if (brow) L[2].clear();
+        vector<uint32_t> rm(g.v.size(), ~0u); vector<uint32_t> all; for (auto& l : L) { if (l.size()) meshopt_optimizeVertexCache(l.data(), l.data(), l.size(), g.v.size()); all.insert(all.end(), l.begin(), l.end()); } size_t uq = meshopt_optimizeVertexFetchRemap(rm.data(), all.data(), all.size(), g.v.size()); uint32_t base = (uint32_t)VB.size(); VB.resize(base + uq);
+        for (size_t i = 0; i < g.v.size(); i++) if (rm[i] != ~0u) { auto& v = g.v[i]; if (length(v.t.xyz()) < .1f) { vec3 t = normalize(cross(std::fabs(v.n.y) < .9f ? vec3(0, 1, 0) : vec3(1, 0, 0), v.n)); v.t = vec4(t, 1); } if (g.flat) v.uv = {v.p.x + v.p.z, v.p.y}; /* no texture coordinates: never all the same, or picking a mip level divides 0 by 0 */ auto& o = VB[base + rm[i]]; o = {}; memcpy(o.p, &v.p, 12); for (int q = 0; q < 3; q++) { o.n[q] = sn(v.n[q]); o.t[q] = sn((&v.t.x)[q]); o.c[q] = un(std::sqrt((&v.c.x)[q])); o.blink[q] = sn(v.blink[q] / BLINK_SCALE); } o.t[3] = v.t.w < 0 ? -127 : 127; o.uv[0] = v.uv.x; o.uv[1] = v.uv.y; o.c[3] = un(v.c.w); o.mr[0] = un(v.rough); o.mr[1] = un(v.metal); o.mr[2] = 255; int sum = 0; for (int q = 0; q < 4; q++) { o.j[q] = v.j[q]; o.w[q] = un(v.w[q]); sum += o.w[q]; } int big = 0; for (int q = 1; q < 4; q++) if (o.w[q] > o.w[big]) big = q; o.w[big] = (uint8_t)(o.w[big] + 255 - sum); mn = vmin(mn, v.p); mx = vmax(mx, v.p); }
+        for (int l = 0; l < 3; l++) { s.first[l] = (uint32_t)IB.size(); s.count[l] = (uint32_t)L[l].size(); lt[l] += L[l].size() / 3; for (auto i : L[l]) IB.push_back(base + rm[i]); } printf("  sub %-40s %7zu -> %6zu / %6zu / %6zu tris\n", g.mat.name, t, L[0].size() / 3, L[1].size() / 3, L[2].size() / 3); SB.push_back(s); MB.push_back(g.mat); }
+    vector<Clip> clips; if (!anim.empty() && skinned) clips = retarget(anim.c_str(), J);
+    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb"); BmdlHeader h{{'B', 'M', 'D', 'L'}, 1, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), (uint32_t)J.size(), (uint32_t)clips.size(), {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
+    fwrite(&h, sizeof h, 1, f); fwrite(VB.data(), sizeof(Vertex), VB.size(), f); fwrite(IB.data(), 4, IB.size(), f); fwrite(SB.data(), sizeof(BmdlSub), SB.size(), f); fwrite(MB.data(), sizeof(BmdlMat), MB.size(), f);
+    for (auto& j : J) { BmdlJoint o{}; snprintf(o.name, 40, "%s", j.name.c_str()); o.parent = j.parent; mat4 l = j.parent >= 0 ? inverse(J[j.parent].world) * j.world : j.world; vec3 t = l.pos(); quat q = matQuat(l); memcpy(o.t, &t, 12); memcpy(o.q, &q, 16); mat4 ib = inverse(j.world); memcpy(o.ibm, ib.m, 64); fwrite(&o, sizeof o, 1, f); }
+    for (auto& c : clips) { BmdlClip o{}; snprintf(o.name, 32, "%s", c.name.c_str()); o.duration = c.dur; o.frames = (uint32_t)c.q.size(); fwrite(&o, sizeof o, 1, f); for (size_t k = 0; k < c.q.size(); k++) { fwrite(&c.root[k], 12, 1, f); for (auto& q : c.q[k]) { int16_t s[4] = {(int16_t)(q.x * 32767), (int16_t)(q.y * 32767), (int16_t)(q.z * 32767), (int16_t)(q.w * 32767)}; fwrite(s, 8, 1, f); } } }
+    fclose(f); printf("  => %s: %zu verts, tris %zu -> LOD %zu/%zu/%zu, %zu draws, %.1f MB + %.1f MB textures (source %.1f MB)\n", outp.c_str(), VB.size(), srcTris, lt[0], lt[1], lt[2], SB.size(), fs::file_size(out) / 1e6, texBytes / 1e6, fs::file_size(in) / 1e6); cgltf_free(d); return 0;
+}
+// ---------------------------------------------------------------- FBX/USD (ASCII, geometry only)
+// ASCII FBX and USDA meshes -> .bmdl. No skinning/animation/material textures:
+// one Group per (geometry, material), vertex colors carry the diffuse color.
+// Binary FBX and USDC are rejected with guidance (re-export as ASCII or glTF).
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdlib>
+#include <tuple>
+using std::map; using std::set;
+static double toD(const string& s) { char* e = nullptr; double d = strtod(s.c_str(), &e); return e == s.c_str() ? 0 : d; }
+static long long toLL(const string& s) { return strtoll(s.c_str(), nullptr, 10); }
+static string cleanName(string s) { string o; for (char ch : s) { if ((unsigned char)ch < 32) break; o += ch; } return o.empty() ? s : o; }
+static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> groups, size_t budget) {
+    vector<Vertex> VB; vector<uint32_t> IB; vector<BmdlSub> SB; vector<BmdlMat> MB; vec3 mn(1e9f), mx(-1e9f); size_t lt[3] = {};
+    size_t srcTris = 0; for (auto& g : groups) srcTris += g.i.size() / 3;
+    if (!srcTris) { printf("no triangles found in %s\n", in.c_str()); return 1; }
+    for (auto& g : groups) {
+        size_t t = g.i.size() / 3; if (!t) continue;
+        size_t want = std::max<size_t>((size_t)((double)budget * (double)t / (double)srcTris), std::min<size_t>(t, 300));
+        BmdlSub sb{(uint32_t)MB.size()}; vector<uint32_t> L[3];
+        L[0] = simplify(g, g.i, want, .02f); L[1] = simplify(g, L[0], L[0].size() / 3 * 45 / 100, .06f); L[2] = simplify(g, L[1], L[1].size() / 3 * 40 / 100, .18f);
+        vector<uint32_t> rm(g.v.size(), ~0u); vector<uint32_t> all;
+        for (auto& l : L) { if (l.size()) meshopt_optimizeVertexCache(l.data(), l.data(), l.size(), g.v.size()); all.insert(all.end(), l.begin(), l.end()); }
+        size_t uq = meshopt_optimizeVertexFetchRemap(rm.data(), all.data(), all.size(), g.v.size()); uint32_t base = (uint32_t)VB.size(); VB.resize(base + uq);
+        for (size_t i = 0; i < g.v.size(); i++) if (rm[i] != ~0u) { auto& v = g.v[i]; if (length(v.t.xyz()) < .1f) { vec3 tt = normalize(cross(std::fabs(v.n.y) < .9f ? vec3(0, 1, 0) : vec3(1, 0, 0), v.n)); v.t = vec4(tt, 1); } if (g.flat) v.uv = {v.p.x + v.p.z, v.p.y}; auto& o = VB[base + rm[i]]; o = {}; memcpy(o.p, &v.p, 12); for (int q = 0; q < 3; q++) { o.n[q] = sn(v.n[q]); o.t[q] = sn((&v.t.x)[q]); o.c[q] = un(std::sqrt((&v.c.x)[q])); o.blink[q] = sn(v.blink[q] / BLINK_SCALE); } o.t[3] = 127; o.uv[0] = v.uv.x; o.uv[1] = v.uv.y; o.c[3] = un(v.c.w); o.mr[0] = un(v.rough); o.mr[1] = un(v.metal); o.mr[2] = 255; int sum = 0; for (int q = 0; q < 4; q++) { o.j[q] = v.j[q]; o.w[q] = un(v.w[q]); sum += o.w[q]; } int big = 0; for (int q = 1; q < 4; q++) if (o.w[q] > o.w[big]) big = q; o.w[big] = (uint8_t)(o.w[big] + 255 - sum); mn = vmin(mn, v.p); mx = vmax(mx, v.p); }
+        for (int l = 0; l < 3; l++) { sb.first[l] = (uint32_t)IB.size(); sb.count[l] = (uint32_t)L[l].size(); lt[l] += L[l].size() / 3; for (auto ix : L[l]) IB.push_back(base + rm[ix]); }
+        printf("  sub %-40s %7zu -> %6zu / %6zu / %6zu tris\n", g.mat.name, t, L[0].size() / 3, L[1].size() / 3, L[2].size() / 3);
+        SB.push_back(sb); MB.push_back(g.mat);
+    }
+    fs::create_directories(fs::path(outp).parent_path());
+    FILE* f = fopen(outp.c_str(), "wb"); if (!f) { printf("cannot write %s\n", outp.c_str()); return 1; }
+    BmdlHeader h{{'B', 'M', 'D', 'L'}, 1, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), 0, 0, {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
+    fwrite(&h, sizeof h, 1, f); fwrite(VB.data(), sizeof(Vertex), VB.size(), f); fwrite(IB.data(), 4, IB.size(), f); fwrite(SB.data(), sizeof(BmdlSub), SB.size(), f); fwrite(MB.data(), sizeof(BmdlMat), MB.size(), f);
+    fclose(f);
+    printf("  => %s: %zu verts, tris %zu -> LOD %zu/%zu/%zu, %zu draws, %.1f MB (source %.1f MB)\n", outp.c_str(), VB.size(), srcTris, lt[0], lt[1], lt[2], SB.size(), fs::file_size(outp) / 1e6, fs::file_size(in) / 1e6);
+    return 0;
+}
+// ---- ASCII FBX ------------------------------------------------------------
+struct FTok { string s; int line = 1; bool quoted = false; };
+static vector<FTok> fbxTokens(const string& text) {
+    vector<FTok> out; int line = 1; size_t i = 0, n = text.size();
+    while (i < n) {
+        char ch = text[i];
+        if (ch == '\n') { line++; i++; continue; }
+        if (ch == ';') { while (i < n && text[i] != '\n') i++; continue; }
+        if (isspace((unsigned char)ch)) { i++; continue; }
+        if (ch == '"') { string s; int ln = line; i++; while (i < n && text[i] != '"') { if (text[i] == '\n') line++; s += text[i++]; } if (i < n) i++; out.push_back({s, ln, true}); continue; }
+        if (ch == ',' || ch == ':' || ch == '{' || ch == '}' || ch == '*') { out.push_back({string(1, ch), line, false}); i++; continue; }
+        string s; while (i < n) { char c2 = text[i]; if (isspace((unsigned char)c2) || c2 == ',' || c2 == ':' || c2 == '{' || c2 == '}' || c2 == '*' || c2 == '"') break; s += c2; i++; }
+        out.push_back({s, line, false});
+    }
+    return out;
+}
+struct FNode {
+    string name; vector<string> props; vector<double> arr; vector<FNode> kids;
+    const FNode* find(const string& n) const { for (auto& k : kids) if (k.name == n) return &k; return nullptr; }
+};
+struct FParser {
+    const vector<FTok>& t; size_t i = 0;
+    FNode node() {
+        FNode nd; if (i >= t.size()) return nd;
+        nd.name = t[i].s; int line = t[i].line; i++;
+        if (i < t.size() && t[i].s == ":" && !t[i].quoted) i++;
+        while (i < t.size()) {
+            const FTok& tk = t[i];
+            if (!tk.quoted && (tk.s == "{" || tk.s == "}")) break;
+            if (tk.line != line) break;
+            if (nd.name == "a") { if (tk.s != "*") { char* e = nullptr; double d = strtod(tk.s.c_str(), &e); if (e && e != tk.s.c_str()) nd.arr.push_back(d); } }
+            else if (tk.s != ",") nd.props.push_back(tk.s);
+            i++;
+        }
+        if (i < t.size() && t[i].s == "{" && !t[i].quoted) {
+            i++;
+            while (i < t.size() && t[i].s != "}") nd.kids.push_back(node());
+            if (i < t.size()) i++;
+        }
+        return nd;
+    }
+};
+struct FLayer { vector<double> data, index; string mapType = "ByPolygonVertex", refType = "Direct"; bool present = false; };
+// FBX stores numeric arrays in a child "a:" node (Vertices { a: ... })
+static const vector<double>& fArr(const FNode* n) {
+    static const vector<double> empty;
+    if (!n) return empty;
+    if (!n->arr.empty()) return n->arr;
+    if (auto* a = n->find("a")) return a->arr;
+    return empty;
+}
+static FLayer fLayer(const FNode* geo, const string& elem, const string& dataName, const string& indexName) {
+    FLayer L; auto* le = geo->find(elem); if (!le) return L; L.present = true;
+    if (auto* d = le->find(dataName)) L.data = fArr(d);
+    if (auto* ix = le->find(indexName)) L.index = fArr(ix);
+    if (auto* m = le->find("MappingInformationType"); m && !m->props.empty()) L.mapType = m->props[0];
+    if (auto* r = le->find("ReferenceInformationType"); r && !r->props.empty()) L.refType = r->props[0];
+    return L;
+}
+static int fResolve(const FLayer& L, int corner, int vi, int face) {
+    if (L.mapType == "ByVertex") return L.refType == "IndexToDirect" && vi >= 0 && vi < (int)L.index.size() ? (int)llround(L.index[vi]) : vi;
+    if (L.mapType == "ByPolygon") return L.refType == "IndexToDirect" && face < (int)L.index.size() ? (int)llround(L.index[face]) : face;
+    if (L.mapType == "AllSame") return 0;
+    return L.refType == "IndexToDirect" && corner < (int)L.index.size() ? (int)llround(L.index[corner]) : corner;
+}
+static vector<Group> parseFbx(const string& text, float scale) {
+    vector<Group> groups;
+    vector<FTok> toks = fbxTokens(text);
+    FParser p{toks};
+    vector<FNode> roots;
+    while (p.i < toks.size()) { if (toks[p.i].s == "}") { p.i++; continue; } roots.push_back(p.node()); }
+    const FNode* objects = nullptr; const FNode* conns = nullptr;
+    for (auto& r : roots) { if (r.name == "Objects") objects = &r; if (r.name == "Connections") conns = &r; }
+    if (!objects) { printf("FBX: no Objects node found (%zu roots)\n", roots.size()); return groups; }
+    printf("FBX: objects with %zu children\n", objects->kids.size());
+    struct MatInfo { string name; vec3 rgb{.8f, .8f, .8f}; bool dbl = false; };
+    map<long long, MatInfo> mats;
+    set<long long> geomIds;
+    for (auto& o : objects->kids) {
+        if (o.name == "Geometry" && !o.props.empty()) geomIds.insert(toLL(o.props[0]));
+        if (o.name == "Material" && o.props.size() >= 2) {
+            MatInfo mi; mi.name = cleanName(o.props[1]);
+            if (auto* pr = o.find("Properties70")) for (auto& pn : pr->kids) if (pn.name == "P" && pn.props.size() >= 4) {
+                // values follow name/type/label strings: take the first run of numeric props
+                auto isNum = [](const string& t) { char* e = nullptr; strtod(t.c_str(), &e); return e && e != t.c_str() && *e == 0; };
+                int vi = -1;
+                for (int i = 3; i < (int)pn.props.size(); i++) if (isNum(pn.props[i])) { vi = i; break; }
+                if (vi < 0) continue;
+                if (pn.props[0] == "DiffuseColor" || pn.props[0] == "Diffuse") { if (vi + 2 < (int)pn.props.size()) mi.rgb = {(float)toD(pn.props[vi]), (float)toD(pn.props[vi + 1]), (float)toD(pn.props[vi + 2])}; }
+                if (pn.props[0] == "DoubleSided") mi.dbl = pn.props[vi] == "1";
+            }
+            mats[toLL(o.props[0])] = mi;
+        }
+    }
+    map<long long, long long> geomMat;
+    if (conns) {
+        map<long long, long long> modelGeom, modelMat;
+        for (auto& cn : conns->kids) if (cn.name == "C" && cn.props.size() >= 3 && cn.props[0] == "OO") {
+            long long src = toLL(cn.props[1]), dst = toLL(cn.props[2]);
+            if (geomIds.count(src)) modelGeom[dst] = src;
+            if (mats.count(src)) modelMat[dst] = src;
+        }
+        for (auto& [model, mat] : modelMat) { auto it = modelGeom.find(model); if (it != modelGeom.end()) geomMat[it->second] = mat; }
+    }
+    for (auto& geo : objects->kids) {
+        if (geo.name != "Geometry" || geo.props.size() < 3 || geo.props[2] != "Mesh") continue;
+        long long gid = toLL(geo.props[0]);
+        string gname = cleanName(geo.props[1]);
+        auto* vnode = geo.find("Vertices");
+        auto* pnode = geo.find("PolygonVertexIndex");
+        if (!vnode || !pnode) continue;
+        const vector<double>& verts = fArr(vnode);
+        vector<vector<int>> polys;
+        { vector<int> cur; for (double dv : fArr(pnode)) { long long raw = llround(dv); bool end = raw < 0; cur.push_back((int)(end ? -raw - 1 : raw)); if (end) { if (cur.size() >= 3) polys.push_back(cur); cur.clear(); } } }
+        printf("FBX geometry '%s': verts=%zu polys=%zu\n", gname.c_str(), verts.size(), polys.size());
+        if (polys.empty()) continue;
+        FLayer normals = fLayer(&geo, "LayerElementNormal", "Normals", "NormalsIndex");
+        FLayer uvs = fLayer(&geo, "LayerElementUV", "UV", "UVIndex");
+        FLayer colors = fLayer(&geo, "LayerElementColor", "Colors", "ColorIndex");
+        struct Corner { int vi, ni, ui, ci; };
+        vector<Corner> corners; corners.reserve(1024);
+        int face = 0, maxCi = -1;
+        for (auto& poly : polys) for (int vi : poly) {
+            int corner = (int)corners.size();
+            Corner c{vi, -1, -1, -1};
+            if (normals.present) c.ni = fResolve(normals, corner, vi, face);
+            if (uvs.present) c.ui = fResolve(uvs, corner, vi, face);
+            if (colors.present) { c.ci = fResolve(colors, corner, vi, face); maxCi = std::max(maxCi, c.ci); }
+            corners.push_back(c);
+        }
+        int cStride = 3;
+        if (colors.present && maxCi >= 0 && colors.data.size() >= (size_t)(maxCi + 1) * 4 && colors.data.size() % 4 == 0) cStride = 4;
+        MatInfo mi;
+        auto mit = mats.find(gid);
+        auto gm = geomMat.find(gid);
+        if (gm != geomMat.end()) mit = mats.find(gm->second);
+        if (mit != mats.end()) mi = mit->second;
+        Group g; g.flat = !uvs.present;
+        snprintf(g.mat.name, 48, "%s", (mit != mats.end() ? mi.name : gname).substr(0, 47).c_str());
+        g.mat.base[0] = g.mat.base[1] = g.mat.base[2] = g.mat.base[3] = 1; g.mat.mr[0] = 1; g.mat.mr[1] = 1;
+        if (mi.dbl) g.mat.flags |= MF_DOUBLE;
+        map<std::tuple<int, int, int, int>, uint32_t> dedup;
+        auto cornerPos = [&](int vi) { return vec3((float)verts[vi * 3], (float)verts[vi * 3 + 1], (float)verts[vi * 3 + 2]) * scale; };
+        size_t base = 0;
+        for (size_t fi = 0; fi < polys.size(); fi++) {
+            auto& poly = polys[fi];
+            for (size_t j = 1; j + 1 < poly.size(); j++) {
+                int triIdx[3] = {0, (int)j, (int)j + 1};
+                vec3 fn = normalize(cross(cornerPos(poly[triIdx[1]]) - cornerPos(poly[triIdx[0]]), cornerPos(poly[triIdx[2]]) - cornerPos(poly[triIdx[0]])) + vec3(1e-9f));
+                for (int t = 0; t < 3; t++) {
+                    const Corner& c = corners[base + triIdx[t]];
+                    int ni = c.ni, ui = c.ui, ci = c.ci;
+                    auto key = std::make_tuple(c.vi, normals.present ? ni : -(1 + (int)fi), ui, ci);
+                    auto dit = dedup.find(key);
+                    if (dit == dedup.end()) {
+                        V v;
+                        v.p = cornerPos(c.vi);
+                        if (normals.present && ni * 3 + 2 < (int)normals.data.size()) v.n = normalize(vec3((float)normals.data[ni * 3], (float)normals.data[ni * 3 + 1], (float)normals.data[ni * 3 + 2]));
+                        else v.n = fn;
+                        if (uvs.present && ui * 2 + 1 < (int)uvs.data.size()) v.uv = {(float)uvs.data[ui * 2], (float)uvs.data[ui * 2 + 1]};
+                        v.c = {mi.rgb.x, mi.rgb.y, mi.rgb.z, 1};
+                        if (colors.present && ci >= 0 && (ci * cStride + 2) < (int)colors.data.size()) { v.c.x = (float)colors.data[ci * cStride]; v.c.y = (float)colors.data[ci * cStride + 1]; v.c.z = (float)colors.data[ci * cStride + 2]; if (cStride == 4) v.c.w = (float)colors.data[ci * cStride + 3]; }
+                        dit = dedup.emplace(key, (uint32_t)g.v.size()).first;
+                        g.v.push_back(v);
+                    }
+                    g.i.push_back(dit->second);
+                }
+            }
+            base += poly.size();
+        }
+        if (!g.i.empty()) groups.push_back(std::move(g));
+    }
+    return groups;
+}
+// ---- USD (ASCII USDA) -----------------------------------------------------
+static size_t matchBrace(const string& s, size_t open) {
+    int depth = 0; bool inStr = false;
+    for (size_t i = open; i < s.size(); i++) { char ch = s[i]; if (inStr) { if (ch == '\\') i++; else if (ch == '"') inStr = false; } else if (ch == '"') inStr = true; else if (ch == '{') depth++; else if (ch == '}' && --depth == 0) return i; }
+    return string::npos;
+}
+static vector<double> usdArray(const string& block, const string& key) {
+    vector<double> out;
+    size_t k = block.find(key); if (k == string::npos) return out;
+    size_t a = block.find('[', k); if (a == string::npos) return out;
+    size_t b = block.find(']', a); if (b == string::npos) return out;
+    const char* p = block.c_str() + a + 1; const char* end = block.c_str() + b;
+    while (p < end) { while (p < end && (isspace((unsigned char)*p) || *p == ',' || *p == '(' || *p == ')')) p++; if (p >= end) break; char* e = nullptr; double d = strtod(p, &e); if (e == p) break; out.push_back(d); p = e; }
+    return out;
+}
+static bool usdNumAfter(const string& block, const string& key, double& val) {
+    size_t k = block.find(key); if (k == string::npos) return false;
+    size_t a = block.find_first_of("=(0123456789.-", k);
+    if (a == string::npos) return false;
+    const char* p = block.c_str() + a; if (*p == '=' || *p == '(') p++;
+    char* e = nullptr; double d = strtod(p, &e);
+    if (e == p) return false;
+    val = d; return true;
+}
+struct UsdPrim { string kind, name, body; };
+static vector<UsdPrim> usdPrims(const string& text) {
+    vector<UsdPrim> out; size_t pos = 0;
+    while (true) {
+        size_t d = text.find("def ", pos); if (d == string::npos) break;
+        size_t p = d + 4;
+        while (p < text.size() && isspace((unsigned char)text[p])) p++;
+        size_t ks = p; while (p < text.size() && (isalnum((unsigned char)text[p]) || text[p] == '_')) p++;
+        string kind = text.substr(ks, p - ks);
+        while (p < text.size() && isspace((unsigned char)text[p])) p++;
+        string name;
+        if (p < text.size() && text[p] == '"') { size_t e = text.find('"', p + 1); if (e == string::npos) break; name = text.substr(p + 1, e - p - 1); p = e + 1; }
+        size_t open = text.find('{', p); if (open == string::npos) break;
+        size_t close = matchBrace(text, open); if (close == string::npos) break;
+        out.push_back({kind, name, text.substr(open + 1, close - open - 1)});
+        pos = open + 1;  // descend: USD prims nest inside Xform prims
+    }
+    return out;
+}
+static vector<Group> parseUsd(const string& text, float scale) {
+    vector<Group> groups;
+    auto prims = usdPrims(text);
+    map<string, vec3> matColor;
+    for (auto& pr : prims) if (pr.kind == "Material") {
+        vec3 c{.8f, .8f, .8f}; double v;
+        size_t k = pr.body.find("diffuseColor");
+        if (k != string::npos && usdNumAfter(pr.body.substr(k), "", v)) {
+            // parse (r, g, b) following the '=' after diffuseColor
+            size_t a = pr.body.find('(', k);
+            if (a != string::npos) { const char* p = pr.body.c_str() + a + 1; char* e = nullptr; double r = strtod(p, &e); if (e != p) { p = e; while (*p == ',' || isspace((unsigned char)*p)) p++; double g2 = strtod(p, &e); if (e != p) { p = e; while (*p == ',' || isspace((unsigned char)*p)) p++; double b2 = strtod(p, &e); c = {(float)r, (float)g2, (float)b2}; } } }
+        }
+        matColor[pr.name] = c;
+    }
+    for (auto& pr : prims) {
+        if (pr.kind != "Mesh") continue;
+        vector<double> pts = usdArray(pr.body, "points");
+        vector<double> fvi = usdArray(pr.body, "faceVertexIndices");
+        vector<double> fvc = usdArray(pr.body, "faceVertexCounts");
+        printf("USD mesh '%s': points=%zu indices=%zu counts=%zu\n", pr.name.c_str(), pts.size(), fvi.size(), fvc.size());
+        if (pts.size() < 9 || fvi.empty() || fvc.empty()) continue;
+        vector<double> nrms = usdArray(pr.body, "normals");
+        vector<double> st = usdArray(pr.body, "primvars:st");
+        if (st.empty()) st = usdArray(pr.body, "st");
+        int nVerts = (int)pts.size() / 3;
+        int nCorners = (int)fvi.size();
+        bool nByCorner = (int)nrms.size() == nCorners * 3;
+        bool stByCorner = (int)st.size() == nCorners * 2;
+        bool stByVert = (int)st.size() == nVerts * 2 && !stByCorner;
+        string matName = pr.name;
+        size_t bk = pr.body.find("material:binding");
+        if (bk != string::npos) { size_t a = pr.body.find('<', bk), b = pr.body.find('>', bk); if (a != string::npos && b != string::npos && b > a) { string path = pr.body.substr(a + 1, b - a - 1); size_t sl = path.find_last_of('/'); matName = sl == string::npos ? path : path.substr(sl + 1); } }
+        vec3 dc{.8f, .8f, .8f};
+        auto mc = matColor.find(matName); if (mc != matColor.end()) dc = mc->second;
+        Group g; g.flat = st.empty();
+        snprintf(g.mat.name, 48, "%s", matName.substr(0, 47).c_str());
+        g.mat.base[0] = g.mat.base[1] = g.mat.base[2] = g.mat.base[3] = 1; g.mat.mr[0] = 1; g.mat.mr[1] = 1;
+        map<std::tuple<int, int, int>, uint32_t> dedup;
+        auto pos3 = [&](int vi) { return vec3((float)pts[vi * 3], (float)pts[vi * 3 + 1], (float)pts[vi * 3 + 2]) * scale; };
+        size_t cursor = 0;
+        for (size_t fi = 0; fi < fvc.size(); fi++) {
+            int cnt = (int)llround(fvc[fi]);
+            if (cnt < 3 || cursor + cnt > fvi.size()) break;
+            vec3 fn = normalize(cross(pos3((int)fvi[cursor + 1]) - pos3((int)fvi[cursor]), pos3((int)fvi[cursor + 2]) - pos3((int)fvi[cursor])) + vec3(1e-9f));
+            for (int j = 1; j + 1 < cnt; j++) {
+                int tri[3] = {0, j, j + 1};
+                for (int t = 0; t < 3; t++) {
+                    int corner = (int)(cursor + tri[t]);
+                    int vi = (int)llround(fvi[corner]);
+                    int ni = nByCorner ? corner : (!nrms.empty() && (int)nrms.size() == nVerts * 3 ? vi : -1);
+                    int si = stByCorner ? corner : stByVert ? vi : -1;
+                    auto key = std::make_tuple(vi, ni < 0 ? -(1 + (int)fi) : ni, si);
+                    auto dit = dedup.find(key);
+                    if (dit == dedup.end()) {
+                        V v; v.p = pos3(vi);
+                        v.n = ni >= 0 ? normalize(vec3((float)nrms[ni * 3], (float)nrms[ni * 3 + 1], (float)nrms[ni * 3 + 2])) : fn;
+                        if (si >= 0) v.uv = {(float)st[si * 2], (float)st[si * 2 + 1]};
+                        v.c = {dc.x, dc.y, dc.z, 1};
+                        dit = dedup.emplace(key, (uint32_t)g.v.size()).first;
+                        g.v.push_back(v);
+                    }
+                    g.i.push_back(dit->second);
+                }
+            }
+            cursor += cnt;
+        }
+        if (!g.i.empty()) groups.push_back(std::move(g));
+    }
+    return groups;
+}
+static int cookFbxUsd(int c, char** v) {
+    string in = v[2], outp = v[3]; size_t budget = 200000; float scale = 1.f;
+    for (int i = 4; i < c; i++) { string a = v[i]; if (a == "--tris" && i + 1 < c) budget = (size_t)strtoull(v[++i], nullptr, 10); else if (a == "--scale" && i + 1 < c) scale = (float)strtod(v[++i], nullptr); }
+    string text;
+    { FILE* f = fopen(in.c_str(), "rb"); if (!f) { printf("cannot open %s\n", in.c_str()); return 1; } fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); text.resize(std::max<long>(sz, 0)); if (sz > 0 && fread(text.data(), 1, sz, f) != (size_t)sz) {} fclose(f); }
+    string low = in; for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+    auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; };
+    if (text.size() >= 21 && text.compare(0, 21, "Kaydara FBX Binary") == 0) { printf("binary FBX is not supported: re-export as ASCII FBX, or use glTF\n"); return 1; }
+    if (text.size() >= 8 && text.compare(0, 8, "PXR-USDC") == 0) { printf("binary USD (USDC) is not supported: save as USDA text, or use glTF\n"); return 1; }
+    vector<Group> groups;
+    if (ends(".fbx")) groups = parseFbx(text, scale);
+    else if (ends(".usda") || ends(".usd")) groups = parseUsd(text, scale);
+    else { printf("expected .fbx (ASCII) or .usda input\n"); return 1; }
+    if (!groups.empty()) printf("parsed %zu mesh group(s) from %s\n", groups.size(), in.c_str());
+    return writeSimpleBmdl(in, outp, groups, budget);
+}
+
+static void writeMeta(const string& src, const string& out, const char* kind) {
+    vector<uint8_t> b; FILE* f = fopen(src.c_str(), "rb"); if (f) { fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET); if (n > 0) { b.resize(n); if (fread(b.data(), 1, n, f) != (size_t)n) b.clear(); } fclose(f); }
+    unsigned long long h = 1469598103934665603ULL; for (uint8_t x : b) { h ^= x; h *= 1099511628211ULL; }
+    char hb[32]; snprintf(hb, sizeof hb, "%llx", h);
+    auto esc = [](const string& t) { string o; for (char c : t) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o; };
+    FILE* m = fopen((out + ".meta.json").c_str(), "wb"); if (!m) return;
+    fprintf(m, "{\n  \"tool\": \"blackcook\",\n  \"version\": 1,\n  \"kind\": \"%s\",\n  \"source\": \"%s\",\n  \"sourceSize\": %zu,\n  \"sourceFnv1a\": \"%s\",\n  \"output\": \"%s\"\n}\n", kind, esc(src).c_str(), b.size(), hb, esc(fs::path(out).filename().string()).c_str());
+    fclose(m);
+}
+int main(int c, char** v) {
+    if (c >= 4 && string(v[1]) == "model") { string low = v[2]; for (char& ch : low) ch = (char)tolower((unsigned char)ch); auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; }; if (ends(".fbx") || ends(".usda") || ends(".usd") || ends(".usdc")) { int rc = cookFbxUsd(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; } int rc = cookModel(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; }
+    if (c >= 4 && string(v[1]) == "video") { int rc = cookVideo(c, v); if (!rc) writeMeta(v[2], v[3], "video"); return rc; }
+    if (c >= 5 && string(v[1]) == "texture") { FILE* f = fopen(v[2], "rb"); if (!f) return 1; vector<uint8_t> b(fs::file_size(v[2])); fread(b.data(), 1, b.size(), f); fclose(f); string k = v[4]; string outp = v[3]; Img im = decode(b.data(), b.size()); if (outp.size() > 5 && outp.substr(outp.size() - 5) == ".ktx2") writeKtx2(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); else writeTex(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); writeMeta(v[2], v[3], "texture"); printf("%s -> %s (%.0f KB)\n", v[2], v[3], fs::file_size(v[3]) / 1e3); return 0; }
+    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png out.bvid [fps]\n"); return 1;
+}

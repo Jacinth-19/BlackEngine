@@ -1,0 +1,20 @@
+Black Engine crash report
+app: Glasshouse
+reason: signal SIGSEGV (11)
+fault address: 0x80
+time: 20261224-034125
+context level: levels/glasshouse.blevel
+rip: 00007f4bc22d6092 rsp: 00007f4bb8646b50 rbp: 0000000000000000
+backtrace:
+/home/user/BlackEngine/bin/blackeditor(+0x1dbd89) [0x55f4d6564d89]
+/lib/x86_64-linux-gnu/libc.so.6(+0x3fd70) [0x7f4bc2f5bd70]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0xd6092) [0x7f4bc22d6092]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0xdb79e) [0x7f4bc22db79e]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0xdcfd0) [0x7f4bc22dcfd0]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0xcacbb) [0x7f4bc22cacbb]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0x841b6) [0x7f4bc22841b6]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0x84458) [0x7f4bc2284458]
+/lib/x86_64-linux-gnu/libvulkan_lvp.so(+0x18164b) [0x7f4bc238164b]
+/lib/x86_64-linux-gnu/libc.so.6(+0x928bb) [0x7f4bc2fae8bb]
+/lib/x86_64-linux-gnu/libc.so.6(+0x110778) [0x7f4bc302c778]
+note: editor autosave (<level>.autosave), if any, is preserved next to the level file.

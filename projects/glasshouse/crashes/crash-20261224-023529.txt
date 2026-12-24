@@ -1,0 +1,20 @@
+Black Engine crash report
+app: Glasshouse
+reason: signal SIGSEGV (11)
+fault address: (nil)
+time: 20261224-023529
+context level: levels/glasshouse.blevel
+rip: 000055635765445e rsp: 00007ffd2bdeccf0 rbp: 00005563858c83d0
+backtrace:
+/home/user/BlackEngine/bin/blackeditor(+0x1c15c9) [0x5563574be5c9]
+/lib/x86_64-linux-gnu/libc.so.6(+0x3fd70) [0x7f568b64bd70]
+/home/user/BlackEngine/bin/blackeditor(+0x35745e) [0x55635765445e]
+/home/user/BlackEngine/bin/blackeditor(+0x358dd6) [0x556357655dd6]
+/home/user/BlackEngine/bin/blackeditor(+0x37c3b5) [0x5563576793b5]
+/home/user/BlackEngine/bin/blackeditor(+0x381e11) [0x55635767ee11]
+/home/user/BlackEngine/bin/blackeditor(+0xad7a3) [0x5563573aa7a3]
+/home/user/BlackEngine/bin/blackeditor(+0x53d8e) [0x556357350d8e]
+/lib/x86_64-linux-gnu/libc.so.6(+0x29ca8) [0x7f568b635ca8]
+/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x85) [0x7f568b635d65]
+/home/user/BlackEngine/bin/blackeditor(+0x5e131) [0x55635735b131]
+note: editor autosave (<level>.autosave), if any, is preserved next to the level file.

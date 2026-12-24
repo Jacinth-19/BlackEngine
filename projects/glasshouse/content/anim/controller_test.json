@@ -1,0 +1,11 @@
+{
+  "start": "Idle",
+  "states": [
+    { "name": "Idle", "clip": "dance_03", "speed": 1, "loop": true },
+    { "name": "DanceFast", "clip": "dance_01", "speed": 1.6, "loop": true }
+  ],
+  "transitions": [
+    { "from": "Idle", "to": "DanceFast", "param": "Move", "op": ">", "value": 0.5, "fade": 0.2 },
+    { "from": "DanceFast", "to": "Idle", "param": "Move", "op": "<", "value": 0.5, "fade": 0.2 }
+  ]
+}

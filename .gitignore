@@ -1,0 +1,18 @@
+# BlackEngine repo ignore rules — generated/toolchain output stays out
+.cache/
+bin/
+build/
+dist/
+dist_installer/
+out/
+.blackeditor/
+**/saved/
+*.autosave
+*.exe
+__pycache__/
+node_modules/
+.DS_Store
+*.user
+.vs/
+.idea/
+*.log

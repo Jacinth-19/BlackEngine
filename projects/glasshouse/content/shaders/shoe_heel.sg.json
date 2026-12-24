@@ -1,0 +1,11 @@
+{
+ "name": "shoe_heel",
+ "sub": "shoe.heel",
+ "base": [
+  0.09,
+  0.07,
+  0.08
+ ],
+ "amt": 1.0,
+ "rough": 0.18
+}

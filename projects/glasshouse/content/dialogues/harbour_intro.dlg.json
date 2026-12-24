@@ -1,0 +1,72 @@
+{
+ "start": "n1",
+ "nodes": {
+  "n1": {
+   "speaker": "Mira",
+   "text": "You came. The ferry from the capital docks at dusk — we have maybe an hour before the harbour master locks the gate.",
+   "voice": "audio/mira_line1.wav",
+   "emotion": "warm",
+   "next": "n2",
+   "_pos": [
+    12,
+    12
+   ],
+   "effects": "quest:harbour_errands,track:talk:Mira"
+  },
+  "n2": {
+   "speaker": "Captain Rowe",
+   "text": "Storm took two masts in the night. If the bell tower light is lit, we can still make the strait by morning.",
+   "voice": "audio/port_line1.wav",
+   "emotion": "neutral",
+   "next": "n3",
+   "_pos": [
+    224,
+    12
+   ]
+  },
+  "n3": {
+   "speaker": "Mira",
+   "text": "The light keeper vanished last Tuesday. Nobody has seen her since. What do we do?",
+   "voice": "",
+   "emotion": "fearful",
+   "next": "",
+   "choices": [
+    {
+     "text": "Climb the tower and light it ourselves",
+     "next": "n4"
+    },
+    {
+     "text": "Ask around the plaza first",
+     "next": "n5"
+    }
+   ],
+   "_pos": [
+    436,
+    12
+   ]
+  },
+  "n4": {
+   "speaker": "Mira",
+   "text": "Then we climb. Take the lantern from the crate by the stairs — and watch the steps, they are slick with rain.",
+   "voice": "audio/mira_line1.wav",
+   "emotion": "happy",
+   "next": "",
+   "_pos": [
+    436,
+    110
+   ],
+   "effects": "give:old_map:1"
+  },
+  "n5": {
+   "speaker": "Captain Rowe",
+   "text": "The fishmonger saw everything, that one talks if you buy her bad coffee. Plaza, by the fountain.",
+   "voice": "audio/port_line1.wav",
+   "emotion": "warm",
+   "next": "",
+   "_pos": [
+    648,
+    12
+   ]
+  }
+ }
+}

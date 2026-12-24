@@ -1,0 +1,5 @@
+{
+  "locomotion": {
+    "idle": { "clip": "dance_01", "travel": true }
+  }
+}

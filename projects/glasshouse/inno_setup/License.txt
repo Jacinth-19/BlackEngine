@@ -1,0 +1,18 @@
+Glasshouse — Black Engine adventure prototype
+==============================================
+
+This game is built with Black Engine (engine code under the project's own
+terms in the engine repository).
+
+Assets credited in content/docs/cc0_provenance.md are CC0 (public domain):
+textures and models from Poly Haven (https://polyhaven.com) — "Powered by
+Poly Haven". Original project art, levels and scripts belong to their
+authors.
+
+Third-party notices for bundled libraries are in the licenses folder
+installed alongside the game.
+
+By installing you agree to run this software as-is, without warranty.
+Settings, save games and analytics stay on this computer under the game's
+saved folder; nothing is uploaded unless the game itself is configured to
+do so.

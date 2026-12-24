@@ -1,0 +1,27 @@
+Black Engine crash report
+app: Glasshouse
+reason: signal SIGABRT (6)
+fault address: 0x3e80000425c
+time: 20261224-023651
+context level: levels/glasshouse.blevel
+rip: 00007ffa5267369c rsp: 00007ffce33771d0 rbp: 0000000000001000
+backtrace:
+/home/user/BlackEngine/bin/blackeditor(+0x1c1549) [0x56138e51e549]
+/lib/x86_64-linux-gnu/libc.so.6(+0x3fd70) [0x7ffa5261ed70]
+/lib/x86_64-linux-gnu/libc.so.6(+0x9469c) [0x7ffa5267369c]
+/lib/x86_64-linux-gnu/libc.so.6(gsignal+0x12) [0x7ffa5261ec42]
+/lib/x86_64-linux-gnu/libc.so.6(abort+0x22) [0x7ffa526074ac]
+/lib/x86_64-linux-gnu/libc.so.6(+0x29291) [0x7ffa52608291]
+/lib/x86_64-linux-gnu/libc.so.6(+0x9e1a5) [0x7ffa5267d1a5]
+/lib/x86_64-linux-gnu/libc.so.6(+0xa02a0) [0x7ffa5267f2a0]
+/lib/x86_64-linux-gnu/libc.so.6(+0xa03d0) [0x7ffa5267f3d0]
+/lib/x86_64-linux-gnu/libc.so.6(__libc_free+0x180) [0x7ffa52682140]
+/home/user/BlackEngine/bin/blackeditor(+0x34b331) [0x56138e6a8331]
+/home/user/BlackEngine/bin/blackeditor(+0x34aaec) [0x56138e6a7aec]
+/home/user/BlackEngine/bin/blackeditor(+0x37fc78) [0x56138e6dcc78]
+/home/user/BlackEngine/bin/blackeditor(+0xacded) [0x56138e409ded]
+/home/user/BlackEngine/bin/blackeditor(+0x53dee) [0x56138e3b0dee]
+/lib/x86_64-linux-gnu/libc.so.6(+0x29ca8) [0x7ffa52608ca8]
+/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x85) [0x7ffa52608d65]
+/home/user/BlackEngine/bin/blackeditor(+0x5e1b1) [0x56138e3bb1b1]
+note: editor autosave (<level>.autosave), if any, is preserved next to the level file.

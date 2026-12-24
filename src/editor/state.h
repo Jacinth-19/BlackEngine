@@ -1,0 +1,448 @@
+// Black Editor - shared editor state, document operations, theme and small widgets
+#pragma once
+#include "editor/editor.h"
+#include "runtime/app.h"
+#include "runtime/plugins.h"
+#include "runtime/navmesh.h"
+#include "runtime/inputmap.h"
+#include "runtime/spline.h"
+#include "runtime/vsdbg.h"
+#include "runtime/terrain.h"
+#include "core/phosphor.h"
+#include "imgui_internal.h"
+#include "ImGuizmo.h"
+#include "misc/cpp/imgui_stdlib.h"
+#include <fstream>
+#include <sstream>
+#define GLFW_INCLUDE_NONE
+#include "GLFW/glfw3.h"
+#include <filesystem>
+#include <thread>
+#include <atomic>
+#include <unordered_map>
+#include "stb_image.h"
+#include "stb_image_write.h"
+#include "astcenc.h"
+#include "core/zones.h"
+#include "runtime/ktx2.h"
+#include "backends/imgui_impl_vulkan.h"
+namespace blk {
+namespace fs = std::filesystem;
+using V2 = ImVec2; static ImU32 C(uint32_t rgb, float a = 1) { return IM_COL32(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, int(a * 255)); }
+static ImU32 DIM = C(0x7d7d80), TXT = C(0xdededf), GREEN = C(0x9fd668), TEAL = C(0x3fc7a0), ORANGE = C(0xf0934a), PURPLE = C(0xc07cf0), BLUE = C(0x67b3f5), YELLOW = C(0xf2c25b), CORAL = C(0xf07a5c), INDIGO = C(0x7f86f2), PINK = C(0xec7fb1), GREY = C(0x9a9a9e);
+// Theme tokens for hardcoded shell drawing (title/top bars, rows, canvases).
+// Values here are the DARK theme; applyThemeColors() rewrites them per theme.
+static ImU32 cChildBg = C(0x0c0c0d), cSelRow = C(0x2d2d30), cHoverRow = C(0x1b1b1d), cGuide = C(0x303033),
+    cTitleBar = C(0x1a1d1d), cTopBar = C(0x0e0e0f), cTextHi = C(0xffffff), cTitleText = C(0xd2d2d4),
+    cHoverBg = C(0x2a2a2d), cSearchBg = C(0x19191b), cCanvasDot = C(0x242428), cCardBg = C(0x1a1a20), cCardBgHover = C(0x26262c);
+struct Cam { vec3 p{4, 2.4f, 6}; float yaw = 215 * DEG, pitch = -.18f, speed = 5; vec3 f() const { return {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)}; } vec3 r() const { return normalize(cross(f(), {0, 1, 0})); } vec3 u() const { return cross(r(), f()); } void aim(vec3 d) { yaw = std::atan2(d.x, d.z); pitch = std::asin(std::clamp(d.y, -1.f, 1.f)); } };
+struct BPProfile { std::string name = "New profile"; int platform = 0; std::vector<std::string> scenes; int quality = 0; std::string defines; std::string inputmap = "inputmap.json"; bool mainMenu = false; };
+struct Thumb { Image img; ImTextureID id = 0; bool failed = false; };
+static struct Ed {
+    GLFWwindow* win = nullptr; std::vector<int> sel; Cam cam; ImGuizmo::OPERATION op = ImGuizmo::TRANSLATE; bool local = false, snap = false; float snapT = .25f, snapR = 15, snapS = .1f; bool grid = true, wire = true, icons = true; int shade = 0;
+    bool paused = false, step = false, eject = false, dirty = false, laid = false; std::string snapshot; std::vector<std::string> hist; int hi = -1; char hSearch[96] = "", pSearch[96] = "", aSearch[96] = "", cSearch[96] = "", palette[128] = ""; bool palOpen = false; int palSel = 0; float assetSize = 84; bool sgOpen = false; std::string sgPath; json sg; bool dlgOpen = false; std::string dlgPath, dlgSel; json dlg; bool vsOpen = false; std::string vsPath = "scripts/test_vs.vs.json"; json vs; float sgBase[3] = {.95f, .92f, .86f}, sgAmt = 1, sgRough = .3f;
+    bool leave = false; bool autoSave = true; float autoEvery = 120, autoT = 0; bool confirmOpen = false; std::string confirmPath, confirmKind; std::string dir = "levels"; int aFilter = 0, logFilter = 0; int newTemplate = 1; bool navShow = false; bool sculpt = false, sculpting = false; int sculptMode = 0; float brushSize = 6, brushStrength = 4, sculptFlatY = 0; bool scrollLog = true; std::string codePath, code, codeSaved; bool codeOpen = false; bool bpOpen = false, bpLoaded = false;
+    /* Project Settings dialog buffers (synced from black.project.json on open) + Preferences + tutorial */
+    bool projOpen = false, prefsOpen = false, tutOpen = false; bool tutOnOpen = false;
+    int theme = 0; /* 0 dark, 1 light: Preferences > Appearance; BLACK_EDITOR_THEME overrides */
+    float uiScale = 1.0f; bool gizmo = true;
+    bool undoOpen = false, bkOpen = false;
+    bool showHierarchy = true, showInspector = true, showAssets = true, showConsole = true, showStats = true;
+    bool gameView = false, sceneTab = false; /* viewport tabs: Game (player cam) vs Scene (editor cam); neither = legacy auto */
+    int layoutVariant = 0; std::string layoutName = "Default", layoutBase, layoutPendingName, layoutPendingIni;
+    json layoutPendingPanels; bool layoutDirty = false, layoutConfirm = false; char layoutNameBuf[64] = "";
+    std::vector<float> frameHist; std::vector<std::pair<std::string, Cam>> bk;
+    std::unordered_map<std::string, Thumb> thumbs; std::vector<std::string> thumbQueue; /* Assets previews, generated lazily */
+    /* Engine AI assistant (provider config persisted WITHOUT the API key) */
+    bool aiOpen = false; int aiProvider = 0, aiMode = 0; /* mode: 0 Ask, 1 Plan, 2 Agent */
+    char aiBase[160] = "http://127.0.0.1:11434", aiModel[96] = "llama3.1", aiKey[160] = "", aiInput[1024] = "";
+    std::vector<std::pair<std::string, std::string>> aiLog; std::string aiTool, aiToolKind, aiToolLevel, aiToolDesc; bool aiToolPending = false;
+    /* Face graph editor */
+    bool faceOpen = false; std::string facePath = "face/greeting.face.json"; json face; int faceSel = 0;
+    /* Animation controller editor (states + parameter transitions) */
+    bool ctrlOpen = false; std::string ctrlPath = "anim/controller.json"; json ctrl; int ctrlSel = 0, ctrlTrSel = 0;
+    char pjName[128] = "", pjCompany[128] = "", pjVersion[32] = "1.0", pjBundle[128] = "", pjDefines[512] = "", pjInputmap[128] = "inputmap.json";
+    int pjWinW = 1476, pjWinH = 826, pjQuality = 0, pjBoot = 0; bool pjFullscreen = false, pjMainMenu = false; std::vector<BPProfile> profiles; int bpSel = 0; char bpName[64] = "", bpDefines[512] = "", bpInputmap[128] = "", bpScene[256] = ""; bool bpSynced = false; std::string graphPath; json graph; bool graphOpen = false, keysOpen = false, aboutOpen = false, inputOpen = false, importOpen = false, saveAsOpen = false, newOpen = false; std::string importPath, saveAs; float worst = 0, worstT = 0, worstShow = 0, fps = 0; View view; V2 vpPos, vpSize; std::atomic<bool> task{false}; std::string taskName; int scrollTo = 0; bool quit = false; std::unordered_map<std::string, std::vector<std::string>> hooks; float navT = 1; vec3 navFrom, navTo;
+} ed;
+static void applyThemeColors() { bool L = ed.theme == 1;
+    TXT = C(L ? 0x1c1c1e : 0xdededf); DIM = C(L ? 0x8e8e93 : 0x7d7d80); GREY = C(L ? 0x9a9aa0 : 0x9a9a9e);
+    GREEN = C(L ? 0x4d8f2f : 0x9fd668); TEAL = C(L ? 0x1f8a70 : 0x3fc7a0); ORANGE = C(L ? 0xc05f1e : 0xf0934a);
+    PURPLE = C(L ? 0x8a4fd0 : 0xc07cf0); BLUE = C(L ? 0x2f6fb0 : 0x67b3f5); YELLOW = C(L ? 0xa67c1a : 0xf2c25b);
+    CORAL = C(L ? 0xc04a38 : 0xf07a5c); INDIGO = C(L ? 0x5560d8 : 0x7f86f2); PINK = C(L ? 0xb84f78 : 0xec7fb1);
+    cChildBg = C(L ? 0xe2e2e6 : 0x0c0c0d); cSelRow = C(L ? 0xc9d9ee : 0x2d2d30); cHoverRow = C(L ? 0xdbdbdf : 0x1b1b1d); cGuide = C(L ? 0xc4c4ca : 0x303033);
+    cTitleBar = C(L ? 0xd9d9de : 0x1a1d1d); cTopBar = C(L ? 0xe4e4e8 : 0x0e0e0f); cTextHi = C(L ? 0x111113 : 0xffffff); cTitleText = C(L ? 0x2a2a2e : 0xd2d2d4);
+    cHoverBg = C(L ? 0xd4d4da : 0x2a2a2d); cSearchBg = C(L ? 0xffffff : 0x19191b); cCanvasDot = C(L ? 0xc9c9cf : 0x242428); cCardBg = C(L ? 0xe2e2e7 : 0x1a1a20); cCardBgHover = C(L ? 0xcfcfd8 : 0x26262c); }
+
+static std::string engineRoot(); static std::string projectRoot();
+// ---- Assets thumbnails: CPU-rendered previews (image / 3D model / level game view / text / waveform),
+// ---- cached on disk under .blackeditor/thumbs, uploaded to ImGui textures on demand ----
+struct PxBuf { int w = 0, h = 0; std::vector<uint8_t> px; uint8_t* at(int x, int y) { return &px[(y * w + x) * 4]; } const uint8_t* at(int x, int y) const { return &px[(y * w + x) * 4]; } };
+static PxBuf pxCanvas(int w, int h, uint8_t r, uint8_t g, uint8_t b) { PxBuf o; o.w = w; o.h = h; o.px.resize((size_t)w * h * 4); for (int i = 0; i < w * h; i++) { o.px[i * 4 + 0] = r; o.px[i * 4 + 1] = g; o.px[i * 4 + 2] = b; o.px[i * 4 + 3] = 255; } return o; }
+static void pxSet(PxBuf& o, int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) { if (x < 0 || y < 0 || x >= o.w || y >= o.h) return; uint8_t* p = o.at(x, y); if (a == 255) { p[0] = r; p[1] = g; p[2] = b; p[3] = 255; } else { float t = a / 255.f; p[0] = uint8_t(p[0] * (1 - t) + r * t); p[1] = uint8_t(p[1] * (1 - t) + g * t); p[2] = uint8_t(p[2] * (1 - t) + b * t); } }
+static void pxRect(PxBuf& o, int x0, int y0, int x1, int y1, uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) { for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) pxSet(o, x, y, r, g, b, a); }
+static const int THW = 192, THH = 144;
+static std::string thumbFsPath(const std::string& p) { std::error_code ec; if (fs::exists(p, ec)) return p; std::string q = vfs().projectDir + "/" + p; if (fs::exists(q, ec)) return q; return p; }
+static bool thumbFromImage(PxBuf& out, const std::string& path) {
+    int w = 0, h = 0, ch = 0; uint8_t* d = stbi_load(thumbFsPath(path).c_str(), &w, &h, &ch, 4); if (!d || !w || !h) return false;
+    out = pxCanvas(THW, THH, 38, 40, 47);
+    float sc = std::min(THW / (float)w, THH / (float)h); int dw = std::max(1, (int)(w * sc)), dh = std::max(1, (int)(h * sc)); int ox = (THW - dw) / 2, oy = (THH - dh) / 2;
+    for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { float fx = (x + .5f) / sc - .5f, fy = (y + .5f) / sc - .5f; fx = std::clamp(fx, 0.f, w - 1.001f); fy = std::clamp(fy, 0.f, h - 1.001f); int x0 = (int)fx, y0 = (int)fy; float tx = fx - x0, ty = fy - y0; uint8_t* o = out.at(ox + x, oy + y);
+        for (int c = 0; c < 4; c++) o[c] = uint8_t(d[(y0 * w + x0) * 4 + c] * (1 - tx) * (1 - ty) + d[(y0 * w + x0 + 1) * 4 + c] * tx * (1 - ty) + d[((y0 + 1) * w + x0) * 4 + c] * (1 - tx) * ty + d[((y0 + 1) * w + x0 + 1) * 4 + c] * tx * ty + .5f); }
+    stbi_image_free(d); return true; }
+static bool thumbFromModel(PxBuf& out, const std::string& path) {
+    Model* m = renderer.model(path); if (!m || m->mesh.cpuP.empty() || m->mesh.cpuI.empty()) return false;
+    auto& P = m->mesh.cpuP; auto& I = m->mesh.cpuI;
+    vec3 E = normalize(vec3(1, .75f, 1)), R = normalize(cross(E, vec3(0, 1, 0))), U = cross(R, E), L = normalize(vec3(-.4f, .85f, .35f));
+    std::vector<vec3> pr(P.size()); float mnx = 1e30f, mxx = -1e30f, mny = 1e30f, mxy = -1e30f;
+    for (size_t i = 0; i < P.size(); i++) { float sx = dot(P[i], R), sy = dot(P[i], U); pr[i] = {sx, sy, dot(P[i], E)}; mnx = std::min(mnx, sx); mxx = std::max(mxx, sx); mny = std::min(mny, sy); mxy = std::max(mxy, sy); }
+    out = pxCanvas(THW, THH, 30, 33, 41);
+    for (int y = 0; y < THH; y++) { uint8_t* row = out.at(0, y); float t = y / (float)THH; uint8_t r = uint8_t(34 - 14 * t), g = uint8_t(37 - 15 * t), b = uint8_t(45 - 17 * t); for (int x = 0; x < THW; x++) { uint8_t* q = row + x * 4; q[0] = r; q[1] = g; q[2] = b; } }
+    float rgx = std::max(mxx - mnx, 1e-5f), rgy = std::max(mxy - mny, 1e-5f), fit = std::min((THW - 24) / rgx, (THH - 28) / rgy);
+    auto proj = [&](const vec3& p, float& sx, float& sy) { sx = (THW - rgx * fit) / 2 + (p.x - mnx) * fit; sy = THH - 14 - (THH - 28 - rgy * fit) / 2 - (p.y - mny) * fit; };
+    float cx = THW / 2.f;
+    { float rx = rgx * fit * .38f, ry = 9.f, cyy = THH - 16; for (int y = int(cyy - ry); y < cyy + ry; y++) { float dy = (y - cyy) / ry; if (std::fabs(dy) > 1) continue; float dx = std::sqrt(1 - dy * dy) * rx; for (int x = int(cx - dx); x < cx + dx; x++) pxSet(out, x, y, 0, 0, 0, 80); } }
+    struct Tri { float ax, ay, bx, by, cx2, cy2, dep, sh; }; std::vector<Tri> tris; tris.reserve(I.size() / 3);
+    for (size_t t = 0; t + 2 < I.size(); t += 3) { vec3 a = P[I[t]], b = P[I[t + 1]], c = P[I[t + 2]]; vec3 n = cross(b - a, c - a); float nl = length(n); if (nl < 1e-12f) continue; n = n / nl; if (dot(n, E) < 0) n = -n; float sh = .34f + .66f * std::max(0.f, dot(n, L)); Tri tr;
+        proj(pr[I[t]], tr.ax, tr.ay); proj(pr[I[t + 1]], tr.bx, tr.by); proj(pr[I[t + 2]], tr.cx2, tr.cy2); tr.dep = (pr[I[t]].z + pr[I[t + 1]].z + pr[I[t + 2]].z) / 3; tr.sh = sh; tris.push_back(tr); }
+    std::sort(tris.begin(), tris.end(), [](const Tri& a, const Tri& b) { return a.dep < b.dep; });
+    for (auto& tr : tris) { int x0 = std::max(0, (int)std::floor(std::min({tr.ax, tr.bx, tr.cx2}))), x1 = std::min(THW - 1, (int)std::ceil(std::max({tr.ax, tr.bx, tr.cx2}))); int y0 = std::max(0, (int)std::floor(std::min({tr.ay, tr.by, tr.cy2}))), y1 = std::min(THH - 1, (int)std::ceil(std::max({tr.ay, tr.by, tr.cy2})));
+        float den = (tr.by - tr.cy2) * (tr.ax - tr.cx2) + (tr.cx2 - tr.bx) * (tr.ay - tr.cy2); if (std::fabs(den) < 1e-9f) continue;
+        uint8_t cr = uint8_t(168 * tr.sh), cg = uint8_t(176 * tr.sh), cb = uint8_t(192 * tr.sh);
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { float w0 = ((tr.by - tr.cy2) * (x - tr.cx2) + (tr.cx2 - tr.bx) * (y - tr.cy2)) / den; float w1 = ((tr.cy2 - tr.ay) * (x - tr.cx2) + (tr.ax - tr.cx2) * (y - tr.cy2)) / den; float w2 = 1 - w0 - w1; if (w0 >= -0.01f && w1 >= -0.01f && w2 >= -0.01f) pxSet(out, x, y, cr, cg, cb); } }
+    return true; }
+static bool thumbFromLevel(PxBuf& out, const std::string& path) {
+    // Game-viewport thumbnail: software-render the level from its own Camera
+    // (the same view the editor Game tab shows) — flat wrapped lambert,
+    // material base colours, depth fog, sky gradient from the level's sun.
+    json j = json::parse(readText(path), nullptr, false); if (!j.is_object() || !j.contains("entities") || !j["entities"].is_array()) return false;
+    auto jv3 = [](const json& e, const char* k, vec3 d) { auto it = e.find(k); if (it == e.end() || !it->is_array() || it->size() < 3) return d; return vec3((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>()); };
+    struct LE { const json* e; mat4 w; int st = 0; };
+    std::vector<LE> les; std::unordered_map<int, int> byId;
+    for (auto& e : j["entities"]) { if (!e.is_object()) continue; byId[e.value("id", 0)] = (int)les.size(); les.push_back({&e, {}, 0}); }
+    if (les.empty()) return false;
+    std::function<mat4(int)> wmat = [&](int i) -> mat4 { LE& le = les[i]; if (le.st) return le.w; le.st = 1;
+        mat4 m = trs(jv3(*le.e, "pos", {}), fromEuler(jv3(*le.e, "rot", {})), jv3(*le.e, "scale", {1, 1, 1}));
+        int par = le.e->value("parent", 0); auto it = byId.find(par); if (par && it != byId.end() && it->second != i) m = wmat(it->second) * m;
+        le.w = m; le.st = 2; return m; };
+    vec3 sunDir = normalize(vec3(.4f, .8f, .3f));
+    for (auto& le : les) { const json& e = *le.e; if (e.contains("components") && e["components"].is_object() && e["components"].contains("Sky and sun")) { const json& sk = e["components"]["Sky and sun"]; float el = (sk.value("Time of day", 12.f) - 6) / 12 * PI, yw = sk.value("Sun yaw", 35.f) * DEG; sunDir = normalize(vec3(std::cos(el) * std::cos(yw), std::sin(el), std::cos(el) * std::sin(yw))); break; } }
+    float dayF = std::clamp((sunDir.y + .15f) / .4f, 0.f, 1.f);
+    vec3 zen = lerp(vec3(.05f, .07f, .14f), vec3(.27f, .5f, .85f), dayF), hor = lerp(vec3(.3f, .22f, .18f), vec3(.8f, .85f, .9f), dayF);
+    if (sunDir.y < 0) sunDir = normalize(vec3(-sunDir.x, std::max(-sunDir.y, .3f), -sunDir.z)); // moon direction, like the renderer
+    struct LT { vec3 a, b, c, n, col; };
+    std::vector<LT> tris; tris.reserve(65536);
+    vec3 bmn{1e30f}, bmx{-1e30f};
+    auto addRange = [&](const Mesh& g, size_t first, size_t cnt, const mat4& w, vec3 base) {
+        for (size_t t = first; t + 2 < first + cnt && t + 2 < g.cpuI.size(); t += 3) {
+            vec3 a = xfPoint(w, g.cpuP[g.cpuI[t]]), b = xfPoint(w, g.cpuP[g.cpuI[t + 1]]), c = xfPoint(w, g.cpuP[g.cpuI[t + 2]]);
+            vec3 n = cross(b - a, c - a); float nl = length(n); if (nl < 1e-10f) continue;
+            for (auto& p : {a, b, c}) { bmn = vmin(bmn, p); bmx = vmax(bmx, p); }
+            tris.push_back({a, b, c, n / nl, base}); } };
+    bool haveCam = false; mat4 camW{}; float camFov = 60;
+    vec3 cen{}; int nCen = 0;
+    for (int i = 0; i < (int)les.size(); i++) { const json& e = *les[i].e;
+        if (!e.value("visible", true) || e.value("template", false)) continue;
+        if (!e.contains("components") || !e["components"].is_object()) continue;
+        const json& comps = e["components"];
+        mat4 w = wmat(i);
+        if (comps.contains("Camera") && !haveCam) { haveCam = true; camW = w; camFov = comps["Camera"].value("Field of view", 60.f); }
+        if (comps.contains("Mesh")) { const json& mc = comps["Mesh"]; int si = 0; std::string sn = mc.value("Shape", std::string("Box")); for (int k = 0; k < 7; k++) if (sn == SHAPES[k]) si = k;
+            vec3 col = jv3(mc, "Color", {.8f, .8f, .8f}) * jv3(mc, "Color", {.8f, .8f, .8f});
+            if (mc.value("Opacity", 1.f) < .99f) col = lerp(col, hor, .5f);
+            if (auto* g = renderer.shape(si)) addRange(*g, 0, g->cpuI.size(), w, col); }
+        if (comps.contains("Model Instance")) { const json& mc = comps["Model Instance"]; std::string mp = mc.value("Path", std::string()); vec3 tint = jv3(mc, "Tint", {1, 1, 1});
+            if (!mp.empty()) if (auto* mo = renderer.model(thumbFsPath(mp))) {
+                if (mo->mesh.subs.empty()) addRange(mo->mesh, 0, mo->mesh.cpuI.size(), w, tint);
+                else for (auto& sb : mo->mesh.subs) { vec3 bc = tint; if (sb.mat < mo->matDesc.size()) { auto& bd = mo->matDesc[sb.mat].base; bc = {tint.x * bd[0], tint.y * bd[1], tint.z * bd[2]}; } addRange(mo->mesh, sb.first[0], sb.count[0], w, bc); } } }
+        if (comps.contains("Ocean")) { const json& oc = comps["Ocean"]; vec3 dc = jv3(oc, "Deep color", {.004f, .09f, .16f}); if (auto* g = renderer.shape(4)) addRange(*g, 0, g->cpuI.size(), w, {dc.x * 3, dc.y * 3, dc.z * 3}); }
+        cen += w.pos(); nCen++; }
+    if (tris.empty()) return false;
+    if (tris.size() > 110000) { int stride = int(std::ceil(tris.size() / 110000.0)); std::vector<LT> keep; keep.reserve(tris.size() / stride); for (size_t i = 0; i < tris.size(); i += stride) keep.push_back(tris[i]); tris.swap(keep); }
+    vec3 eye, fwd, upv; float fovD = camFov;
+    if (haveCam) { eye = camW.pos(); fwd = normalize(camW.col(2)); upv = normalize(camW.col(1)); }
+    else { vec3 c = (bmn + bmx) * .5f; float r = std::max(length(bmx - bmn) * .5f, 1.f); eye = c + normalize(vec3(1, .55f, 1)) * r * 1.9f; fwd = normalize(c - eye); upv = {0, 1, 0}; fovD = 50; }
+    if (length(upv) < .5f) upv = {0, 1, 0};
+    mat4 V = lookAt(eye, eye + fwd, upv), P = perspective(fovD * DEG, THW / float(THH), .05f, 10000.f);
+    float rad = std::max(length(bmx - bmn) * .5f, 1.f);
+    out = pxCanvas(THW, THH, 24, 26, 31);
+    for (int y = 0; y < THH; y++) { vec3 bg = lerp(zen, hor, std::pow(y / float(THH - 1), 1.5f)); uint8_t* row = out.at(0, y); for (int x = 0; x < THW; x++) { uint8_t* q = row + x * 4; q[0] = uint8_t(std::clamp(bg.x, 0.f, 1.f) * 255); q[1] = uint8_t(std::clamp(bg.y, 0.f, 1.f) * 255); q[2] = uint8_t(std::clamp(bg.z, 0.f, 1.f) * 255); q[3] = 255; } }
+    struct PT { float ax, ay, bx, by, cx, cy, dep; vec3 col; };
+    std::vector<PT> pts; pts.reserve(tris.size());
+    for (auto& t : tris) {
+        float dep = (length(t.a - eye) + length(t.b - eye) + length(t.c - eye)) / 3;
+        float sh = .38f + .72f * std::clamp(dot(t.n, sunDir) * .5f + .5f, 0.f, 1.f);
+        float fogF = std::clamp((dep - rad * .5f) / (rad * 2.5f), 0.f, .8f);
+        vec3 col = lerp(t.col * sh, hor, fogF);
+        auto g = [](float v) { return std::pow(std::clamp(v, 0.f, 1.6f), .4545f); };
+        col = {g(col.x), g(col.y), g(col.z)};
+        // clip against the near plane in view space (camera looks down -Z):
+        // triangles crossing the camera plane would otherwise smear full-screen
+        std::vector<vec3> poly{xfPoint(V, t.a), xfPoint(V, t.b), xfPoint(V, t.c)};
+        { std::vector<vec3> o; const float NZ = -.05f;
+          for (size_t i = 0; i < poly.size(); i++) { vec3 cur = poly[i], nxt = poly[(i + 1) % poly.size()]; bool ci = cur.z <= NZ, ni = nxt.z <= NZ;
+            if (ci) o.push_back(cur);
+            if (ci != ni) { float tt = (NZ - cur.z) / (nxt.z - cur.z); o.push_back(cur + (nxt - cur) * tt); } }
+          poly.swap(o); }
+        if (poly.size() < 3) continue;
+        auto scr = [&](const vec3& vp, float& sx, float& sy) { vec4 c = P * vec4(vp, 1); sx = (c.x / c.w * .5f + .5f) * THW; sy = (1 - (c.y / c.w * .5f + .5f)) * THH; };
+        float ax, ay, bx, by, cx2, cy2; scr(poly[0], ax, ay);
+        for (size_t k = 1; k + 1 < poly.size(); k++) { scr(poly[k], bx, by); scr(poly[k + 1], cx2, cy2); pts.push_back({ax, ay, bx, by, cx2, cy2, dep, col}); } }
+    std::sort(pts.begin(), pts.end(), [](const PT& a, const PT& b) { return a.dep > b.dep; }); // far first (painter)
+    for (auto& tr : pts) { int x0 = std::max(0, (int)std::floor(std::min({tr.ax, tr.bx, tr.cx}))), x1 = std::min(THW - 1, (int)std::ceil(std::max({tr.ax, tr.bx, tr.cx}))); int y0 = std::max(0, (int)std::floor(std::min({tr.ay, tr.by, tr.cy}))), y1 = std::min(THH - 1, (int)std::ceil(std::max({tr.ay, tr.by, tr.cy})));
+        float den = (tr.by - tr.cy) * (tr.ax - tr.cx) + (tr.cx - tr.bx) * (tr.ay - tr.cy); if (std::fabs(den) < 1e-9f) continue;
+        uint8_t cr = uint8_t(std::clamp(tr.col.x, 0.f, 1.f) * 255), cg = uint8_t(std::clamp(tr.col.y, 0.f, 1.f) * 255), cb = uint8_t(std::clamp(tr.col.z, 0.f, 1.f) * 255);
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { float w0 = ((tr.by - tr.cy) * (x - tr.cx) + (tr.cx - tr.bx) * (y - tr.cy)) / den; float w1 = ((tr.cy - tr.ay) * (x - tr.cx) + (tr.ax - tr.cx) * (y - tr.cy)) / den; float w2 = 1 - w0 - w1; if (w0 >= -0.01f && w1 >= -0.01f && w2 >= -0.01f) pxSet(out, x, y, cr, cg, cb); } }
+    return true; }
+bool thumbRenderText(const std::vector<uint8_t>& fontBytes, const std::string& text, int outW, int outH, std::vector<uint8_t>& outPx);
+static bool thumbFromText(PxBuf& out, const std::string& path) {
+    std::vector<uint8_t> bytes; if (!readFile(path, bytes) || bytes.empty()) return false;
+    static std::vector<uint8_t> fontBytes; static bool tried = false;
+    if (!tried) { tried = true;
+        if (readFile("engine/fonts/Inter-Regular.ttf", fontBytes) && !fontBytes.empty()) {}
+        else { std::string bases[2] = {engineRoot() + "/content/fonts/Inter-Regular.ttf", projectRoot() + "/../../content/fonts/Inter-Regular.ttf"};
+            for (auto& fp : bases) { std::ifstream f(fp, std::ios::binary); if (f) { fontBytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()); if (!fontBytes.empty()) break; } } } }
+    if (fontBytes.empty()) return false;
+    std::string text(bytes.begin(), bytes.end());
+    PxBuf tmp; tmp.w = THW; tmp.h = THH;
+    if (!thumbRenderText(fontBytes, text, THW, THH, tmp.px)) return false;
+    out = tmp; return true; }
+static bool thumbFromWav(PxBuf& out, const std::string& path) {
+    std::vector<uint8_t> b; if (!readFile(path, b) || b.size() < 44) return false;
+    auto rd16 = [&](size_t o) -> uint16_t { return uint16_t(b[o] | (b[o + 1] << 8)); };
+    auto rd32 = [&](size_t o) -> uint32_t { return uint32_t(b[o]) | (uint32_t(b[o + 1]) << 8) | (uint32_t(b[o + 2]) << 16) | (uint32_t(b[o + 3]) << 24); };
+    if (memcmp(b.data(), "RIFF", 4)) return false;
+    int ch = 0, bits = 0, fmt = 0; size_t dataOff = 0, dataSize = 0;
+    for (size_t o = 12; o + 8 <= b.size();) { uint32_t sz = rd32(o + 4); if (!memcmp(b.data() + o, "fmt ", 4) && sz >= 16) { fmt = rd16(o + 8); ch = rd16(o + 10); bits = rd16(o + 22); } else if (!memcmp(b.data() + o, "data", 4)) { dataOff = o + 8; dataSize = std::min<size_t>(sz, b.size() - dataOff); break; } o += 8 + sz + (sz & 1); }
+    int bps = bits / 8; if (!ch || !bps || !dataOff) return false;
+    if (!((fmt == 1 && (bits == 16 || bits == 8)) || (fmt == 3 && bits == 32))) return false;
+    size_t frames = dataSize / (ch * bps); if (!frames) return false;
+    auto sample = [&](size_t f) -> float { size_t o = dataOff + f * ch * bps; if (fmt == 3) { float v; memcpy(&v, b.data() + o, 4); return v; } if (bits == 16) { int16_t v; memcpy(&v, b.data() + o, 2); return v / 32768.f; } return (int(b[o]) - 128) / 128.f; };
+    out = pxCanvas(THW, THH, 24, 26, 31);
+    for (int x = 0; x < THW; x++) { pxSet(out, x, THH / 2, 70, 76, 86); }
+    for (int x = 0; x < THW; x++) { size_t f0 = x * frames / THW, f1 = std::max(f0 + 1, (x + 1) * frames / THW); float mn = 1, mx = -1; size_t stride = std::max<size_t>(1, (f1 - f0) / 4096);
+        for (size_t f = f0; f < f1; f += stride) { float v = sample(f); mn = std::min(mn, v); mx = std::max(mx, v); }
+        int y0 = THH / 2 - int(mx * (THH / 2 - 10)), y1 = THH / 2 - int(mn * (THH / 2 - 10));
+        for (int y = y0; y <= y1; y++) pxSet(out, x, y, 110, 215, 170); }
+    return true; }
+static bool thumbFromBtex(PxBuf& out, const std::string& path) {
+    std::vector<uint8_t> f; if (!readFile(path, f) || f.size() < 24) return false;
+    uint32_t w = 0, h = 0, bw = 0, bh = 0; const uint8_t* src = nullptr; size_t srcBytes = 0; bool srgb = false, rawRGBA = false;
+    if (ktx2IsKtx2(f.data(), f.size())) { Ktx2Info ki; Ktx2Kind kind; uint32_t bytes = 0;
+        if (!ktx2Parse(f.data(), f.size(), ki) || !ktx2BlockInfo(ki.vkFormat, kind, bw, bh, bytes, srgb) || ki.levels.empty()) return false;
+        w = ki.w; h = ki.h; src = f.data() + ki.levels[0].off; srcBytes = ki.levels[0].len;
+        if (kind == KTX2_RGBA8) rawRGBA = true; else if (kind != KTX2_ASTC) return false;
+    } else { if (memcmp(f.data(), "BTEX", 4)) return false; BtexHeader bhdr; memcpy(&bhdr, f.data(), sizeof bhdr);
+        w = bhdr.w; h = bhdr.h; bw = bhdr.block; bh = bhdr.block; srgb = bhdr.srgb != 0; src = f.data() + sizeof bhdr; srcBytes = f.size() - sizeof bhdr; }
+    if (!w || !h || w > 8192 || h > 8192) return false;
+    static std::map<uint32_t, astcenc_context*> actx;
+    std::vector<uint8_t> px((size_t)w * h * 4);
+    if (rawRGBA) { if (srcBytes < px.size()) return false; memcpy(px.data(), src, px.size()); }
+    else { if (!bw || !bh || bw > 12 || bh > 12) return false;
+        size_t need = (size_t)((w + bw - 1) / bw) * ((h + bh - 1) / bh) * 16; if (srcBytes < need) return false;
+        uint32_t key = bw * 256 + bh + (srgb ? 4096 : 0);
+        if (!actx[key]) { astcenc_config c; astcenc_config_init(srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, bw, bh, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &c); astcenc_context_alloc(&c, 1, &actx[key]); }
+        void* sl = px.data(); astcenc_image ai{w, h, 1, ASTCENC_TYPE_U8, &sl}; astcenc_swizzle sw{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+        astcenc_decompress_image(actx[key], src, need, &ai, &sw, 0); astcenc_decompress_reset(actx[key]); }
+    out = pxCanvas(THW, THH, 32, 34, 40);
+    float sc = std::min(THW / (float)w, THH / (float)h); int dw = std::max(1, (int)(w * sc)), dh = std::max(1, (int)(h * sc)); int ox = (THW - dw) / 2, oy = (THH - dh) / 2;
+    for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { float fx = std::clamp((x + .5f) / sc - .5f, 0.f, w - 1.001f), fy = std::clamp((y + .5f) / sc - .5f, 0.f, h - 1.001f); int x0 = (int)fx, y0 = (int)fy; float tx = fx - x0, ty = fy - y0; uint8_t* o = out.at(ox + x, oy + y);
+        for (int c = 0; c < 4; c++) o[c] = uint8_t(px[((size_t)y0 * w + x0) * 4 + c] * (1 - tx) * (1 - ty) + px[((size_t)y0 * w + x0 + 1) * 4 + c] * tx * (1 - ty) + px[((size_t)(y0 + 1) * w + x0) * 4 + c] * (1 - tx) * ty + px[((size_t)(y0 + 1) * w + x0 + 1) * 4 + c] * tx * ty + .5f); }
+    return true; }
+static bool genThumb(const std::string& path, PxBuf& out) {
+    std::string ext = fs::path(path).extension().string(); for (auto& c : ext) c = char(std::tolower((unsigned char)c));
+    if (ext == ".btex" || ext == ".ktx2") return thumbFromBtex(out, path);
+    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" || ext == ".gif" || ext == ".webp") return thumbFromImage(out, path);
+    if (ext == ".bmdl") return thumbFromModel(out, path);
+    if (ext == ".blevel") return thumbFromLevel(out, path);
+    if (ext == ".wav") return thumbFromWav(out, path);
+    if (ext == ".lua" || ext == ".json" || ext == ".txt" || ext == ".md" || ext == ".csv" || ext == ".xml" || ext == ".glsl" || ext == ".face" || ext == ".vs") return thumbFromText(out, path);
+    return false; }
+static std::string thumbCacheDir() { return projectRoot() + "/.blackeditor/thumbs"; }
+static std::string thumbKey(const std::string& path) { std::error_code ec; auto sz = fs::file_size(thumbFsPath(path), ec); auto mt = fs::last_write_time(thumbFsPath(path), ec); std::string s2 = fs::absolute(thumbFsPath(path), ec).string() + "|" + std::to_string(sz) + "|" + std::to_string(mt.time_since_epoch().count());
+    if (fs::path(path).extension() == ".blevel") s2 += "|gameview2"; /* cache bump: level thumbs are now game-view renders, not plans */ unsigned long long h = 1469598103934665603ULL; for (unsigned char c : s2) { h ^= c; h *= 1099511628211ULL; } char b[32]; snprintf(b, sizeof b, "%llx", h); return b; }
+static ImTextureID thumbGet(const std::string& path) { auto it = ed.thumbs.find(path); if (it != ed.thumbs.end()) return it->second.id;
+    if (std::find(ed.thumbQueue.begin(), ed.thumbQueue.end(), path) == ed.thumbQueue.end() && ed.thumbQueue.size() < 256) ed.thumbQueue.push_back(path); return 0; }
+static void thumbPump() { auto tEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(3); int budget = 4; /* realtime: ~3ms/frame of decode, never hitch the UI */
+    while (budget-- > 0 && !ed.thumbQueue.empty() && std::chrono::steady_clock::now() < tEnd) { BK_ZONE("Thumb gen"); std::string path = ed.thumbQueue.front(); ed.thumbQueue.erase(ed.thumbQueue.begin()); if (ed.thumbs.count(path)) continue;
+        Thumb t; PxBuf buf; std::string cf = thumbCacheDir() + "/" + thumbKey(path) + ".png"; bool ok = false;
+        int cw = 0, ch2 = 0, cch = 0; uint8_t* cd = stbi_load(cf.c_str(), &cw, &ch2, &cch, 4);
+        if (cd && cw == THW && ch2 == THH) { buf.w = THW; buf.h = THH; buf.px.assign(cd, cd + (size_t)THW * THH * 4); ok = true; }
+        if (cd) stbi_image_free(cd);
+        if (!ok && genThumb(path, buf)) { std::error_code ec; fs::create_directories(thumbCacheDir(), ec); stbi_write_png(cf.c_str(), buf.w, buf.h, 4, buf.px.data(), buf.w * 4); ok = true; }
+        if (ok) { t.img = gpu.image(buf.w, buf.h, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); gpu.uploadImage(t.img, buf.px.data(), buf.px.size(), {0}); t.id = (ImTextureID)ImGui_ImplVulkan_AddTexture(t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); }
+        else t.failed = true;
+        ed.thumbs[path] = t; } }
+static Entity* cur() { return ed.sel.empty() ? nullptr : world.get(ed.sel.back()); } static bool isSel(int id) { return std::find(ed.sel.begin(), ed.sel.end(), id) != ed.sel.end(); }
+static bool match(const std::string& s, const char* q) { if (!*q) return true; return std::search(s.begin(), s.end(), q, q + strlen(q), [](char a, char b) { return tolower(a) == tolower(b); }) != s.end(); }
+static bool ends(const std::string& s, const char* e) { size_t n = strlen(e); return s.size() >= n && s.compare(s.size() - n, n, e) == 0; }
+// Undo keeps whole-level snapshots: simple, and always correct.
+static void commit() { if (world.playing) return; std::string s = world.toJson().dump(); if (ed.hi >= 0 && ed.hist[ed.hi] == s) return; ed.hist.resize(ed.hi + 1); ed.hist.push_back(std::move(s)); if (ed.hist.size() > 80) ed.hist.erase(ed.hist.begin()); ed.hi = (int)ed.hist.size() - 1; ed.dirty = true; }
+static void fixSel() { ed.sel.erase(std::remove_if(ed.sel.begin(), ed.sel.end(), [](int i) { return !world.get(i); }), ed.sel.end()); }
+static void undo(int d) { if (world.playing || ed.hi + d < 0 || ed.hi + d >= (int)ed.hist.size()) return; ed.hi += d; std::string p = world.levelPath; world.fromJson(json::parse(ed.hist[ed.hi])); world.levelPath = p; ed.dirty = true; fixSel(); }
+static void release() { uiInputCaptured = false; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_NORMAL); ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse; }
+static void capture() { uiInputCaptured = true; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_DISABLED); ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse; }
+static void startPlay() { if (world.playing) return; ed.snapshot = world.toJson().dump(); ed.paused = ed.eject = false; world.play(); audioPause(false); capture(); }
+static void stopPlay() { if (!world.playing) return; release(); std::string p = world.levelPath; world.stop(); world.fromJson(json::parse(ed.snapshot)); world.levelPath = p; fixSel(); }
+static void openLevelNow(const std::string& p) { stopPlay(); if (!world.load(p)) return; if (ends(world.levelPath, ".autosave")) world.levelPath = world.levelPath.substr(0, world.levelPath.size() - 9); ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; ed.autoT = 0; ed.sel.clear(); View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); } { std::error_code ec; auto ap = fs::path(world.levelPath + ".autosave"); auto lp = fs::path(world.levelPath); if (fs::exists(ap, ec) && fs::exists(lp, ec) && fs::last_write_time(ap, ec) > fs::last_write_time(lp, ec)) { ed.confirmKind = "recover"; ed.confirmPath = ap.string(); ed.confirmOpen = true; } } }
+static void save(const std::string& p) { if (world.playing) { LOGW("stop the game before saving"); return; } if (world.save(p)) { ed.dirty = false; ed.autoT = 0; if (!ends(p, ".autosave")) { std::error_code ec; fs::remove(fs::path(p + ".autosave"), ec); } LOGI("saved %s", p.c_str()); } else LOGE("could not write %s", p.c_str()); }
+static void newLevelNow(const std::string& p, int kind = 1);
+static void openLevel(const std::string& p) { if (ed.dirty && p != world.levelPath) { ed.confirmKind = "open"; ed.confirmPath = p; ed.confirmOpen = true; return; } openLevelNow(p); }
+static void requestNewLevel(const std::string& p) { if (ed.dirty) { ed.confirmKind = "new"; ed.confirmPath = p; ed.confirmOpen = true; return; } newLevelNow(p, ed.newTemplate); }
+static void confirmScene(bool saveIt) { ed.confirmOpen = false; if (ed.confirmKind == "recover") { if (saveIt) { if (world.load(ed.confirmPath)) { world.levelPath = ed.confirmPath.substr(0, ed.confirmPath.size() - 9); ed.dirty = true; ed.hist.clear(); ed.hi = -1; commit(); ed.sel.clear(); LOGI("restored autosave backup into %s (not saved yet)", world.levelPath.c_str()); } } else { std::error_code ec; fs::remove(ed.confirmPath, ec); LOGI("discarded autosave backup"); } ed.confirmKind.clear(); ed.confirmPath.clear(); return; } if (saveIt) { if (world.playing) stopPlay(); save(world.levelPath); } if (ed.confirmKind == "open") openLevelNow(ed.confirmPath); else if (ed.confirmKind == "new") newLevelNow(ed.confirmPath, ed.newTemplate); ed.confirmKind.clear(); ed.confirmPath.clear(); }
+static void autosaveTick(float dt) { if (!ed.dirty) { ed.autoT = 0; return; } if (!ed.autoSave || world.playing || world.levelPath.empty()) return; ed.autoT += dt; if (ed.autoT >= std::max(10.f, ed.autoEvery)) { ed.autoT = 0; if (world.save(world.levelPath + ".autosave")) LOGI("autosaved backup %s.autosave (scene still unsaved)", world.levelPath.c_str()); } }
+static void runTask(const std::string& name, const std::string& cmd) { if (ed.task) { LOGW("%s is still running", ed.taskName.c_str()); return; } ed.task = true; ed.taskName = name; LOGI("%s started", name.c_str()); std::thread([name, cmd] {
+#if defined(_WIN32)
+    FILE* f = _popen((cmd + " 2>&1").c_str(), "r");
+#else
+    FILE* f = popen((cmd + " 2>&1").c_str(), "r");
+#endif
+    char b[1024]; if (f) { while (fgets(b, sizeof b, f)) { std::string s = b; while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back(); if (auto r = s.rfind('\r'); r != std::string::npos) s = s.substr(r + 1); if (!s.empty()) LOGI("%s", s.c_str()); }
+#if defined(_WIN32)
+            int rc = _pclose(f);
+#else
+            int rc = pclose(f);
+#endif
+            if (rc) LOGE("%s failed (%d)", name.c_str(), rc); else LOGI("%s finished", name.c_str()); } ed.task = false; }).detach(); }
+static std::string engineRoot() { return fs::path(vfs().engineDir).parent_path().string(); } static std::string projectRoot() { return fs::path(vfs().projectDir).parent_path().string(); } static std::string quote(const std::string& s) { return "\"" + s + "\""; }
+static const char* exeSuffix() {
+#if defined(_WIN32)
+    return ".exe";
+#else
+    return "";
+#endif
+}
+static std::string binPath(const char* n) { return engineRoot() + "/bin/" + n + exeSuffix(); }
+static const char* pythonExe() {
+#if defined(_WIN32)
+    return "python";
+#else
+    return "python3";
+#endif
+}
+static void playWindow() { if (ed.dirty) save(world.levelPath); runTask("Player", quote(binPath("blackplayer")) + " " + quote(projectRoot()) + " --level " + quote(world.levelPath)); }
+static void android(const char* cmd) { if (ed.dirty) save(world.levelPath); runTask("Android build", pythonExe() + std::string(" ") + quote(engineRoot() + "/tools/blackdroid.py") + " " + cmd + " " + quote(projectRoot())); }
+// ---- Build profiles (Tools > Build profiles) -------------------------------------------------
+// (BPProfile defined above Ed)
+static const char* BP_PLATFORMS[4] = {"Desktop (Linux)", "Windows", "macOS", "Android"};
+static const char* BP_QUALITIES[3] = {"Auto", "Desktop", "Mobile"};
+static std::string bpFile() { return projectRoot() + "/build_profiles.json"; }
+static std::string bpReadAbs(const std::string& path) { std::ifstream f(path); std::stringstream ss; ss << f.rdbuf(); return ss.str(); }
+static bool bpWriteAbs(const std::string& path, const std::string& text) { std::ofstream f(path); f << text; return f.good(); }
+static std::vector<std::string> bpSplitDefines(const std::string& s) { std::vector<std::string> out; std::string cur; for (char c : s) { if (c == ';' || c == ',' || c == '\n' || c == '\r') { if (!cur.empty()) out.push_back(cur); cur.clear(); } else if (c != ' ') cur += c; } if (!cur.empty()) out.push_back(cur); return out; }
+static std::string bpJoinDefines(const std::vector<std::string>& v) { std::string s; for (auto& d : v) { if (!s.empty()) s += ";"; s += d; } return s; }
+static void bpLoadProfiles() {
+    ed.profiles.clear();
+    json j = json::parse(bpReadAbs(bpFile()), nullptr, false);
+    if (!j.is_discarded() && j.is_array()) for (auto& p : j) { if (!p.is_object()) continue; BPProfile pr; pr.name = p.value("name", std::string("Profile")); pr.platform = std::clamp(p.value("platform", 0), 0, 3);
+        if (p.contains("scenes") && p["scenes"].is_array()) for (auto& s : p["scenes"]) if (s.is_string()) pr.scenes.push_back(s.get<std::string>());
+        std::string q = p.value("quality", std::string("auto")); pr.quality = q == "desktop" ? 1 : q == "mobile" ? 2 : 0;
+        if (p.contains("defines") && p["defines"].is_array()) pr.defines = bpJoinDefines([&] { std::vector<std::string> v; for (auto& s : p["defines"]) if (s.is_string()) v.push_back(s.get<std::string>()); return v; }());
+        pr.inputmap = p.value("inputmap", std::string("inputmap.json")); pr.mainMenu = p.value("mainMenu", false); ed.profiles.push_back(pr); }
+    if (ed.profiles.empty()) { BPProfile pr; pr.name = "Desktop (dev)"; pr.scenes = project.scenes.empty() ? std::vector<std::string>{project.startLevel.empty() ? std::string("levels/glasshouse.blevel") : project.startLevel} : project.scenes;
+        pr.quality = project.quality == "desktop" ? 1 : project.quality == "mobile" ? 2 : 0; pr.defines = bpJoinDefines(project.defines); pr.inputmap = project.inputmap; pr.mainMenu = project.mainMenu; ed.profiles.push_back(pr); }
+    ed.bpSel = std::clamp(ed.bpSel, 0, (int)ed.profiles.size() - 1); ed.bpLoaded = true;
+}
+static void bpSaveProfiles() { json j = json::array(); for (auto& p : ed.profiles) { json o; o["name"] = p.name; o["platform"] = p.platform; o["scenes"] = p.scenes; o["quality"] = BP_QUALITIES[p.quality] == std::string("Desktop") ? "desktop" : BP_QUALITIES[p.quality] == std::string("Mobile") ? "mobile" : "auto"; o["defines"] = bpSplitDefines(p.defines); o["inputmap"] = p.inputmap; o["mainMenu"] = p.mainMenu; j.push_back(o); }
+    bpWriteAbs(bpFile(), j.dump(2)); }
+// ---- Project Settings (identity + boot defaults; mirrors bpApplyProfile's file handling) ----
+static void pjSync() { project.load();
+    snprintf(ed.pjName, sizeof ed.pjName, "%s", project.name.c_str()); snprintf(ed.pjCompany, sizeof ed.pjCompany, "%s", project.company.c_str());
+    snprintf(ed.pjVersion, sizeof ed.pjVersion, "%s", project.version.c_str()); snprintf(ed.pjBundle, sizeof ed.pjBundle, "%s", project.bundleId.c_str());
+    snprintf(ed.pjDefines, sizeof ed.pjDefines, "%s", bpJoinDefines(project.defines).c_str()); snprintf(ed.pjInputmap, sizeof ed.pjInputmap, "%s", project.inputmap.c_str());
+    ed.pjQuality = project.quality == "desktop" ? 1 : project.quality == "mobile" ? 2 : 0;
+    ed.pjWinW = project.windowW >= 320 ? project.windowW : 1476; ed.pjWinH = project.windowH >= 240 ? project.windowH : 826;
+    ed.pjFullscreen = project.fullscreen; ed.pjMainMenu = project.mainMenu;
+    ed.pjBoot = 0; for (int i = 0; i < (int)project.scenes.size(); i++) if (project.scenes[i] == project.startLevel) ed.pjBoot = i; }
+static void pjApply() {
+    json pj = json::parse(bpReadAbs(projectRoot() + "/black.project.json"), nullptr, false); if (pj.is_discarded() || !pj.is_object()) pj = json::object();
+    pj["name"] = ed.pjName; pj["company"] = ed.pjCompany; pj["version"] = ed.pjVersion[0] ? ed.pjVersion : "1.0"; pj["bundleId"] = ed.pjBundle;
+    std::vector<std::string> scenes = project.scenes;
+    if (ed.pjBoot >= 0 && ed.pjBoot < (int)scenes.size()) { std::string b = scenes[ed.pjBoot]; scenes.erase(scenes.begin() + ed.pjBoot); scenes.insert(scenes.begin(), b); }
+    pj["scenes"] = scenes; pj["startLevel"] = scenes.empty() ? "" : scenes[0];
+    pj["quality"] = ed.pjQuality == 1 ? "desktop" : ed.pjQuality == 2 ? "mobile" : "auto";
+    pj["defines"] = bpSplitDefines(ed.pjDefines); pj["inputmap"] = ed.pjInputmap[0] ? ed.pjInputmap : "inputmap.json";
+    pj["mainMenu"] = ed.pjMainMenu; pj["windowW"] = ed.pjWinW; pj["windowH"] = ed.pjWinH; pj["fullscreen"] = ed.pjFullscreen;
+    bpWriteAbs(projectRoot() + "/black.project.json", pj.dump(2)); project.load(); inputMapSetFile(project.inputmap);
+    LOGI("project settings applied (boot: %s, quality: %s, window %dx%d, menu: %s)", project.startLevel.c_str(), project.quality.c_str(), ed.pjWinW, ed.pjWinH, project.mainMenu ? "on" : "off"); }
+// ---- editor preferences (persisted per project: <project>/saved/editor_prefs.json) ----
+static std::string prefsFile() { return projectRoot() + "/saved/editor_prefs.json"; }
+static void prefsLoad() { json j = json::parse(bpReadAbs(prefsFile()), nullptr, false); if (!j.is_object()) return;
+    ed.autoSave = j.value("autoSave", ed.autoSave); ed.autoEvery = std::clamp(j.value("autoEvery", ed.autoEvery), 10.f, 1800.f);
+    ed.snapT = j.value("snapT", ed.snapT); ed.snapR = j.value("snapR", ed.snapR); ed.snapS = j.value("snapS", ed.snapS);
+    ed.grid = j.value("grid", ed.grid); ed.icons = j.value("icons", ed.icons); ed.tutOnOpen = j.value("tutOnOpen", ed.tutOnOpen);
+    ed.theme = std::clamp(j.value("theme", ed.theme), 0, 1); ed.uiScale = std::clamp(j.value("uiScale", ed.uiScale), 0.8f, 1.5f);
+    if (j.contains("bookmarks") && j["bookmarks"].is_array()) { ed.bk.clear(); for (auto& b : j["bookmarks"]) { Cam c; c.p = {b.value("x", 0.f), b.value("y", 0.f), b.value("z", 0.f)}; c.yaw = b.value("yaw", 0.f); c.pitch = b.value("pitch", 0.f); c.speed = b.value("speed", 5.f); ed.bk.push_back({b.value("name", std::string("Bookmark")), c}); } } }
+static void prefsSave() { json j; j["autoSave"] = ed.autoSave; j["autoEvery"] = ed.autoEvery; j["snapT"] = ed.snapT; j["snapR"] = ed.snapR; j["snapS"] = ed.snapS; j["grid"] = ed.grid; j["icons"] = ed.icons; j["tutOnOpen"] = ed.tutOnOpen; j["theme"] = ed.theme; j["uiScale"] = ed.uiScale; j["bookmarks"] = json::array();
+    for (auto& b : ed.bk) { json o; o["name"] = b.first; o["x"] = b.second.p.x; o["y"] = b.second.p.y; o["z"] = b.second.p.z; o["yaw"] = b.second.yaw; o["pitch"] = b.second.pitch; o["speed"] = b.second.speed; j["bookmarks"].push_back(o); }
+    bpWriteAbs(prefsFile(), j.dump(2)); }
+// ---- Engine AI provider config: saved/ai_config.json (the key is NEVER written; use the field or BLACK_AI_API_KEY) ----
+static std::string aiCfgFile() { return projectRoot() + "/saved/ai_config.json"; }
+static void aiCfgLoad() { json j = json::parse(bpReadAbs(aiCfgFile()), nullptr, false); if (!j.is_object()) return;
+    ed.aiProvider = std::clamp(j.value("provider", 0), 0, 2); ed.aiMode = std::clamp(j.value("mode", 0), 0, 2);
+    snprintf(ed.aiBase, sizeof ed.aiBase, "%s", j.value("base", std::string(ed.aiBase)).c_str());
+    snprintf(ed.aiModel, sizeof ed.aiModel, "%s", j.value("model", std::string(ed.aiModel)).c_str()); }
+static void aiCfgSave() { json j; j["provider"] = ed.aiProvider; j["mode"] = ed.aiMode; j["base"] = ed.aiBase; j["model"] = ed.aiModel; bpWriteAbs(aiCfgFile(), j.dump(2)); }
+// ---- face graph documents (content/face/*.face.json) ----
+static void openFace(const std::string& p) { ed.facePath = p; ed.face = json::parse(readText(p), nullptr, false); if (!ed.face.is_object()) ed.face = json::object();
+    if (!ed.face.contains("nodes") || !ed.face["nodes"].is_array()) ed.face["nodes"] = json::array();
+    ed.faceSel = 0; ed.faceOpen = true; }
+// Apply a profile to black.project.json (what the player reads at boot) and refresh the live project.
+static void bpApplyProfile(const BPProfile& p) {
+    json pj = json::parse(bpReadAbs(projectRoot() + "/black.project.json"), nullptr, false); if (pj.is_discarded() || !pj.is_object()) pj = json::object();
+    pj["scenes"] = p.scenes; pj["startLevel"] = p.scenes.empty() ? "" : p.scenes[0];
+    pj["quality"] = p.quality == 1 ? "desktop" : p.quality == 2 ? "mobile" : "auto";
+    pj["defines"] = bpSplitDefines(p.defines); pj["inputmap"] = p.inputmap.empty() ? "inputmap.json" : p.inputmap; pj["mainMenu"] = p.mainMenu;
+    bpWriteAbs(projectRoot() + "/black.project.json", pj.dump(2)); project.load(); inputMapSetFile(project.inputmap);
+    LOGI("profile '%s' applied to black.project.json (boot: %s, quality: %s, mainMenu: %s)", p.name.c_str(), project.startLevel.c_str(), project.quality.c_str(), project.mainMenu ? "on" : "off"); }
+// Write the reproducible build script for a profile; returns its path.
+static std::string bpWriteScript(const BPProfile& p) {
+    std::string safe; for (char c : p.name) safe += (std::isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_'; if (safe.empty()) safe = "profile";
+    std::string path = projectRoot() + "/build_" + safe + ".sh";
+    std::string plat = p.platform == 1 ? "winzig" : p.platform == 2 ? "maczig" : p.platform == 3 ? "android" : "desktop";
+    std::string script = "#!/bin/sh\n# Generated by Black Editor Build Profiles for '" + p.name + "' (" + BP_PLATFORMS[p.platform] + "). Rewritten on every Build press.\nset -e\n";
+    script += "ROOT=" + quote(engineRoot()) + "\nPROJ=" + quote(projectRoot()) + "\nexport BLACK_DEFINES=" + quote(bpJoinDefines(bpSplitDefines(p.defines))) + "\nexport BLACK_PROFILE=" + quote(p.name) + "\n";
+    if (p.platform == 3) {
+        script += std::string("cd \"$ROOT\"\n") + pythonExe() + " tools/blackdroid.py build \"$PROJ\"\n" + pythonExe() + " tools/blackdroid.py package \"$PROJ\"\n";
+        script += "echo \"Android APK: $PROJ/dist_android/\"\n";
+    } else {
+        script += "DIR=\"\"\nfor d in \"$ROOT/build/" + plat + "\" \"$HOME/build/" + plat + "\"; do [ -d \"$d\" ] && DIR=\"$d\"; done\n";
+        script += "if [ -z \"$DIR\" ]; then\n  echo \"No configured build dir for " + std::string(BP_PLATFORMS[p.platform]) + " (looked in $ROOT/build/" + plat + " and $HOME/build/" + plat + ")\" >&2\n";
+        if (p.platform == 1 || p.platform == 2) script += "  echo \"Configure once: cmake -S \"$ROOT\" -B \"$ROOT/build/" + plat + "\" -DCMAKE_TOOLCHAIN_FILE=\"$ROOT/tools/zig-toolchain.cmake\"  (needs BLACK_ZIG set)\" >&2\n";
+        else script += "  echo \"Configure once: cmake -S \"$ROOT\" -B \"$ROOT/build/desktop\"\" >&2\n";
+        script += "  exit 2\nfi\n";
+        if (p.platform == 1 || p.platform == 2) script += "if [ -z \"$BLACK_ZIG\" ]; then for z in \"$HOME\"/build/dl/tc/*/zig; do [ -x \"$z\" ] && export BLACK_ZIG=\"$z\"; done; fi\n";
+        script += "cmake --build \"$DIR\" -j2\n";
+        script += "echo \"Build OK: $DIR\"\n";
+    }
+    bpWriteAbs(path, script); return path;
+}
+static void bpBuild(const BPProfile& p) { bpApplyProfile(p); bpSaveProfiles(); if (p.platform == 3) { android("all"); return; } std::string sp = bpWriteScript(p); runTask("Build " + p.name, "sh " + quote(sp)); }
+static vec3 dropPoint() { vec3 f = ed.cam.f(); if (f.y < -.05f) { float t = -ed.cam.p.y / f.y; if (t > 0 && t < 30) return ed.cam.p + f * t; } vec3 p = ed.cam.p + f * 6; p.y = std::max(0.f, p.y); return p; }
+static Entity* spawn(const char* name, std::initializer_list<int> comps, vec3 at, int parent = 0) { auto sn = [](float v) { return std::round(v * 4) / 4; }; auto e = world.create(name, parent); if (!parent) e->pos = {sn(at.x), at.y, sn(at.z)}; for (int c : comps) e->c[c] = makeComponent(c); ed.sel = {e->id}; return e; }
+static void spawnModel(const std::string& path, vec3 at) { auto e = spawn(fs::path(path).stem().string().c_str(), {C_MODEL}, at); e->get<CModel>()->path = path; if (auto m = renderer.model(path); m && !m->clips.empty()) e->add<CAnimator>().graph = "anim/player.json"; commit(); }
+static const char* CREATE[20] = {"Box", "Sphere", "Cylinder", "Torus", "Plane", "Point light", "Camera", "Breakable glass", "Physics crate", "Character", "Sky and sun", "Empty", "Cloth sheet", "Flag", "Curtain", "Skirt", "PCG building", "VFX emitter", "Spline path", "Fog volume"};
+static void create(int k) { vec3 at = dropPoint(); if (k < 5) { auto e = spawn(CREATE[k], {C_MESH, C_BODY}, at + vec3(0, k == 4 ? 0 : .5f, 0)); e->get<CMesh>()->shape = k; } else if (k == 5) spawn("Point light", {C_LIGHT}, at + vec3(0, 2, 0)); else if (k == 6) spawn("Camera", {C_CAMERA}, ed.cam.p); else if (k == 7) { auto e = spawn("Glass", {C_MESH, C_BODY, C_GLASS}, at + vec3(0, 1, 0)); auto m = e->get<CMesh>(); m->shading = SH_GLASS; m->opacity = .22f; m->roughness = .05f; m->metallic = 0; m->color = {.8f, .92f, .95f}; m->shadows = false; e->scale = {1.5f, 2, .02f}; } else if (k == 8) spawn("Crate", {C_MESH, C_BODY}, at + vec3(0, .5f, 0))->get<CBody>()->type = 1; else if (k == 9) spawn("Character", {C_CHARACTER}, at); else if (k == 10) spawn("Sky", {C_SKY}, {}); else if (k == 16) { auto e = spawn("PCG building", {C_PCG, C_BODY}, at); e->get<CBody>()->type = 0; } else if (k == 17) spawn("VFX emitter", {C_VFX}, at + vec3(0, 1.5f, 0));
+    else if (k == 18) { auto e = spawn("SplinePath", {C_PATH}, at + vec3(0, 1, 0)); int pid = e->id; const float offs[4][3] = {{-3, 0, 0}, {-1, .6f, 0}, {1, .6f, 0}, {3, 0, 0}}; for (auto& o : offs) { auto c = spawn("Point", {}, {}, pid); c->pos = {o[0], o[1], o[2]}; } commit(); }
+    else if (k == 19) { auto e = spawn("FogVolume", {C_VOLUME}, at + vec3(0, 2, 0)); e->scale = {8, 4, 8}; commit(); } else if (k >= 12) { auto host = ed.sel.empty() ? nullptr : cur(); if (k != 15 || (host && !host->get<CAnimator>())) host = nullptr; vec3 p = k == 12 ? at + vec3(0, 1.6f, 1) : k == 13 ? at + vec3(0, 3, 0) : at + vec3(0, 2.4f, 0); auto e = spawn(k == 12 ? "Cloth sheet" : k == 13 ? "Flag" : k == 14 ? "Curtain" : "Skirt", {C_MESH, C_CLOTH}, p, host ? host->id : 0); auto m = e->get<CMesh>(); auto& c = *e->get<CCloth>(); m->metallic = 0; m->roughness = .8f; m->color = k == 13 ? vec3(.8f, .25f, .2f) : vec3(.85f, .83f, .78f);
+        if (k == 12) { e->rot = {90, 0, 0}; c.pins = 0; c.width = c.height = 2; } if (k == 13) { c.pins = 4; c.width = 1.7f; c.height = 1.05f; c.fabric = 5; c.density = .12f; c.stretch = 9; c.area = 18; c.bend = 5e-4f; c.friction = .35f; c.drag = 1.2f; c.damping = .6f; } if (k == 14) { c.width = 1.5f; c.height = 2.2f; c.fullness = 1.5f; c.cell = .085f; } if (k == 15) { c.shape = 1; c.width = .176f; c.bottom = .36f; c.depth = .76f; c.height = .5f; c.fullness = 1.15f; c.cell = .05f; c.noArms = true; if (host) { auto& a = e->add<CAttach>(); a.bone = "Hips"; a.offset = {0, .07f, 0}; a.upright = true; e->pos = {}; } else e->pos.y = 1; } } else spawn("Empty", {}, at); commit(); }
+static void newLevelNow(const std::string& p, int kind) { stopPlay(); std::string path = p; if (!ends(path, ".blevel")) path += ".blevel"; world.clear(); world.levelPath = path; if (kind == 1) { spawn("Sky", {C_SKY}, {}); spawn("Floor", {C_MESH, C_BODY}, {0, -.25f, 0})->scale = {30, .5f, 30}; spawn("Camera", {C_CAMERA}, {0, 2, -6}); } else if (kind == 2) { spawn("Sky", {C_SKY}, {}); { auto te = spawn("Terrain", {C_MESH, C_TERRAIN, C_BODY}, {0, 0, 0}); auto tc = te->get<CTerrain>(); tc->size = 240; tc->seed = 7; tc->heightScale = 9; te->get<CMesh>()->color = {.45f, .52f, .3f}; terrainEnsure(*te, true); } spawn("Sun", {C_LIGHT}, {14, 20, 8}); spawn("Camera", {C_CAMERA}, {0, 3, -10}); } ed.sel.clear(); ed.hist.clear(); ed.hi = -1; commit(); ed.autoT = 0; }
+static void duplicate() { std::vector<int> n; for (int i : ed.sel) if (auto e = world.get(i)) if (auto c = world.clone(i, e->parent, true)) n.push_back(c->id); ed.sel = n; commit(); } static void removeSel() { auto s = ed.sel; for (int i : s) world.destroy(i); ed.sel.clear(); commit(); }
+static void selectAll() { ed.sel.clear(); for (auto& e : world.ents) if (!e->parent) ed.sel.push_back(e->id); }
+static void focus() { auto e = cur(); if (!e) return; vec3 lo, hi; world.bounds(*e, lo, hi); float r = std::max(.4f, length(xfDir(e->world, hi - lo)) * .5f); ed.navFrom = ed.cam.p; ed.navTo = xfPoint(e->world, (lo + hi) * .5f) - ed.cam.f() * (r * 2.2f + .3f); ed.navT = 0; }
+static std::vector<std::string>& hooks(const std::string& p) { auto it = ed.hooks.find(p); if (it == ed.hooks.end()) { static Script insp; it = ed.hooks.emplace(p, insp.inspect(p)).first; } return it->second; }
+static void openCode(const std::string& p) { ed.codePath = p; ed.code = ed.codeSaved = readText(p); ed.codeOpen = true; } static void openSg(const std::string& p) { ed.sgPath = p; ed.sg = json::parse(readText(p), nullptr, false); if (!ed.sg.is_object()) ed.sg = json::object(); if (ed.sg.contains("base") && ed.sg["base"].is_array()) for (int k = 0; k < 3; k++) if (ed.sg["base"][k].is_number()) ed.sgBase[k] = ed.sg["base"][k].get<float>(); ed.sgAmt = ed.sg.value("amt", 1.f); ed.sgRough = ed.sg.value("rough", .3f); ed.sgOpen = true; }
+static void openGraph(const std::string& p) { ed.graphPath = p; ed.graph = json::parse(readText(p), nullptr, false); if (!ed.graph.is_object()) ed.graph = json::object(); ed.graphOpen = true; }
+static void openCtrl(const std::string& p) { ed.ctrlPath = p; ed.ctrl = json::parse(readText(p), nullptr, false); if (!ed.ctrl.is_object()) ed.ctrl = json::object(); if (!ed.ctrl.contains("states") || !ed.ctrl["states"].is_array()) ed.ctrl["states"] = json::array(); if (!ed.ctrl.contains("transitions") || !ed.ctrl["transitions"].is_array()) ed.ctrl["transitions"] = json::array(); ed.ctrlSel = 0; ed.ctrlTrSel = 0; ed.ctrlOpen = true; }
+static void openDlg(const std::string& p) { ed.dlgPath = p; ed.dlg = json::parse(readText(p), nullptr, false); if (!ed.dlg.is_object()) ed.dlg = json::object(); if (!ed.dlg.contains("nodes") || !ed.dlg["nodes"].is_object()) ed.dlg["nodes"] = json::object(); if (!ed.dlg.contains("start")) ed.dlg["start"] = "n1"; if (ed.dlg["nodes"].empty()) ed.dlg["nodes"]["n1"] = {{"speaker", ""}, {"text", ""}, {"voice", ""}, {"emotion", "neutral"}, {"next", ""}}; ed.dlgSel = ed.dlg.value("start", std::string("n1")); ed.dlgOpen = true; }
+// ---- widgets
+static void tip(const char* t) { if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", t); }
+static void textC(ImU32 c, const char* t) { ImGui::PushStyleColor(ImGuiCol_Text, c); ImGui::TextUnformatted(t); ImGui::PopStyleColor(); }
+static bool iconBtn(const char* id, const char* icon, V2 sz, bool on, ImU32 col = TXT, ImU32 onBg = C(0x3a3a3e)) { V2 p = ImGui::GetCursorScreenPos(); bool r = ImGui::InvisibleButton(id, sz), h = ImGui::IsItemHovered(); auto d = ImGui::GetWindowDrawList(); if (on || h) d->AddRectFilled(p, {p.x + sz.x, p.y + sz.y}, on ? onBg : C(0x2a2a2d), 5); V2 t = ImGui::CalcTextSize(icon); d->AddText({p.x + (sz.x - t.x) / 2, p.y + (sz.y - t.y) / 2}, col, icon); return r; }
+struct Look { const char* icon; ImU32 col; std::string note; };
+static Look lookOf(const Entity& e) { if (auto c = e.get<CCloth>()) return {PH_T_SHIRT, GREEN, c->fabric ? FABRICS[c->fabric] : "Cloth"}; if (auto m = e.get<CModel>()) { auto g = m->path.empty() ? nullptr : renderer.model(m->path); return {PH_CUBE, ORANGE, g && !g->joints.empty() ? std::to_string(g->joints.size()) + " nodes" + (e.get<CAnimator>() ? ", animated" : "") : "Model"}; } if (e.get<CVfx>()) return {PH_SPARKLE, CORAL, "VFX emitter"}; if (e.get<CGlass>()) return {PH_CIRCLE_DASHED, C(0x8f8f94), "Glass"}; if (auto pc = e.get<CPCG>()) return {PH_BUILDINGS, GREEN, pc->enabled ? std::to_string(std::max(1, int(std::round(pc->floors)))) + " floors, PCG" : "PCG off"}; if (auto m = e.get<CMesh>()) return {PH_SHAPES, TEAL, SHAPES[m->shape]}; if (e.get<COcean>()) return {PH_WAVES, TEAL, "Ocean"}; if (e.get<CSky>()) return {PH_SUN, YELLOW, "Sky and sun"}; if (e.get<CLight>()) return {PH_LIGHTBULB, YELLOW, "Point light"}; if (e.get<CCamera>()) return {PH_VIDEO_CAMERA, PURPLE, "camera"}; if (e.get<CCharacter>()) return {PH_PERSON, CORAL, "character"}; if (e.get<CScript>()) return {PH_CODE, BLUE, "script"}; return {PH_CIRCLE_DASHED, INDIGO, e.kids.empty() ? "" : std::to_string(e.kids.size()) + " inside"}; }
+struct AType { const char* ext; const char* icon; ImU32 col; const char* name; }; static const AType AT[] = {{".blevel", PH_MAP_TRIFOLD, GREEN, "Levels"}, {".bmdl", PH_CUBE, ORANGE, "Models"}, {".btex", PH_IMAGE, PINK, "Textures"}, {".ktx2", PH_IMAGE, PINK, "Textures"}, {".png", PH_IMAGE, PINK, "Textures"}, {".jpg", PH_IMAGE, PINK, "Textures"}, {".jpeg", PH_IMAGE, PINK, "Textures"}, {".tga", PH_IMAGE, PINK, "Textures"}, {".bmp", PH_IMAGE, PINK, "Textures"}, {".gif", PH_IMAGE, PINK, "Textures"}, {".webp", PH_IMAGE, PINK, "Textures"}, {".lua", PH_FILE_CODE, BLUE, "Scripts"}, {".sg.json", PH_MAGIC_WAND, YELLOW, "Shader graphs"}, {".json", PH_GRAPH, PURPLE, "Animation"}, {".wav", PH_SPEAKER_HIGH, YELLOW, "Sounds"}};
+static const AType* atype(const std::string& p) { for (auto& a : AT) if (ends(p, a.ext)) return &a; return nullptr; }
+static void openVs(const std::string& p) { ed.vsPath = p; ed.vs = json::parse(readText(p), nullptr, false); if (!ed.vs.is_object()) ed.vs = json::object(); ed.vsOpen = true; }
+static void openAsset(const std::string& p) { if (ends(p, ".blevel")) openLevel(p); else if (ends(p, ".lua")) openCode(p); else if (ends(p, ".sg.json")) openSg(p); else if (ends(p, ".dlg.json")) openDlg(p); else if (ends(p, ".vs.json")) openVs(p); else if (ends(p, ".json")) openGraph(p); else if (ends(p, ".wav")) audioPlay(fs::path(p).stem().string(), 1, 1); else if (ends(p, ".bmdl")) spawnModel(p, dropPoint()); }
+void viewport(float dt); void overlayLines();
+}

@@ -1,0 +1,9 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ x86_64-macos, arm64-macos ]
+install-name: '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation'
+current-version: 1
+compatibility-version: 1
+exports:
+  - targets: [ x86_64-macos, arm64-macos ]
+    symbols: [ '_CFArrayAppendValue', '_CFArrayCreateMutable', '_CFArrayGetCount', '_CFArrayGetValueAtIndex', '_CFArraySortValues', '_CFBundleCopyPrivateFrameworksURL', '_CFBundleCopyResourcesDirectoryURL', '_CFBundleGetBundleWithIdentifier', '_CFBundleGetDataPointerForName', '_CFBundleGetFunctionPointerForName', '_CFBundleGetMainBundle', '_CFDictionaryCreateMutable', '_CFDictionaryGetValue', '_CFDictionaryGetValueIfPresent', '_CFDictionarySetValue', '_CFGetTypeID', '_CFNumberCreate', '_CFNumberGetValue', '_CFRelease', '_CFRunLoopGetMain', '_CFRunLoopRunInMode', '_CFStringCompare', '_CFStringCreateWithCString', '_CFStringCreateWithCharactersNoCopy', '_CFStringGetCString', '_CFStringGetLength', '_CFStringGetMaximumSizeForEncoding', '_CFURLCopyLastPathComponent', '_CFURLCreateCopyAppendingPathComponent', '_CFURLGetFileSystemRepresentation', '___CFConstantStringClassReference', '_kCFAllocatorDefault', '_kCFAllocatorNull', '_kCFRunLoopDefaultMode', '_kCFTypeArrayCallBacks', '_kCFTypeDictionaryKeyCallBacks', '_kCFTypeDictionaryValueCallBacks' ]

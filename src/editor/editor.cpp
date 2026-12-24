@@ -1,0 +1,670 @@
+// Black Editor - panels, menus, main loop. The viewport lives in viewport.inl.
+#include "editor/state.h"
+#include "editor/viewport.inl"
+#include "runtime/aiassist.h"
+namespace blk {
+void editorStyle() { if (const char* et = getenv("BLACK_EDITOR_THEME")) ed.theme = !strcmp(et, "light") ? 1 : 0; auto& io = ImGui::GetIO(); io.ConfigFlags |= ImGuiConfigFlags_DockingEnable; io.ConfigWindowsMoveFromTitleBarOnly = true; io.ConfigDragClickToInputText = true; auto& s = ImGui::GetStyle(); if (ed.theme == 1) ImGui::StyleColorsLight(); else ImGui::StyleColorsDark(); s.WindowRounding = 8; s.ChildRounding = 6; s.FrameRounding = 5; s.PopupRounding = 8; s.GrabRounding = 4; s.TabRounding = 0; s.ScrollbarRounding = 4; s.ScrollbarSize = 9; s.WindowBorderSize = 0; s.ChildBorderSize = 0; s.FrameBorderSize = 0; s.PopupBorderSize = 1; s.TabBorderSize = 0; s.TabBarBorderSize = 0; s.TabBarOverlineSize = 0; s.DockingSeparatorSize = 2; s.WindowPadding = {10, 8}; s.FramePadding = {8, 4}; s.ItemSpacing = {8, 5}; s.ItemInnerSpacing = {6, 4}; s.IndentSpacing = 14; s.WindowMenuButtonPosition = ImGuiDir_None; s.DockingNodeHasCloseButton = false; s.SeparatorTextBorderSize = 1; s.WindowTitleAlign = {.02f, .5f};
+    auto S = [&](int i, uint32_t r, float a = 1) { s.Colors[i] = ImGui::ColorConvertU32ToFloat4(C(r, a)); }; struct PalTab { int i; uint32_t c; }; PalTab t[] = {{ImGuiCol_Text, 0xdededf}, {ImGuiCol_TextDisabled, 0x7d7d80}, {ImGuiCol_WindowBg, 0x111112}, {ImGuiCol_PopupBg, 0x1a1a1c}, {ImGuiCol_Border, 0x2c2c2f}, {ImGuiCol_FrameBg, 0x1e1e20}, {ImGuiCol_FrameBgHovered, 0x28282b}, {ImGuiCol_FrameBgActive, 0x303034}, {ImGuiCol_TitleBg, 0x0b0b0c}, {ImGuiCol_TitleBgActive, 0x0b0b0c}, {ImGuiCol_TitleBgCollapsed, 0x0b0b0c}, {ImGuiCol_ScrollbarGrab, 0x3a3a3d}, {ImGuiCol_ScrollbarGrabHovered, 0x4a4a4e}, {ImGuiCol_ScrollbarGrabActive, 0x5a5a5e}, {ImGuiCol_CheckMark, 0xf0f0f2}, {ImGuiCol_SliderGrab, 0x6a6a70}, {ImGuiCol_SliderGrabActive, 0x8a8a90}, {ImGuiCol_Button, 0x242426}, {ImGuiCol_ButtonHovered, 0x313134}, {ImGuiCol_ButtonActive, 0x3c3c40}, {ImGuiCol_Header, 0x2b2b2e}, {ImGuiCol_HeaderHovered, 0x252528}, {ImGuiCol_HeaderActive, 0x343438}, {ImGuiCol_Separator, 0x232325}, {ImGuiCol_SeparatorHovered, 0x46464a}, {ImGuiCol_SeparatorActive, 0x5a5a60}, {ImGuiCol_Tab, 0x0b0b0c}, {ImGuiCol_TabHovered, 0x1c1c1e}, {ImGuiCol_TabSelected, 0x111112}, {ImGuiCol_TabDimmed, 0x0b0b0c}, {ImGuiCol_TabDimmedSelected, 0x111112}, {ImGuiCol_DockingEmptyBg, 0x0b0b0c}, {ImGuiCol_DragDropTarget, 0x9fd668}, {ImGuiCol_TextSelectedBg, 0x3c5f8a}}; PalTab lt[] = {{ImGuiCol_Text, 0x1c1c1e}, {ImGuiCol_TextDisabled, 0x8e8e93}, {ImGuiCol_WindowBg, 0xededee}, {ImGuiCol_PopupBg, 0xf7f7f8}, {ImGuiCol_Border, 0xc6c6cb}, {ImGuiCol_FrameBg, 0xffffff}, {ImGuiCol_FrameBgHovered, 0xe2e2e6}, {ImGuiCol_FrameBgActive, 0xc9c9d1}, {ImGuiCol_TitleBg, 0xd9d9de}, {ImGuiCol_TitleBgActive, 0xd9d9de}, {ImGuiCol_TitleBgCollapsed, 0xd9d9de}, {ImGuiCol_ScrollbarGrab, 0xb4b4ba}, {ImGuiCol_ScrollbarGrabHovered, 0x9c9ca4}, {ImGuiCol_ScrollbarGrabActive, 0x8a8a92}, {ImGuiCol_CheckMark, 0x1c1c1e}, {ImGuiCol_SliderGrab, 0x6a6a72}, {ImGuiCol_SliderGrabActive, 0x4a4a52}, {ImGuiCol_Button, 0xe3e3e7}, {ImGuiCol_ButtonHovered, 0xd1d1d7}, {ImGuiCol_ButtonActive, 0xb5b5bf}, {ImGuiCol_Header, 0xdcdce2}, {ImGuiCol_HeaderHovered, 0xcacad2}, {ImGuiCol_HeaderActive, 0xaeaeb8}, {ImGuiCol_Separator, 0xd0d0d5}, {ImGuiCol_SeparatorHovered, 0xa9a9b2}, {ImGuiCol_SeparatorActive, 0x8e8e96}, {ImGuiCol_Tab, 0xd9d9de}, {ImGuiCol_TabHovered, 0xc6c6cd}, {ImGuiCol_TabSelected, 0xededee}, {ImGuiCol_TabDimmed, 0xd9d9de}, {ImGuiCol_TabDimmedSelected, 0xededee}, {ImGuiCol_DockingEmptyBg, 0xd9d9de}, {ImGuiCol_DragDropTarget, 0x3f9d62}, {ImGuiCol_TextSelectedBg, 0x9fc3e8}}; PalTab* tab = ed.theme == 1 ? lt : t; int tn = ed.theme == 1 ? int(sizeof(lt) / sizeof(lt[0])) : int(sizeof(t) / sizeof(t[0])); for (int ti = 0; ti < tn; ti++) S(tab[ti].i, tab[ti].c); for (int i : {ImGuiCol_ChildBg, ImGuiCol_ScrollbarBg, ImGuiCol_ResizeGrip, ImGuiCol_NavCursor}) S(i, 0, 0); S(ImGuiCol_DockingPreview, 0x3f9d62, .5f); S(ImGuiCol_ModalWindowDimBg, 0, .45f); applyThemeColors(); ImGui::GetIO().FontGlobalScale = ed.uiScale; }
+// ---- hierarchy ---------------------------------------------------------------------------------------------
+static void row(Entity& e, int depth, bool flat) {
+    auto L = lookOf(e); auto d = ImGui::GetWindowDrawList(); ImGui::PushID(e.id); V2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x, h = 22, x = p.x + 6 + depth * 14; bool s = isSel(e.id); bool click = ImGui::InvisibleButton("r", {std::max(10.f, w), h}); bool hov = ImGui::IsItemHovered(); if (ed.scrollTo == e.id) { ImGui::SetScrollHereY(); ed.scrollTo = 0; } if (s || hov) d->AddRectFilled(p, {p.x + w, p.y + h}, s ? cSelRow : cHoverRow, 4); if (depth && !flat) { d->AddLine({x - 8, p.y - 2}, {x - 8, p.y + h / 2}, cGuide); d->AddLine({x - 8, p.y + h / 2}, {x - 2, p.y + h / 2}, cGuide); }
+    float ty = p.y + (h - ImGui::GetFontSize()) / 2; bool kids = !flat && !e.kids.empty(); if (kids) d->AddText(ui.regular, 11, {x - 1, p.y + 4}, GREY, e.open ? PH_CARET_DOWN : PH_CARET_RIGHT); float a = e.visible && !e.isTemplate ? 1.f : .4f; auto fade = [&](ImU32 c) { return (c & 0xffffff) | ImU32((c >> 24) * a) << 24; }; d->PushClipRect(p, {p.x + w - 4, p.y + h}, true); d->AddText({x + 14, ty}, fade(L.col), L.icon); d->AddText({x + 34, ty}, fade(TXT), e.name.c_str()); float nx = x + 34 + ImGui::CalcTextSize(e.name.c_str()).x + 7; if (e.isTemplate) L.note = "template"; if (L.note != e.name) d->AddText({nx, ty}, fade(DIM), L.note.c_str()); d->PopClipRect();
+    if (click) { auto& io = ImGui::GetIO(); if (kids && io.MousePos.x < x + 13) e.open = !e.open; else if (io.KeyCtrl) { if (s) ed.sel.erase(std::find(ed.sel.begin(), ed.sel.end(), e.id)); else ed.sel.push_back(e.id); } else ed.sel = {e.id}; } if (hov && ImGui::IsMouseDoubleClicked(0)) focus();
+    if (ImGui::BeginDragDropSource()) { ImGui::SetDragDropPayload("ENT", &e.id, 4); ImGui::Text("%s %s", L.icon, e.name.c_str()); ImGui::EndDragDropSource(); } if (ImGui::BeginDragDropTarget()) { if (auto pl = ImGui::AcceptDragDropPayload("ENT")) { world.reparent(*(int*)pl->Data, e.id); e.open = true; commit(); } ImGui::EndDragDropTarget(); }
+    bool gone = false; if (ImGui::BeginPopupContextItem("ctx")) { if (!isSel(e.id)) ed.sel = {e.id}; if (ImGui::MenuItem(PH_CROSSHAIR "  Focus", "F")) focus(); if (ImGui::MenuItem(e.visible ? PH_EYE_SLASH "  Hide" : PH_EYE "  Show")) { e.visible = !e.visible; commit(); } if (ImGui::MenuItem(PH_STAMP "  Template (spawned by scripts)", nullptr, e.isTemplate)) { e.isTemplate = !e.isTemplate; commit(); } if (e.parent && ImGui::MenuItem(PH_ARROW_ELBOW_LEFT_UP "  Move to top level")) { world.reparent(e.id, 0); commit(); gone = true; } else if (ImGui::MenuItem(PH_COPY "  Duplicate", "Ctrl+D")) { duplicate(); gone = true; } else if (ImGui::MenuItem(PH_PLUS "  Add child")) { e.open = true; spawn("Empty", {}, {}, e.id); commit(); gone = true; } else { ImGui::Separator(); if (ImGui::MenuItem(PH_TRASH "  Delete", "Del")) { gone = true; removeSel(); } } ImGui::EndPopup(); }
+    ImGui::PopID(); if (gone || !kids || !e.open) return; auto ks = e.kids; for (int k : ks) if (auto c = world.get(k)) row(*c, depth + 1, false);
+}
+static void hierarchy() { if (ImGui::Begin(PH_LIST "  Hierarchy###Hierarchy")) { ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##s", "Search", ed.hSearch, sizeof ed.hSearch); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, V2(8, 2)); ImGui::PushStyleColor(ImGuiCol_ChildBg, cChildBg); ImGui::BeginChild("tree", {0, 0}); ImGui::Dummy({1, 1}); std::vector<int> roots; bool f = ed.hSearch[0]; for (auto& e : world.ents) if (f ? match(e->name, ed.hSearch) || match(lookOf(*e).note, ed.hSearch) : !world.get(e->parent)) roots.push_back(e->id); for (int i : roots) if (auto e = world.get(i)) row(*e, 0, f);
+        ImGui::InvisibleButton("rest", {std::max(10.f, ImGui::GetContentRegionAvail().x), std::max(24.f, ImGui::GetContentRegionAvail().y)}); if (ImGui::IsItemClicked()) ed.sel.clear(); if (ImGui::BeginDragDropTarget()) { if (auto pl = ImGui::AcceptDragDropPayload("ENT")) { world.reparent(*(int*)pl->Data, 0); commit(); } ImGui::EndDragDropTarget(); } ImGui::EndChild(); ImGui::PopStyleColor(); ImGui::PopStyleVar(); } ImGui::End(); }
+// ---- inspector ---------------------------------------------------------------------------------------------
+static const float LABEL = 112;
+// Three number fields, each with its axis on a coloured tab: X red, Y green, Z blue, the colours of the gizmo.
+static bool axes(vec3& v) {
+    static const char* N[] = {"X", "Y", "Z"}; static const uint32_t K[] = {0xd9534a, 0x6fae3f, 0x4585e0}; auto d = ImGui::GetWindowDrawList(); float gap = 4, tab = 15, w = std::floor((ImGui::GetContentRegionAvail().x - 2 * gap) / 3); bool ch = false; ImGui::BeginGroup();
+    for (int i = 0; i < 3; i++) { if (i) ImGui::SameLine(0, gap); V2 p = ImGui::GetCursorScreenPos(); float h = ImGui::GetFrameHeight(); ImGui::PushID(i); ImGui::SetCursorScreenPos({p.x + tab, p.y}); ImGui::SetNextItemWidth(w - tab); ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, V2(3, ImGui::GetStyle().FramePadding.y)); ch |= ImGui::DragFloat("##a", &v[i], .01f, 0, 0, "%.4g"); if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW); ImGui::PopStyleVar(); d->AddRectFilled(p, {p.x + tab + 4, p.y + h}, C(0x1e1e20), 5); d->AddRectFilled(p, {p.x + tab, p.y + h}, C(K[i]), 5, ImDrawFlags_RoundCornersLeft); V2 z = ui.semi->CalcTextSizeA(12, 1e9f, 0, N[i]); d->AddText(ui.semi, 12, {p.x + (tab - z.x) / 2, p.y + (h - z.y) / 2}, C(0xffffff), N[i]); ImGui::PopID(); }
+    ImGui::EndGroup(); return ch; }
+struct InspV : Visitor {
+    const char* flt; bool changed = false; explicit InspV(const char* f_) : flt(f_) {} bool begin(const char* k) { if (!match(k, flt)) return false; ImGui::PushID(k); ImGui::AlignTextToFramePadding(); textC(C(0xb9b9bc), k); ImGui::SameLine(LABEL); ImGui::SetNextItemWidth(-1); return true; } void end(bool now_ = false) { if (now_ || ImGui::IsItemDeactivatedAfterEdit()) changed = true; ImGui::PopID(); }
+    void f(const char* k, bool& v) override { if (begin(k)) end(ImGui::Checkbox("##v", &v)); } void f(const char* k, float& v, float lo, float hi, float st) override { if (!begin(k)) return; bool lim = lo != 0 || hi != 0; ImGui::DragFloat("##v", &v, st, lo, lim ? hi : 0, "%.4g", lim ? ImGuiSliderFlags_AlwaysClamp : 0); end(); } void f(const char* k, int& v, const char* const* n, int c) override { if (begin(k)) end(ImGui::Combo("##v", &v, n, c)); }
+    void f(const char* k, vec3& v, bool col) override { if (!begin(k)) return; vec3 shown = v; for (int i = 0; i < 3; i++) if (std::fabs(shown[i]) < 1e-4f) shown[i] = 0; if (col) ImGui::ColorEdit3("##v", &v.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_NoInputs); else if (axes(shown)) v = shown; end(); }
+    void f(const char* k, std::string& v, const char* as) override { if (!begin(k)) return; ImGui::InputText("##v", &v); bool ch = ImGui::IsItemDeactivatedAfterEdit(); if (*as && ImGui::BeginDragDropTarget()) { if (auto p = ImGui::AcceptDragDropPayload("ASSET")) { std::string s = (char*)p->Data; if (!strcmp(as, "tex")) { auto u = s.rfind('_'); if (ends(s, ".btex") && u != std::string::npos) { v = fs::path(s.substr(0, u)).filename().string(); ch = true; } } else if (ends(s, as)) { v = s; ch = true; } } ImGui::EndDragDropTarget(); } end(ch); } };
+static bool section(const char* icon, ImU32 col, const char* name, bool* close, bool open = true) { ImGui::PushID(name); auto st = ImGui::GetStateStorage(); auto id = ImGui::GetID("o"); bool o = st->GetBool(id, open); V2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x; auto d = ImGui::GetWindowDrawList(); if (ImGui::InvisibleButton("h", {close ? w - 24 : w, 22})) st->SetBool(id, o = !o); d->AddRectFilled(p, {p.x + w, p.y + 22}, ImGui::IsItemHovered() ? C(0x29292c) : C(0x212123), 4); d->AddText(ui.semi, 12, {p.x + 10, p.y + 4}, TXT, o ? PH_CARET_DOWN : PH_CARET_RIGHT); d->AddText({p.x + 26, p.y + 3}, col, icon); d->AddText({p.x + 50, p.y + 3}, TXT, name); if (close) { ImGui::SameLine(0, 2); if (iconBtn("x", PH_X, {22, 22}, false)) *close = true; } ImGui::PopID(); return o; }
+static std::string friendly(const std::string& f) { if (f == "start") return "When the game starts (or it appears)"; if (f == "update") return "Every frame"; if (f == "late_update") return "Every frame, after animation"; if (f.rfind("on_", 0) == 0) { std::string s = f.substr(3); std::replace(s.begin(), s.end(), '_', ' '); return "When it gets " + s; } return "Its own: " + f + "()"; }
+struct AnyV : Visitor { const char* q; bool hit = false; void t(const char* k) { hit |= match(k, q); } void f(const char* k, bool&) override { t(k); } void f(const char* k, float&, float, float, float) override { t(k); } void f(const char* k, int&, const char* const*, int) override { t(k); } void f(const char* k, vec3&, bool) override { t(k); } void f(const char* k, std::string&, const char*) override { t(k); } };
+static bool drives(Entity& e) { bool ch = false, cl = false; auto sc = e.get<CScript>(); auto an = e.get<CAnimator>(); if (section(PH_PLAY, DIM, "What drives it", sc ? &cl : nullptr)) { if (sc) { ImGui::AlignTextToFramePadding(); textC(DIM, "Script"); ImGui::SameLine(0, 2); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 58); ImGui::PushStyleColor(ImGuiCol_FrameBg, 0); ImGui::InputTextWithHint("##sc", "scripts/name.lua", &sc->path); ch |= ImGui::IsItemDeactivatedAfterEdit(); if (ImGui::BeginDragDropTarget()) { if (auto p = ImGui::AcceptDragDropPayload("ASSET"); p && ends((char*)p->Data, ".lua")) { sc->path = (char*)p->Data; ch = true; } ImGui::EndDragDropTarget(); } ImGui::PopStyleColor(); ImGui::SameLine(0, 4); if (ImGui::Button("Code")) openCode(sc->path); if (!sc->path.empty() && !ImGui::GetIO().WantTextInput) for (auto& h : hooks(sc->path)) { ImGui::Dummy({8, 0}); ImGui::SameLine(); textC(DIM, friendly(h).c_str()); } }
+        auto dot = [&](const char* a, const std::string& b) { V2 p = ImGui::GetCursorScreenPos(); ImGui::GetWindowDrawList()->AddCircleFilled({p.x + 12, p.y + 8}, 2.4f, TXT); ImGui::Dummy({18, 0}); ImGui::SameLine(); textC(TXT, a); if (!b.empty()) { ImGui::SameLine(0, 6); textC(DIM, b.c_str()); } }; if (an) dot("Animated by a state machine", an->graph); if (auto c = e.get<CCloth>()) dot("Simulated as cloth", c->fabric ? FABRICS[c->fabric] : "Custom fabric"); if (e.get<CCharacter>()) dot("Moved by a character controller", ""); if (auto b = e.get<CBody>()) dot(b->type == 1 ? "Falls and collides" : b->type == 2 ? "Pushes physics when it moves" : "Solid, never moves", ""); ImGui::Dummy({0, 1}); } if (cl) { if (world.playing) world.script->stop(e); e.c[C_SCRIPT].reset(); ch = true; } return ch; }
+static void inspector() { if (ImGui::Begin(PH_SLIDERS_HORIZONTAL "  Inspector###Inspector")) { auto e = cur(); if (!e) { ImGui::Dummy({0, 6}); ImGui::PushTextWrapPos(0); textC(DIM, "Select something in the hierarchy or the viewport."); ImGui::PopTextWrapPos(); ImGui::End(); return; } ImGui::PushID(e->id); bool ch = false; if (ed.sel.size() > 1) textC(DIM, (std::to_string(ed.sel.size()) + " selected, editing the last one").c_str()); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 86); ImGui::InputText("##name", &e->name); ch |= ImGui::IsItemDeactivatedAfterEdit(); ImGui::SameLine(); ch |= ImGui::Checkbox("Visible", &e->visible); ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##p", "Find a property...", ed.pSearch, sizeof ed.pSearch); const char* f = ed.pSearch; ImGui::BeginChild("comps", {0, 0});
+        if ((e->get<CScript>() || e->get<CAnimator>() || e->get<CBody>() || e->get<CCharacter>() || e->get<CCloth>()) && !*f) ch |= drives(*e); if (!*f || match("Position Rotation Scale", f)) if (section(PH_ARROWS_OUT_CARDINAL, GREY, "Transform", nullptr, true)) { InspV v(f); v.f("Position", e->pos, false); v.f("Rotation", e->rot, false); v.f("Scale", e->scale, false); ch |= v.changed; }
+        static const ImU32 cc[] = {TEAL, ORANGE, BLUE, GREY, PINK, YELLOW, YELLOW, PURPLE, CORAL, CORAL, BLUE, BLUE, GREEN, C(0x86d96b), PINK, GREY, GREY, GREY, GREY, GREY, GREY, GREY, GREY, TEAL}; for (int n = 0; n < C_COUNT; n++) { static const int ord[C_COUNT] = {C_CLOTH, C_PCG, C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_VFX, C_OCEAN}; int i = ord[n]; if (!e->c[i] || i == C_SCRIPT) continue; bool x = false; if (*f) { AnyV a; a.q = f; e->c[i]->visit(a); if (!a.hit) continue; } if (section(componentIcon(i), cc[i], componentName(i), &x)) { ImGui::PushID(i); if (i == C_ANIMATOR && !*f) { auto an = e->get<CAnimator>(); if (ImGui::Button("Edit Graph")) openGraph(an->graph); ImGui::SameLine(); if (ImGui::Button("Controller")) openCtrl(an->graph.empty() ? "anim/controller.json" : an->graph); if (!an->layers.empty()) { ImGui::SameLine(); textC(DIM, an->state.c_str()); } } if (i == C_CLOTH && !*f) { auto c = e->get<CCloth>(); if (!world.playing) { if (ImGui::Button(c->preview ? PH_PAUSE "  Stop preview" : PH_PLAY "  Preview")) c->preview = !c->preview; tip("Simulate this cloth without playing the level"); ImGui::SameLine(); } if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Reset")) clothReset(*e); int nv, nt, nk; bool z; float cap; clothInfo(*e, nv, nt, nk, z, cap); textC(DIM, (std::to_string(nv) + " points, " + std::to_string(nt) + " triangles drawn" + (z ? ", asleep" : nk ? ", " + std::to_string(nk) + " contacts" : "")).c_str()); if (cap < .98f) { char b[96]; snprintf(b, sizeof b, "Runs at %.0f%% stiffness: raise steps or cell size", cap * 100); textC(YELLOW, b); } }
+            if (i == C_PCG && !*f) { auto pc = e->get<CPCG>(); pcgEnsure(*e); if (ImGui::Button(PH_DICE_SIX "  New seed")) { pc->seed = float(1 + int(std::fmod(now() * 1000., 900000.))); ch = true; } ImGui::SameLine(); if (ImGui::Button(PH_ARROW_CLOCKWISE "  Rebuild")) pcgEnsure(*e, true); textC(DIM, (std::to_string(pc->parts) + " parts, " + std::to_string(pcgTriangles(*pc)) + " triangles").c_str()); } if (i == C_TERRAIN && !*f) { auto tc = e->get<CTerrain>(); terrainEnsure(*e); if (ImGui::Button(PH_DICE_SIX "  New seed")) { tc->seed = float(1 + int(std::fmod(now() * 1000., 900000.))); terrainRegen(*tc); terrainEnsure(*e, true); ch = true; } ImGui::SameLine(); if (ImGui::Button(PH_ARROW_CLOCKWISE "  Regenerate")) { terrainRegen(*tc); terrainEnsure(*e, true); ch = true; } ImGui::SameLine(); if (ImGui::Button("Flatten")) { terrainFlattenAll(*tc, 0); terrainEncode(*tc); terrainEnsure(*e, true); ch = true; } textC(DIM, (std::to_string(tc->tris) + " triangles").c_str()); }
+            InspV v(f); e->c[i]->visit(v); ch |= v.changed; ImGui::PopID(); ImGui::Dummy({0, 1}); } if (x) { world.removeBody(*e); e->c[i].reset(); ch = true; } }
+        for (int pi = 0; pi < (int)e->pcomps.size(); pi++) { auto& pc = e->pcomps[pi]; std::string hdr = std::string(pluginCompName(pc.type)) + " (plugin)"; if (ImGui::CollapsingHeader(hdr.c_str())) { ImGui::PushID(1000 + pi); json sch = json::parse(pluginCompSchema(pc.type), nullptr, false); if (sch.is_array()) for (auto& fd : sch) { std::string nm = fd.value("name", std::string()), tp = fd.value("type", std::string("float")); if (nm.empty() || !pc.fields.is_object()) continue; if (tp == "float" || tp == "int") { float v = pc.fields.value(nm, 0.0); float mn = fd.value("min", -1e9f), mx = fd.value("max", 1e9f); if (ImGui::DragFloat(nm.c_str(), &v, tp == "int" ? 1.f : .01f, mn, mx)) { pc.fields[nm] = tp == "int" ? (double)(int)v : (double)v; ch = true; } } else if (tp == "bool") { bool v = pc.fields.value(nm, false); if (ImGui::Checkbox(nm.c_str(), &v)) { pc.fields[nm] = v; ch = true; } } else if (tp == "string") { std::string v = pc.fields.value(nm, std::string()); ImGui::SetNextItemWidth(150); if (ImGui::InputText(nm.c_str(), &v)) { pc.fields[nm] = v; ch = true; } } else if (tp == "color") { float c4[4] = {1, 1, 1, 1}; if (pc.fields[nm].is_array() && pc.fields[nm].size() >= 3) { c4[0] = pc.fields[nm][0]; c4[1] = pc.fields[nm][1]; c4[2] = pc.fields[nm][2]; } if (ImGui::ColorEdit3(nm.c_str(), c4)) { pc.fields[nm] = {c4[0], c4[1], c4[2]}; ch = true; } } } if (ImGui::Button("Remove component")) { pluginCompRemove(*e, pi); ch = true; pi--; } ImGui::PopID(); } } if (!*f) { ImGui::Dummy({0, 4}); if (ImGui::Button(PH_PLUS "  Add component", {-1, 0})) ImGui::OpenPopup("addc"); if (ImGui::BeginPopup("addc")) { for (int i = 0; i < C_COUNT; i++) if (!e->c[i]) { textC(cc[i], componentIcon(i)); ImGui::SameLine(34); if (ImGui::MenuItem(componentName(i))) { e->c[i] = makeComponent(i); ch = true; } } for (int t = 0; t < pluginCompTypeCount(); t++) if (ImGui::MenuItem(pluginCompName(t))) { pluginCompAdd(*e, t); ch = true; } ImGui::EndPopup(); } } ImGui::EndChild(); ImGui::PopID(); if (ch) commit(); } ImGui::End(); }
+// ---- assets, console, statistics ---------------------------------------------------------------------------
+static void assets() { if (ImGui::Begin(PH_FOLDER_OPEN "  Assets###Assets")) { std::string base = vfs().projectDir; if (ImGui::Button("content")) ed.dir = ""; std::string acc, dirNow = ed.dir; for (auto part : fs::path(dirNow)) { acc = acc.empty() ? part.string() : acc + "/" + part.string(); ImGui::SameLine(0, 5); textC(DIM, "/"); ImGui::SameLine(0, 5); if (ImGui::Button(part.string().c_str())) ed.dir = acc; } float W = ImGui::GetContentRegionMax().x; ImGui::SameLine(std::max(200.f, W - 308)); ImGui::SetNextItemWidth(98); const char* fl[] = {"All", "Levels", "Models", "Textures", "Scripts", "Animation", "Sounds"}; ImGui::Combo("##f", &ed.aFilter, fl, 7); ImGui::SameLine(); ImGui::SetNextItemWidth(164); ImGui::InputTextWithHint("##s", "Search", ed.aSearch, sizeof ed.aSearch); ImGui::SameLine(); if (iconBtn("up", PH_FOLDER, {24, 24}, false)) ed.dir = fs::path(ed.dir).parent_path().string(); tip("Up one folder");
+        ImGui::BeginChild("grid"); struct It { std::string path, name; bool dir; }; static std::vector<It> items; static double next = 0; static std::string key; std::string k = ed.dir + "|" + ed.aSearch + "|" + std::to_string(ed.aFilter); if (now() > next || k != key) { key = k; next = now() + 1; items.clear(); std::error_code ec; bool deep = ed.aSearch[0] || ed.aFilter; auto add = [&](const fs::directory_entry& e) { std::string rel = fs::relative(e.path(), base, ec).generic_string(), n = e.path().filename().string(); bool dir = e.is_directory(); if (ends(n, ".meta.json")) return; /* importer sidecars are not assets */ auto a = atype(n); if (dir ? deep : !a) return; if (ed.aFilter && std::string(a->name) != fl[ed.aFilter]) return; if (match(n, ed.aSearch)) items.push_back({rel, n, dir}); }; if (deep) for (auto& e : fs::recursive_directory_iterator(base, ec)) add(e); else for (auto& e : fs::directory_iterator(fs::path(base) / ed.dir, ec)) add(e); std::sort(items.begin(), items.end(), [](auto& a, auto& b) { return a.dir != b.dir ? a.dir > b.dir : a.name < b.name; }); }
+        float cw = ed.assetSize, x = 0, av = ImGui::GetContentRegionAvail().x; if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) { float wh = ImGui::GetIO().MouseWheel; if (wh) ed.assetSize = std::clamp(ed.assetSize - wh * 14, 54.f, 200.f), cw = ed.assetSize; } auto d = ImGui::GetWindowDrawList(); std::string go; ImGui::Dummy({0, 1}); for (auto& i : items) { if (x + cw > av && x > 0) x = 0; if (x > 0) ImGui::SameLine(0, 13); x += cw + 13; ImGui::PushID(i.path.c_str()); V2 p = ImGui::GetCursorScreenPos(); ImGui::InvisibleButton("c", {cw, cw + 26}); bool h = ImGui::IsItemHovered(); auto a = atype(i.name); ImU32 col = i.dir ? C(0xa8a8ae) : a->col; d->AddRectFilled(p, {p.x + cw, p.y + 76}, h ? cCardBgHover : cCardBg, 6); const char* ic = i.dir ? PH_FOLDER_SIMPLE : a->icon; float th = cw * .8f + 8; bool drew = false;
+        bool vis = ImGui::IsRectVisible(p, {p.x + cw, p.y + cw + 26});
+        if (!drew && !i.dir && vis) { if (auto tid = thumbGet(i.path)) { d->AddImage(tid, {p.x + 3, p.y + 3}, {p.x + cw - 3, p.y + th - 3}); drew = true; } }
+        if (!drew) { V2 t = ui.regular->CalcTextSizeA(30, 1e9f, 0, ic); d->AddText(ui.regular, 30, {p.x + (cw - t.x) / 2, p.y + (th - t.y) / 2 - 4}, col, ic);
+            if (!i.dir && a && std::string(a->ext) == ".bmdl") { static std::map<std::string, std::string> binfo; auto bi = binfo.find(i.path); if (bi == binfo.end()) { std::vector<uint8_t> fb; std::string inf = "model"; if (readFile(i.path, fb) && fb.size() >= 56 && !memcmp(fb.data(), "BMDL", 4)) { uint32_t nv, ni, nj, nc; memcpy(&nv, fb.data() + 8, 4); memcpy(&ni, fb.data() + 12, 4); memcpy(&nj, fb.data() + 24, 4); memcpy(&nc, fb.data() + 28, 4); char bb[96]; snprintf(bb, 96, "%u tris \xc2\xb7 %u joints \xc2\xb7 %u clips", ni / 3, nj, nc); inf = bb; } bi = binfo.emplace(i.path, inf).first; } V2 bt = ui.regular->CalcTextSizeA(11.5f, 1e9f, 0, bi->second.c_str()); d->AddText(ui.regular, 11.5f, {p.x + (cw - bt.x) / 2, p.y + th - 16}, DIM, bi->second.c_str()); } }
+        if (!i.dir) d->AddRectFilled({p.x + 4, p.y + th}, {p.x + cw - 4, p.y + th + 2}, col); V2 n = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, i.name.c_str()); d->PushClipRect(p, {p.x + cw, p.y + th + 26}, true); d->AddText(ui.regular, 12.5f, {p.x + std::max(0.f, (cw - n.x) / 2), p.y + th + 6}, i.path == world.levelPath ? GREEN : TXT, i.name.c_str()); d->PopClipRect(); if (h) { if (n.x > cw) ImGui::SetTooltip("%s", i.name.c_str()); if (ImGui::IsMouseDoubleClicked(0)) go = i.path; } if (!i.dir && ImGui::BeginDragDropSource()) { ImGui::SetDragDropPayload("ASSET", i.path.c_str(), i.path.size() + 1); ImGui::Text("%s %s", ic, i.name.c_str()); ImGui::EndDragDropSource(); } ImGui::PopID(); } if (items.empty()) textC(DIM, "Nothing here."); if (!go.empty()) { if (fs::is_directory(fs::path(base) / go)) ed.dir = go; else openAsset(go); } ImGui::EndChild(); } ImGui::End(); }
+static void console() { if (ImGui::Begin(PH_TERMINAL "  Console###Console")) { const char* lv[] = {"All", "Warnings", "Errors", "Scripts"}; ImGui::SetNextItemWidth(110); ImGui::Combo("##l", &ed.logFilter, lv, 4); ImGui::SameLine(); ImGui::SetNextItemWidth(220); ImGui::InputTextWithHint("##s", "Search", ed.cSearch, sizeof ed.cSearch); ImGui::SameLine(); if (ImGui::Button("Clear")) { std::lock_guard<std::mutex> g(logMutex()); logLines().clear(); } ImGui::SameLine(); ImGui::Checkbox("Follow", &ed.scrollLog); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, V2(8, 2)); ImGui::BeginChild("log"); std::vector<LogLine> L; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) if ((ed.logFilter == 0 || l.level == ed.logFilter) && match(l.text, ed.cSearch)) L.push_back(l); } ImGuiListClipper cl; cl.Begin((int)L.size()); while (cl.Step()) for (int i = cl.DisplayStart; i < cl.DisplayEnd; i++) { auto& l = L[i]; ImU32 c = l.level == 2 ? C(0xff6b5e) : l.level == 1 ? YELLOW : l.level == 3 ? BLUE : C(0xb4b4b8); char t[24]; snprintf(t, 24, "%7.2f", l.time); textC(C(0x55555a), t); ImGui::SameLine(0, 10); textC(c, l.text.c_str()); } if (ed.scrollLog) ImGui::SetScrollHereY(1); ImGui::EndChild(); ImGui::PopStyleVar(); } ImGui::End(); }
+static void statistics() { if (ImGui::Begin(PH_CHART_LINE "  Statistics###Statistics")) { ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, V2(8, 1)); { auto dl = ImGui::GetWindowDrawList(); V2 go = ImGui::GetCursorScreenPos(); float gw = ImGui::GetContentRegionAvail().x, gh = 54; ImGui::Dummy({gw, gh}); dl->AddRectFilled(go, {go.x + gw, go.y + gh}, cChildBg, 4); float mx = 33.f; for (float fv : ed.frameHist) mx = std::max(mx, fv); int nn = (int)ed.frameHist.size(); for (int i2 = 0; i2 < nn; i2++) { float fh = ed.frameHist[i2] / mx * (gh - 6); float fx = go.x + gw - (nn - i2) * (gw / 240.f); dl->AddLine({fx, go.y + gh - fh}, {fx, go.y + gh}, ed.frameHist[i2] > 20.f ? C(0xff6b5e) : GREEN, 1.5f); } ImGui::SetCursorScreenPos({go.x + 6, go.y + 2}); textC(DIM, "frame ms, last 240"); } auto r = [](const char* k, const char* f, auto... a) { textC(DIM, k); ImGui::SameLine(98); ImGui::Text(f, a...); }; r("Frame", "%.0f fps, %.2f ms (worst %.1f ms)", ed.fps, 1000 / std::max(.1f, ed.fps), ed.worstShow); size_t bud = 0, us = gpu.memUsed(&bud); r("GPU memory", "%zu / %zu MB", us >> 20, bud >> 20); r("Entities", "%zu", world.ents.size()); r("Physics", "%d bodies, %d active, %.2f ms", world.stats.bodies, world.stats.active, world.stats.phys); r("GPU", "%.2f ms at %ux%u", gpu.gpuMs, renderer.rw, renderer.rh); r("Drawing", "%d calls, %d objects, %.0fk tris", renderer.stats.draws, renderer.stats.instances, renderer.stats.tris / 1000.f); r("Lights", "%d", renderer.stats.lights); r("Animation", "%.2f ms", world.stats.anim); if (clothStats.cloths) { r("Cloth", "%d of %d, %d points, %.1f ms", clothStats.active, clothStats.cloths, clothStats.verts, clothStats.gpuMs); r("Cloth work", "%d barriers, %d tears", clothStats.barriers, clothStats.tears); } r("Scripts", "%.2f ms", world.stats.script); r("Device", "%s", gpu.gpuName.c_str()); r("GPU type", "%s", gpu.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? "Integrated" : gpu.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "Discrete" : gpu.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU ? "Software (CPU)" : "Virtual/other"); r("Quality", "%s", renderer.quality.mobile ? "Mobile path" : "Desktop path"); r("Upscaling", "%s", fsrModeName(fsrMode())); textC(DIM, "Zones (self-timed; Tracy server for the timeline)"); for (auto& [zn, zs] : zoneStats()) r(zn.c_str(), "%.2f ms avg %.2f max %.2f", zs.last, zs.avg, zs.mx); ImGui::PopStyleVar(); } ImGui::End(); }
+// ---- code editor and animation graph -------------------------------------------------------------------------
+static void codeWin() { if (!ed.codeOpen) return; ImGui::SetNextWindowPos(ed.vpPos + V2(24, 56), ImGuiCond_FirstUseEver); ImGui::SetNextWindowSize({760, 560}, ImGuiCond_FirstUseEver); std::string t = PH_FILE_CODE "  " + ed.codePath + (ed.code != ed.codeSaved ? " *" : "") + "###code"; if (ImGui::Begin(t.c_str(), &ed.codeOpen)) { bool sv = ImGui::Button(PH_FLOPPY_DISK "  Save") || (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false)); if (sv && writeText(ed.codePath, ed.code)) { ed.codeSaved = ed.code; ed.hooks.erase(ed.codePath); if (world.playing) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->path == ed.codePath && s->ref != -2) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i)) { world.script->stop(*e); world.script->start(*e); } } LOGI("saved %s%s", ed.codePath.c_str(), world.playing ? " and reloaded it in the running game" : ""); } ImGui::SameLine(); if (ImGui::Button(PH_ARROW_SQUARE_OUT "  External")) { const char* ce = getenv("BLACK_CODE_EDITOR"); const char* ee = getenv("EDITOR"); std::string cmd = ce && *ce ? ce : ee && *ee ? ee : "code"; std::string fp = vfs().projectDir + "/" + ed.codePath;
+#ifdef _WIN32
+        std::string full = quote(cmd) + " " + quote(fp);
+#else
+        std::string full = (cmd.find(' ') == std::string::npos ? quote(cmd) : cmd) + " " + quote(fp) + " >/dev/null 2>&1 &";
+#endif
+        if (std::system(full.c_str())) LOGW("external editor failed to launch: %s", full.c_str()); else LOGI("opened %s in external editor (%s)", ed.codePath.c_str(), cmd.c_str()); }
+    ImGui::SameLine(); textC(DIM, "Ctrl+S. Reloads live while the game runs."); ImGui::PushFont(ui.mono, 14); ImGui::InputTextMultiline("##c", &ed.code, {-1, -1}, ImGuiInputTextFlags_AllowTabInput); ImGui::PopFont(); } ImGui::End(); }
+struct GNode { const char* id; const char* title; ImU32 c; V2 def; float w, h; int layer; };
+static bool writeTga(const std::string& path, int S, const std::function<void(int,int,uint8_t*)>& px) { std::vector<uint8_t> b; b.resize(18 + S * S * 4); b[2] = 2; b[12] = S & 255; b[13] = S >> 8; b[14] = S & 255; b[15] = S >> 8; b[16] = 32; b[17] = 0x28; for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) px(x, y, &b[18 + (y * S + x) * 4]); return writeText(path, std::string((const char*)b.data(), b.size())); }
+static void sgWin() { if (!ed.sgOpen) return; ImGui::SetNextWindowPos(ed.vpPos + V2(120, 90), ImGuiCond_FirstUseEver); ImGui::SetNextWindowSize({720, 620}, ImGuiCond_FirstUseEver); std::string t = PH_MAGIC_WAND "  Shader graph: " + ed.sgPath + "###sg"; if (ImGui::Begin(t.c_str(), &ed.sgOpen)) {
+    static const char* subs[] = {"satin", "chiffon", "ivory veil", "glitter gold", "skin", "eye", "hair", "cloth.cotton", "cloth.wool", "cloth.silk", "shoe.leather", "shoe.sneaker", "shoe.heel", "foam", "dissolve", "skin.sweat", "skin.dirt", "condensation", "custom"}; std::string sub = ed.sg.value("sub", std::string("custom")); int si = 18; for (int i = 0; i < 18; i++) if (sub == subs[i]) si = i;
+    ImGui::Text("Subgraph preset"); ImGui::SameLine(); ImGui::SetNextItemWidth(180); if (ImGui::BeginCombo("##sub", subs[si])) { for (int i = 0; i < 19; i++) if (ImGui::Selectable(subs[i], i == si)) { ed.sg["sub"] = subs[i]; if (i == 0) { ed.sgBase[0] = .949f; ed.sgBase[1] = .918f; ed.sgBase[2] = .859f; ed.sgAmt = 1; ed.sgRough = .29f; } if (i == 1) { ed.sgBase[0] = .973f; ed.sgBase[1] = .953f; ed.sgBase[2] = .914f; ed.sgAmt = 1; ed.sgRough = .54f; } if (i == 2) { ed.sgBase[0] = .96f; ed.sgBase[1] = .94f; ed.sgBase[2] = .90f; ed.sgAmt = .8f; ed.sgRough = .5f; } if (i == 3) { ed.sgBase[0] = .83f; ed.sgBase[1] = .69f; ed.sgBase[2] = .35f; ed.sgAmt = 1; ed.sgRough = .38f; } if (i == 4) { ed.sgBase[0] = .87f; ed.sgBase[1] = .62f; ed.sgBase[2] = .50f; ed.sgAmt = .85f; ed.sgRough = .55f; } if (i == 5) { ed.sgBase[0] = .48f; ed.sgBase[1] = .30f; ed.sgBase[2] = .10f; ed.sgAmt = 1; ed.sgRough = .12f; } if (i == 6) { ed.sgBase[0] = .14f; ed.sgBase[1] = .10f; ed.sgBase[2] = .07f; ed.sgAmt = 1; ed.sgRough = .38f; } if (i == 7) { ed.sgBase[0] = .58f; ed.sgBase[1] = .52f; ed.sgBase[2] = .44f; ed.sgAmt = .6f; ed.sgRough = .9f; } if (i == 8) { ed.sgBase[0] = .42f; ed.sgBase[1] = .40f; ed.sgBase[2] = .37f; ed.sgAmt = .7f; ed.sgRough = 1; } if (i == 9) { ed.sgBase[0] = .82f; ed.sgBase[1] = .76f; ed.sgBase[2] = .68f; ed.sgAmt = .8f; ed.sgRough = .35f; } if (i == 10) { ed.sgBase[0] = .34f; ed.sgBase[1] = .21f; ed.sgBase[2] = .13f; ed.sgAmt = .9f; ed.sgRough = .5f; } if (i == 11) { ed.sgBase[0] = .85f; ed.sgBase[1] = .85f; ed.sgBase[2] = .86f; ed.sgAmt = .8f; ed.sgRough = .95f; } if (i == 12) { ed.sgBase[0] = .09f; ed.sgBase[1] = .07f; ed.sgBase[2] = .08f; ed.sgAmt = 1; ed.sgRough = .18f; } if (i == 13) { ed.sgBase[0] = .92f; ed.sgBase[1] = .96f; ed.sgBase[2] = .98f; ed.sgAmt = .9f; ed.sgRough = .25f; } if (i == 14) { ed.sgBase[0] = 1.f; ed.sgBase[1] = 1.f; ed.sgBase[2] = 1.f; ed.sgAmt = 1; ed.sgRough = .5f; } if (i == 15) { ed.sgBase[0] = .88f; ed.sgBase[1] = .63f; ed.sgBase[2] = .5f; ed.sgAmt = 1; ed.sgRough = .22f; } if (i == 16) { ed.sgBase[0] = .8f; ed.sgBase[1] = .56f; ed.sgBase[2] = .42f; ed.sgAmt = 1; ed.sgRough = .82f; } if (i == 17) { ed.sgBase[0] = 1.f; ed.sgBase[1] = 1.f; ed.sgBase[2] = 1.f; ed.sgAmt = 1; ed.sgRough = .15f; } } ImGui::EndCombo(); }
+    ImGui::ColorEdit3("Base color", ed.sgBase); ImGui::SliderFloat("Amount (alpha)", &ed.sgAmt, 0, 1); ImGui::SliderFloat("Roughness", &ed.sgRough, .03f, 1);
+    if (ed.sg.contains("subfile")) textC(DIM, ("subgraph inherits from: " + ed.sg.value("subfile", std::string())).c_str());
+    { // node canvas: parameter nodes feeding Output; drag headers, positions persist in the .sg.json "nodes"
+      ImGui::BeginChild("##sgnodes", {0, 296}, true); ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 org = ImGui::GetWindowPos();
+      struct ND { const char* id; float dx, dy; }; static const ND nds[] = {{"base", 12, 12}, {"pattern", 12, 84}, {"rough", 12, 156}, {"amt", 12, 228}, {"out", 452, 120}};
+      const float NW = 196, NH = 56;
+      auto npos = [&](const ND& n) -> ImVec2 { json& nn = ed.sg["nodes"]; if (!nn.is_object()) nn = json::object(); if (!nn.contains(n.id) || !nn[n.id].is_array() || nn[n.id].size() < 2) nn[n.id] = {n.dx, n.dy}; return {nn[n.id][0].get<float>(), nn[n.id][1].get<float>()}; };
+      for (auto& n : nds) { if (std::string(n.id) == "out") continue; ImVec2 a = org + npos(n) + ImVec2{NW, 28}, b = org + npos(nds[4]) + ImVec2{0, 28}; float k = std::max(30.f, (b.x - a.x) * .5f); dl->AddBezierCubic(a, {a.x + k, a.y}, {b.x - k, b.y}, b, IM_COL32(150, 160, 190, 220), 2); }
+      std::string nmNow = ed.sg.value("name", fs::path(ed.sgPath).stem().string());
+      for (auto& n : nds) { ImVec2 p = org + npos(n), q = {p.x + NW, p.y + NH}; bool isOut = std::string(n.id) == "out";
+          dl->AddRectFilled(p, q, IM_COL32(27, 27, 30, 255), 6); dl->AddRectFilled(p, {p.x + NW, p.y + 20}, isOut ? IM_COL32(150, 100, 40, 255) : IM_COL32(52, 92, 140, 255), 6);
+          const char* ttl = n.id == std::string("base") ? "Base color" : n.id == std::string("pattern") ? "Pattern / subgraph" : n.id == std::string("rough") ? "Roughness" : n.id == std::string("amt") ? "Amount" : "Output";
+          dl->AddText(ImGui::GetFont(), 13, {p.x + 8, p.y + 3}, IM_COL32(240, 240, 245, 255), ttl);
+          std::string val = n.id == std::string("base") ? std::to_string(int(ed.sgBase[0] * 255)) + ", " + std::to_string(int(ed.sgBase[1] * 255)) + ", " + std::to_string(int(ed.sgBase[2] * 255)) : n.id == std::string("pattern") ? ed.sg.value("sub", std::string("custom")) : n.id == std::string("rough") ? std::to_string(ed.sgRough) : n.id == std::string("amt") ? std::to_string(ed.sgAmt) : "tex/" + nmNow + ".btex";
+          dl->AddText(ImGui::GetFont(), 13, {p.x + 8, p.y + 28}, IM_COL32(200, 205, 220, 255), val.c_str());
+          if (isOut) { dl->AddRectFilled({p.x + 8, p.y + 46}, {p.x + 40, p.y + 50}, IM_COL32(ed.sgBase[0] * 255, ed.sgBase[1] * 255, ed.sgBase[2] * 255, 255), 2); }
+          ImGui::SetCursorScreenPos(p); std::string bid = std::string("##nd") + n.id; if (ImGui::InvisibleButton(bid.c_str(), {NW, 20}) && ImGui::IsItemActive()) { ImVec2 d = ImGui::GetIO().MouseDelta; json& nn = ed.sg["nodes"]; ImVec2 np = npos(n) + d; nn[n.id] = {np.x, np.y}; } }
+      ImGui::SetCursorScreenPos({org.x, org.y + 296}); ImGui::EndChild(); }
+    textC(DIM, "Bake writes tex/<name>.btex (base color + amount) and tex/<name>_orm.btex (roughness), then the editor reloads them. Attach with the Mesh component's Shader graph field; Fresnel tint amount is its Graph fresnel field.");
+    std::string nm = ed.sg.value("name", fs::path(ed.sgPath).stem().string());
+    if (ImGui::Button(PH_FLOPPY_DISK "  Save graph")) { ed.sg["name"] = nm; ed.sg["base"] = {ed.sgBase[0], ed.sgBase[1], ed.sgBase[2]}; ed.sg["amt"] = std::round(ed.sgAmt * 1000) / 1000.; ed.sg["rough"] = std::round(ed.sgRough * 1000) / 1000.; writeText(ed.sgPath, ed.sg.dump(2)); LOGI("saved shader graph %s", ed.sgPath.c_str()); }
+    ImGui::SameLine();
+    if (ImGui::Button(PH_FIRE "  Bake textures")) { ed.sg["name"] = nm; ed.sg["base"] = {ed.sgBase[0], ed.sgBase[1], ed.sgBase[2]}; ed.sg["amt"] = ed.sgAmt; ed.sg["rough"] = ed.sgRough; writeText(ed.sgPath, ed.sg.dump(2));
+        std::string dir = vfs().projectDir + "/tex/"; const int S = 256; static uint32_t seed = 12345;
+        auto weave = [&](int x, int y) { seed = seed * 1664525u + 1013904223u; float n = ((seed >> 24) & 255) / 255.f - .5f; return 1 + n * .03f + std::sin(x * .39f) * std::sin(y * .39f) * .015f; };
+        std::string patK = ed.sg.value("sub", std::string("custom"));
+        if (ed.sg.contains("subfile") && ed.sg["subfile"].is_string()) { json par = json::parse(readText(vfs().projectDir + "/" + ed.sg["subfile"].get<std::string>()), nullptr, false); if (!par.is_discarded() && par.contains("sub")) patK = par.value("sub", patK); }
+        auto hh = [](int x, int y) { uint32_t n = (uint32_t)(x * 374761393 + y * 668265263); n = (n ^ (n >> 13)) * 1274126177u; return (float)((n ^ (n >> 16)) & 0xffff) / 65535.f; };
+        auto pat = [&](int x, int y) -> float {
+            if (patK == "glitter gold") return 1 + (hh(x, y) - .5f) * .1f + (hh(x / 2, y / 2) > .985f ? .9f : 0.f);
+            if (patK == "skin") return 1 + std::sin(x * .05f) * std::sin(y * .043f) * .06f - (hh(x, y) > .93f ? .13f : 0.f) + (hh(x / 7, y / 7) - .5f) * .08f;
+            if (patK == "eye") { float dx = x - 128.f, dy = y - 128.f, r = std::sqrt(dx * dx + dy * dy), a = std::atan2(dy, dx); return 1 + std::sin(a * 90 + r * .35f) * .16f + (hh(x / 10, y / 10) - .5f) * .12f; }
+            if (patK == "foam") { float b1 = pow(std::max(sin(x * .45f) * sin(y * .5f), 0.f), 2.f), b2 = pow(std::max(sin((x + y) * .33f), 0.f), 3.f); return .72f + b1 * .4f + b2 * .18f + (hh(x, y) - .5f) * .1f; } /* bubble cells: bright domes over darker web, roughness varies for a wet sheen */
+            if (patK == "skin.sweat") return .94f - (hh(x / 3, y / 3) > .78f ? .13f : 0.f) + (hh(x, y) - .5f) * .05f; /* droplet cells: slightly darker, and smoother via ORM rough*w = wet beads */
+            if (patK == "skin.dirt") { float b = hh(x / 9, y / 9) * .6f + hh(x / 3, y / 3) * .4f; float g = std::clamp((b - .5f) / .35f, 0.f, 1.f); return 1.03f - g * .52f + (hh(x, y) - .5f) * .05f; } /* grime blotches darken the skin */
+            if (patK == "condensation") return 1 + (hh(x / 2, y / 2) - .5f) * .12f + (hh(x / 6, y / 6) > .9f ? .18f : 0.f); /* albedo near 1; the droplet alpha (below) does the work */
+            if (patK == "hair") return 1 + std::sin(x * 1.9f + std::sin(y * .05f) * 2.5f) * .14f + (hh(x, y) - .5f) * .08f;
+            if (patK == "cloth.wool") return 1 + (hh(x / 5, y / 5) - .5f) * .3f + (hh(x, y) - .5f) * .2f;
+            if (patK == "cloth.silk") return 1 + std::sin((x + y) * .75f) * .07f + (hh(x / 12, y / 12) - .5f) * .08f;
+            if (patK == "shoe.leather") return 1 + std::sin(x * .3f + std::sin(y * .2f) * 4) * std::sin(y * .26f + std::sin(x * .17f) * 4) * .14f + (hh(x, y) - .5f) * .07f;
+            if (patK == "shoe.sneaker") return ((x % 8 < 2 && y % 8 < 2) ? .8f : 1.f) + std::sin(x * .39f) * std::sin(y * .39f) * .06f + (hh(x, y) - .5f) * .06f;
+            if (patK == "shoe.heel") return 1 + std::sin(x * .021f) * std::sin(y * .017f) * .03f;
+            return weave(x, y); };
+        std::string tga = dir + nm + ".tga"; writeTga(tga, S, [&](int x, int y, uint8_t* p) { float w = pat(x, y); p[0] = uint8_t(std::clamp(ed.sgBase[2] * w, 0.f, 1.f) * 255); p[1] = uint8_t(std::clamp(ed.sgBase[1] * w, 0.f, 1.f) * 255); p[2] = uint8_t(std::clamp(ed.sgBase[0] * w, 0.f, 1.f) * 255); float av = patK == "dissolve" ? (hh(x, y) + hh(x / 2, y / 2)) * .5f : patK == "condensation" ? (std::clamp((hh(x / 3, y / 3) * .65f + hh(x, y) * .35f - .62f) / .3f, 0.f, 1.f) * .9f + .06f) /* droplet alpha: dense beads over a faint frost */ : std::clamp(ed.sgAmt, 0.f, 1.f); p[3] = uint8_t(std::clamp(av, 0.f, 1.f) * 255); }); /* dissolve: per-pixel noise in alpha drives the Mesh Dissolve amount */
+        std::string tgao = dir + nm + "_orm.tga"; writeTga(tgao, S, [&](int x, int y, uint8_t* p) { float w = pat(x, y); p[0] = 255; p[1] = uint8_t(std::clamp(ed.sgRough * w, 0.f, 1.f) * 255); p[2] = 0; p[3] = 255; });
+        std::string cook = binPath("blackcook");
+        int r1 = std::system((quote(cook) + " texture " + quote(tga) + " " + quote(dir + nm + ".btex") + " col 256").c_str());
+        int r2 = std::system((quote(cook) + " texture " + quote(tgao) + " " + quote(dir + nm + "_orm.btex") + " orm 256").c_str());
+        std::error_code ec; fs::remove(tga, ec); fs::remove(tgao, ec);
+        renderer.textureBust("tex/" + nm + ".btex"); renderer.textureBust("tex/" + nm + "_orm.btex");
+        LOGI("baked %s (.btex %s, _orm %s)", nm.c_str(), r1 ? "failed" : "ok", r2 ? "failed" : "ok"); }
+    ImGui::SameLine(); textC(DIM, ("output: tex/" + nm + ".btex").c_str());
+} ImGui::End(); }
+static void dlgWin() { if (!ed.dlgOpen) return; ImGui::SetNextWindowPos(ed.vpPos + V2(80, 70), ImGuiCond_FirstUseEver); ImGui::SetNextWindowSize({860, 620}, ImGuiCond_FirstUseEver); std::string t = PH_FILE_CODE "  Dialogue graph: " + ed.dlgPath + "###dlg"; if (ImGui::Begin(t.c_str(), &ed.dlgOpen)) {
+    if (!ed.dlg.is_object()) ed.dlg = json::object(); if (!ed.dlg.contains("nodes") || !ed.dlg["nodes"].is_object()) ed.dlg["nodes"] = json::object(); if (!ed.dlg.contains("start")) ed.dlg["start"] = "n1";
+    auto& nodes = ed.dlg["nodes"];
+    std::vector<std::string> ids; for (auto& [k, v] : nodes.items()) ids.push_back(k);
+    ImGui::BeginChild("##dlgnodes", {0, 250}, true); ImDrawList* dl = ImGui::GetWindowDrawList(); ImVec2 org = ImGui::GetWindowPos();
+    const float NW = 196, NH = 62;
+    auto npos = [&](const std::string& id, int idx) -> ImVec2 { json& n = nodes[id]; if (!n.contains("_pos") || !n["_pos"].is_array() || n["_pos"].size() < 2) n["_pos"] = {(float)(12 + (idx % 4) * 212), (float)(12 + (idx / 4) * 82)}; return {n["_pos"][0].get<float>(), n["_pos"][1].get<float>()}; };
+    auto idxOf = [&](const std::string& id2) { for (int i = 0; i < (int)ids.size(); i++) if (ids[i] == id2) return i; return -1; };
+    for (auto& id : ids) { json& n = nodes[id]; int ia = idxOf(id);
+        auto linkTo = [&](const std::string& to) { int ib = idxOf(to); if (ib < 0) return; ImVec2 a = org + npos(id, ia) + ImVec2{NW, 20}, b = org + npos(to, ib) + ImVec2{0, 20}; float k = std::max(30.f, std::fabs(b.x - a.x) * .5f); dl->AddBezierCubic(a, {a.x + k, a.y}, {b.x - k, b.y}, b, IM_COL32(150, 160, 190, 220), 2); };
+        if (n.contains("next") && n["next"].is_string()) linkTo(n["next"].get<std::string>()); if (n.contains("choices") && n["choices"].is_array()) for (auto& c : n["choices"]) if (c.is_object() && c.contains("next")) linkTo(c.value("next", std::string())); }
+    for (int ii = 0; ii < (int)ids.size(); ii++) { const std::string& id = ids[ii]; json& n = nodes[id]; ImVec2 p = org + npos(id, ii), q = {p.x + NW, p.y + NH}; bool sel = ed.dlgSel == id;
+        dl->AddRectFilled(p, q, sel ? IM_COL32(48, 52, 66, 255) : IM_COL32(27, 27, 30, 255), 6); dl->AddRect(p, q, sel ? IM_COL32(120, 170, 255, 255) : IM_COL32(70, 72, 86, 255), 6); dl->AddRectFilled(p, {p.x + NW, p.y + 20}, IM_COL32(52, 92, 140, 255), 6);
+        dl->AddText(ImGui::GetFont(), 13, {p.x + 8, p.y + 3}, IM_COL32(240, 240, 245, 255), (id + (id == ed.dlg.value("start", std::string()) ? "  [start]" : "")).c_str());
+        std::string sub = n.value("speaker", std::string()) + ": " + n.value("text", std::string()); if (sub.size() > 27) sub.resize(27); dl->AddText(ImGui::GetFont(), 12, {p.x + 8, p.y + 27}, IM_COL32(200, 205, 220, 255), sub.c_str());
+        ImGui::SetCursorScreenPos(p); if (ImGui::InvisibleButton(("##dn" + id).c_str(), {NW, NH})) ed.dlgSel = id;
+        if (ImGui::IsItemActive()) { ImVec2 d = ImGui::GetIO().MouseDelta; if (d.x || d.y) { ImVec2 np = npos(id, ii) + d; n["_pos"] = {np.x, np.y}; } } }
+    ImGui::SetCursorScreenPos({org.x, org.y + 250}); ImGui::EndChild();
+    static char bSpk[128] = "", bTxt[1024] = "", bVoice[256] = "", bNext[64] = "", bChoices[512] = "", bFx[256] = ""; static std::string lastSel = "\1";
+    if (ed.dlgSel != lastSel) { lastSel = ed.dlgSel; if (nodes.contains(ed.dlgSel)) { json& n = nodes[ed.dlgSel]; auto cp = [&](char* dst, size_t cap, const char* k) { std::string v = n.value(k, std::string()); strncpy(dst, v.c_str(), cap - 1); dst[cap - 1] = 0; }; cp(bSpk, sizeof bSpk, "speaker"); cp(bTxt, sizeof bTxt, "text"); cp(bVoice, sizeof bVoice, "voice"); cp(bNext, sizeof bNext, "next"); cp(bFx, sizeof bFx, "effects"); std::string ch; if (n.contains("choices") && n["choices"].is_array()) for (auto& c : n["choices"]) { if (!ch.empty()) ch += ";"; ch += c.value("text", std::string()) + ">" + c.value("next", std::string()); } strncpy(bChoices, ch.c_str(), sizeof bChoices - 1); bChoices[sizeof bChoices - 1] = 0; } }
+    if (nodes.contains(ed.dlgSel)) { json& sn = nodes[ed.dlgSel];
+        if (ImGui::InputText("Speaker", bSpk, sizeof bSpk)) sn["speaker"] = bSpk;
+        if (ImGui::InputTextMultiline("Text", bTxt, sizeof bTxt, {0, 54})) sn["text"] = bTxt;
+        if (ImGui::InputText("Voice (wav path)", bVoice, sizeof bVoice)) sn["voice"] = bVoice;
+        static const char* EMOS[] = {"neutral", "warm", "happy", "sad", "angry", "fearful"}; int ei = 0; std::string cur = sn.value("emotion", std::string("neutral")); for (int i = 0; i < 6; i++) if (cur == EMOS[i]) ei = i;
+        ImGui::SetNextItemWidth(180); if (ImGui::BeginCombo("Emotion", EMOS[ei])) { for (int i = 0; i < 6; i++) if (ImGui::Selectable(EMOS[i], i == ei)) sn["emotion"] = EMOS[i]; ImGui::EndCombo(); }
+        if (ImGui::InputText("Next node", bNext, sizeof bNext)) sn["next"] = bNext;
+        if (ImGui::InputText("Effects (give:item:n,quest:id,track:kind:t,flag:k=v)", bFx, sizeof bFx)) { if (bFx[0]) sn["effects"] = bFx; else sn.erase("effects"); }
+        if (ImGui::InputText("Choices (label>next; ...)", bChoices, sizeof bChoices)) { json arr = json::array(); std::string cs = bChoices; size_t at = 0; while (at <= cs.size()) { size_t c = cs.find(';', at); std::string part = cs.substr(at, c == std::string::npos ? std::string::npos : c - at); size_t gt = part.find('>'); if (gt != std::string::npos) arr.push_back({{"text", part.substr(0, gt)}, {"next", part.substr(gt + 1)}}); if (c == std::string::npos) break; at = c + 1; } sn["choices"] = arr; }
+        if (ImGui::Button("Set as start")) ed.dlg["start"] = ed.dlgSel;
+        ImGui::SameLine(); if (ImGui::Button("Delete node")) { nodes.erase(ed.dlgSel); ed.dlgSel.clear(); }
+    }
+    if (ImGui::Button(PH_FILE_PLUS "  New node")) { int k = 1; std::string id; do id = "n" + std::to_string(k++); while (nodes.contains(id)); nodes[id] = {{"speaker", ""}, {"text", ""}, {"voice", ""}, {"emotion", "neutral"}, {"next", ""}}; ed.dlgSel = id; }
+    ImGui::SameLine(); if (ImGui::Button(PH_FLOPPY_DISK "  Save dialogue")) { writeText(ed.dlgPath, ed.dlg.dump(2)); LOGI("saved dialogue %s", ed.dlgPath.c_str()); }
+    textC(DIM, "Runtime: dialogue.lua (dlg.play). Voice wav envelope drives anim.face via faceAudio; emotion sets brow.");
+} ImGui::End(); }
+static void graphWin() { if (!ed.graphOpen) return; ImGui::SetNextWindowPos(ed.vpPos + V2(24, 56), ImGuiCond_FirstUseEver); ImGui::SetNextWindowSize({850, 430}, ImGuiCond_FirstUseEver); std::string t = PH_GRAPH "  " + ed.graphPath + "###graph"; if (ImGui::Begin(t.c_str(), &ed.graphOpen)) { CAnimator* an = nullptr; Model* md = nullptr; for (auto& e : world.ents) if (auto a = e->get<CAnimator>(); a && a->graph == ed.graphPath && (!an || isSel(e->id))) { an = a; if (auto m = e->get<CModel>()) md = renderer.model(m->path); } bool ch = false; if (ImGui::Button(PH_FLOPPY_DISK "  Save")) { writeText(ed.graphPath, ed.graph.dump(2)); LOGI("saved %s", ed.graphPath.c_str()); } ImGui::SameLine(); textC(DIM, an ? "Weights are live from the character in the level." : "No character in this level uses this graph."); ImGui::PushStyleColor(ImGuiCol_ChildBg, cChildBg); ImGui::BeginChild("cv", {0, 0}, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); auto d = ImGui::GetWindowDrawList(); V2 o = ImGui::GetWindowPos(), s = ImGui::GetWindowSize(); for (float x = 0; x < s.x; x += 24) for (float y = 0; y < s.y; y += 24) d->AddRectFilled({o.x + x, o.y + y}, {o.x + x + 1.5f, o.y + y + 1.5f}, cCanvasDot);
+        auto& loco = ed.graph["locomotion"]; if (!loco.is_object()) loco = json::object(); static const GNode ns[] = {{"idle", "Idle", BLUE, {16, 14}, 178, 78, 0}, {"walk", "Walk", BLUE, {16, 112}, 178, 104, 1}, {"run", "Run", BLUE, {16, 236}, 178, 104, 2}, {"blend", "Speed blend", GREEN, {250, 112}, 170, 62, -1}, {"air", "In the air", ORANGE, {250, 236}, 170, 78, 3}, {"aim", "Aim and recoil", PURPLE, {472, 112}, 160, 62, -2}, {"feet", "Foot IK", PINK, {472, 220}, 168, 62, -3}, {"out", "Pose", TXT, {690, 150}, 100, 32, -4}}; auto pos = [&](const GNode& n) { V2 p = n.def; if (ed.graph.contains("ui") && ed.graph["ui"].contains(n.id)) p = {ed.graph["ui"][n.id][0], ed.graph["ui"][n.id][1]}; return V2{o.x + p.x, o.y + p.y}; }; auto wt = [&](int l) { return an && l >= 0 && l < (int)an->layers.size() ? an->layers[l].weight : 0.f; };
+        auto link = [&](int a, int b, float w) { V2 p = pos(ns[a]), q = pos(ns[b]); p = {p.x + ns[a].w, p.y + 15}; q = {q.x, q.y + 15}; float k = std::max(30.f, std::fabs(q.x - p.x) * .5f); d->AddBezierCubic(p, {p.x + k, p.y}, {q.x - k, q.y}, q, w > .02f ? C(0x9fd668, .35f + .65f * w) : C(0x4a4a50), 1.5f + w * 2); d->AddCircleFilled(p, 4, C(0x8a8a90)); d->AddCircleFilled(q, 4, C(0x8a8a90)); }; float on = an ? 1.f : 0.f; link(0, 3, wt(0)); link(1, 3, wt(1)); link(2, 3, wt(2)); link(3, 5, on * (1 - wt(3))); link(4, 5, wt(3)); link(5, 6, on); link(6, 7, on);
+        for (int i = 0; i < 8; i++) { auto& n = ns[i]; V2 p = pos(n); d->AddRectFilled(p, {p.x + n.w, p.y + n.h}, C(0x1b1b1e), 7); d->AddRectFilled(p, {p.x + n.w, p.y + 28}, C(0x28282c), 7, ImDrawFlags_RoundCornersTop); d->AddRectFilled({p.x, p.y + 27}, {p.x + n.w, p.y + 29}, n.c); d->AddText(ui.semi, 14, {p.x + 10, p.y + 6}, TXT, n.title); ImGui::PushID(i); ImGui::SetCursorScreenPos(p); ImGui::InvisibleButton("mv", {n.w, 27}); if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 2)) { auto dl = ImGui::GetIO().MouseDelta; ed.graph["ui"][n.id] = {p.x - o.x + dl.x, p.y - o.y + dl.y}; } auto put = [&](float y) { ImGui::SetCursorScreenPos({p.x + 10, p.y + y}); ImGui::SetNextItemWidth(n.w - 20); }; char b[64] = "";
+            if (n.layer >= 0) { json& st = i == 4 ? ed.graph["air"] : loco[n.id]; if (!st.is_object()) st = json::object(); std::string cl = st.value("clip", std::string(i == 4 ? "run" : n.id)); put(36); if (ImGui::BeginCombo("##c", cl.c_str())) { if (md) for (auto& c : md->clips) if (ImGui::Selectable(c.name.c_str(), c.name == cl)) { st["clip"] = c.name; ch = true; } ImGui::EndCombo(); } if (i == 1 || i == 2) { float v = st.value("speed", i == 1 ? 1.5f : 4.4f); put(62); if (ImGui::DragFloat("##s", &v, .01f, .1f, 12, "%.2f m/s")) { st["speed"] = v; ch = true; } } float w = wt(n.layer), y = p.y + n.h - 9; d->AddRectFilled({p.x + 10, y}, {p.x + n.w - 10, y + 3}, C(0x2e2e33), 2); d->AddRectFilled({p.x + 10, y}, {p.x + 10 + (n.w - 20) * w, y + 3}, GREEN, 2); } else if (i == 3) snprintf(b, 64, "%.2f m/s", an ? std::sqrt(an->sF * an->sF + an->sR * an->sR) : 0.f); else if (i == 5) snprintf(b, 64, "Weight  %.2f", an ? an->aimW : 0.f); else if (i == 6) snprintf(b, 64, "Plants feet on ground"); d->AddText({p.x + 10, p.y + 36}, DIM, b); ImGui::PopID(); } if (ch) for (auto& e : world.ents) if (auto a = e->get<CAnimator>(); a && a->graph == ed.graphPath) a->g = ed.graph; ImGui::EndChild(); ImGui::PopStyleColor(); } ImGui::End(); }
+// ---- commands, title bar, menus --------------------------------------------------------------------------------
+struct Cmd { std::string icon, name, key; std::function<void()> run; };
+static std::vector<Cmd> commands() { std::vector<Cmd> c = {{PH_PLAY, world.playing ? "Stop" : "Play", "Ctrl+P", [] { world.playing ? stopPlay() : startPlay(); }}, {PH_APP_WINDOW, "Play in its own window", "", playWindow}, {PH_FLOPPY_DISK, "Save level", "Ctrl+S", [] { save(world.levelPath); }}, {PH_ANDROID_LOGO, "Build Android APK", "", [] { android("all"); }}, {PH_GEAR, "Project settings", "", [] { pjSync(); ed.projOpen = true; }}, {PH_GEAR, "Preferences", "", [] { ed.prefsOpen = true; }}, {PH_GRADUATION_CAP, "Getting started", "", [] { ed.tutOpen = true; }}, {PH_MAGIC_WAND, "Engine AI assistant", "", [] { ed.aiOpen = true; }}, {PH_PERSON, "Face graph", "", [] { openFace("face/greeting.face.json"); }}, {PH_GRAPH, "Animation controller", "", [] { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); }}, {PH_GEAR, "Build profiles", "", [] { ed.bpOpen = true; }}, {PH_ARROW_U_UP_LEFT, "Undo", "Ctrl+Z", [] { undo(-1); }}, {PH_ARROW_U_UP_RIGHT, "Redo", "Ctrl+Y", [] { undo(1); }}, {PH_CROSSHAIR, "Focus selection", "F", focus}, {PH_DOWNLOAD_SIMPLE, "Import a model", "", [] { ed.importOpen = true; }}}; for (int i = 0; i < 18; i++) c.push_back({PH_PLUS, std::string("Create ") + CREATE[i], "", [i] { create(i); }}); return c; }
+static void vsWin() {
+    if (!ed.vsOpen) return;
+    ImGui::SetNextWindowPos(ed.vpPos + V2(140, 120), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({640, 500}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Visual Script Debugger", &ed.vsOpen)) { ImGui::End(); return; }
+    ImGui::SetNextItemWidth(320); ImGui::InputText("Graph", &ed.vsPath);
+    ImGui::SameLine(); if (ImGui::Button("Open")) openVs(ed.vsPath);
+    if (ImGui::Button(vsdbgBreakMode() ? "Continue" : "Break mode")) vsdbgSetBreakMode(!vsdbgBreakMode());
+    ImGui::SameLine(); if (ImGui::Button("Step")) vsdbgStep();
+    ImGui::SameLine(); if (ImGui::Button("Clear trace")) vsdbgClear();
+    if (!world.playing) textC(YELLOW, "Play the scene to debug a running vscript.lua graph; click [ ] to toggle breakpoints.");
+    ImGui::Separator();
+    if (ed.vs.is_object() && ed.vs.contains("nodes") && ed.vs["nodes"].is_object()) {
+        ImGui::BeginChild("vsnodes", {0, 150});
+        for (auto& [id, n] : ed.vs["nodes"].items()) {
+            ImGui::PushID(id.c_str());
+            bool brk = vsdbgIsBreak(id);
+            if (ImGui::Button(brk ? "[x]" : "[ ]", {34, 0})) vsdbgSetBreak(id, !brk);
+            ImGui::SameLine();
+            std::string ty = n.is_object() ? n.value("type", std::string("?")) : "?";
+            std::string lbl = n.is_object() ? n.value("text", std::string("")) : "";
+            ImGui::Text("%s  %s %s", id.c_str(), ty.c_str(), lbl.c_str());
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+    }
+    ImGui::SeparatorText("Trace");
+    ImGui::BeginChild("vstrace");
+    for (auto& msg : vsdbgTrace()) textC(TXT, msg.c_str());
+    if (ed.scrollLog) ImGui::SetScrollHereY(1);
+    ImGui::EndChild();
+    ImGui::End();
+}
+static void bpSyncBuffers() { if (ed.profiles.empty()) return; auto& p = ed.profiles[ed.bpSel]; snprintf(ed.bpName, sizeof ed.bpName, "%s", p.name.c_str()); snprintf(ed.bpDefines, sizeof ed.bpDefines, "%s", p.defines.c_str()); snprintf(ed.bpInputmap, sizeof ed.bpInputmap, "%s", p.inputmap.c_str()); ed.bpSynced = true; }
+static void bpWin() {
+    if (!ed.bpOpen) return;
+    if (!ed.bpLoaded) { bpLoadProfiles(); bpSyncBuffers(); }
+    if (ed.profiles.empty()) return;
+    ed.bpSel = std::clamp(ed.bpSel, 0, (int)ed.profiles.size() - 1);
+    if (!ed.bpSynced) bpSyncBuffers();
+    ImGui::SetNextWindowPos(ed.vpPos + V2(170, 100), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({780, 660}, ImGuiCond_FirstUseEver);
+    std::string t = PH_GEAR "  Build profiles###bp";
+    if (ImGui::Begin(t.c_str(), &ed.bpOpen)) {
+        auto& p = ed.profiles[ed.bpSel];
+        ImGui::BeginChild("bplist", {0, 112}, true);
+        for (int i = 0; i < (int)ed.profiles.size(); i++) { auto& pr = ed.profiles[i]; std::string label = pr.name + "   ·   " + BP_PLATFORMS[pr.platform] + (pr.mainMenu ? "   ·   menu" : ""); if (ImGui::Selectable(label.c_str(), i == ed.bpSel)) { ed.bpSel = i; bpSyncBuffers(); } }
+        ImGui::EndChild();
+        if (ImGui::Button(PH_PLUS "  New profile")) { BPProfile np; np.scenes = p.scenes.empty() ? std::vector<std::string>{project.startLevel} : p.scenes; np.platform = p.platform; np.quality = p.quality; np.defines = p.defines; np.inputmap = p.inputmap; np.mainMenu = p.mainMenu; ed.profiles.push_back(np); ed.bpSel = (int)ed.profiles.size() - 1; bpSyncBuffers(); }
+        ImGui::SameLine(); if (ImGui::Button(PH_COPY "  Duplicate")) { BPProfile cp = p; cp.name += " copy"; ed.profiles.insert(ed.profiles.begin() + ed.bpSel + 1, cp); ed.bpSel++; bpSyncBuffers(); }
+        ImGui::SameLine(); if (ImGui::Button(PH_TRASH "  Delete") && ed.profiles.size() > 1) { ed.profiles.erase(ed.profiles.begin() + ed.bpSel); ed.bpSel = std::clamp(ed.bpSel, 0, (int)ed.profiles.size() - 1); bpSyncBuffers(); }
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(300); if (ImGui::InputText("Name", ed.bpName, sizeof ed.bpName)) p.name = ed.bpName;
+        ImGui::SetNextItemWidth(300); if (ImGui::BeginCombo("Platform", BP_PLATFORMS[p.platform])) { for (int i = 0; i < 4; i++) if (ImGui::Selectable(BP_PLATFORMS[i], i == p.platform)) p.platform = i; ImGui::EndCombo(); }
+        ImGui::SetNextItemWidth(300); if (ImGui::BeginCombo("Quality preset", BP_QUALITIES[p.quality])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(BP_QUALITIES[i], i == p.quality)) p.quality = i; ImGui::EndCombo(); }
+        ImGui::SameLine(); textC(DIM, "(player settings — Auto uses engine defaults)");
+        ImGui::Checkbox("Main menu at boot (menu shell with Play + scene list)", &p.mainMenu);
+        ImGui::SeparatorText("Scenes — first one is the boot scene");
+        for (int i = 0; i < (int)p.scenes.size(); i++) {
+            ImGui::PushID(i);
+            if (i == 0) { ImGui::TextUnformatted(PH_STAR); ImGui::SameLine(); } else { ImGui::Dummy({16, 0}); ImGui::SameLine(); }
+            std::string sc = p.scenes[i]; bool miss = !fs::exists(fs::path(vfs().projectDir) / sc);
+            ImGui::TextUnformatted(sc.c_str());
+            if (miss) { ImGui::SameLine(); ImGui::TextColored(ImVec4(.9f, .55f, .3f, 1), "(missing)"); }
+            ImGui::SameLine(); ImGui::SetCursorPosX(std::max(ImGui::GetWindowWidth() - 104.f, 60.f));
+            if (i > 0 && iconBtn("up", PH_CARET_UP, {28, 20}, false)) std::swap(p.scenes[i], p.scenes[i - 1]);
+            ImGui::SameLine(); if (i + 1 < (int)p.scenes.size() && iconBtn("dn", PH_CARET_DOWN, {28, 20}, false)) std::swap(p.scenes[i], p.scenes[i + 1]);
+            ImGui::SameLine(); if (iconBtn("rm", PH_X, {28, 20}, false)) { p.scenes.erase(p.scenes.begin() + i); ImGui::PopID(); break; }
+            ImGui::PopID();
+        }
+        ImGui::SetNextItemWidth(340); ImGui::InputTextWithHint("##scene", "levels/harbour.blevel", ed.bpScene, sizeof ed.bpScene);
+        ImGui::SameLine(); if (ImGui::Button(PH_PLUS "  Add scene") && ed.bpScene[0]) { p.scenes.push_back(ed.bpScene); ed.bpScene[0] = 0; }
+        ImGui::SeparatorText("Scripting / input");
+        ImGui::SetNextItemWidth(430); if (ImGui::InputTextWithHint("Defines", "SHIPPING;DEBUG_HUD", ed.bpDefines, sizeof ed.bpDefines)) p.defines = ed.bpDefines;
+        ImGui::SameLine(); if (ImGui::Button("Input actions...")) ed.inputOpen = true;
+        ImGui::SetNextItemWidth(340); if (ImGui::InputText("Inputmap file", ed.bpInputmap, sizeof ed.bpInputmap)) p.inputmap = ed.bpInputmap;
+        textC(DIM, "Defines separated by ; or , — query in Lua: game.define(\"SHIPPING\"), game.defines(), game.preset().");
+        textC(DIM, "Inputmap file is relative to content/ (default inputmap.json).");
+        ImGui::Separator();
+        if (ImGui::Button(PH_FLOPPY_DISK "  Apply to project")) { bpApplyProfile(p); bpSaveProfiles(); }
+        ImGui::SameLine(); if (ImGui::Button(PH_PLAY "  Build")) { if (ed.task) LOGW("a task is already running"); else bpBuild(p); }
+        ImGui::SameLine(); if (ImGui::Button(PH_FILE_CODE "  Write build script")) { std::string sp = bpWriteScript(p); LOGI("build script written: %s", sp.c_str()); }
+        if (ed.task) { ImGui::SameLine(); ImGui::TextDisabled("running: %s...", ed.taskName.c_str()); }
+        textC(DIM, "Apply writes black.project.json (boot scene, quality, defines, inputmap, main menu) — the player boots with these settings.");
+        textC(DIM, "Build uses the configured engine build dir (build/<preset> or ~/build/<preset>) and streams output to the Console. Android runs blackdroid (build + package APK).");
+    }
+    ImGui::End();
+}
+static void palette() { if (ed.palOpen) { ImGui::OpenPopup("pal"); ed.palOpen = false; ed.palette[0] = 0; ed.palSel = 0; } auto vp = ImGui::GetMainViewport(); if (!ImGui::IsPopupOpen("pal")) return; ImGui::SetNextWindowPos({vp->Pos.x + vp->Size.x / 2 - 260, vp->Pos.y + 90}); ImGui::SetNextWindowSize({520, 400}); if (!ImGui::BeginPopup("pal", ImGuiWindowFlags_NoMove)) return; if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere(); ImGui::SetNextItemWidth(-1); if (ImGui::InputTextWithHint("##q", "Search entities, assets and commands", ed.palette, sizeof ed.palette)) ed.palSel = 0; std::vector<Cmd> r; for (auto& c : commands()) if (match(c.name, ed.palette)) r.push_back(c);
+    if (ed.palette[0]) { for (auto& e : world.ents) if (match(e->name, ed.palette) && r.size() < 60) { int id = e->id; auto L = lookOf(*e); r.push_back({L.icon, e->name, L.note, [id] { ed.sel = {id}; ed.scrollTo = id; focus(); }}); } std::error_code ec; for (auto& f : fs::recursive_directory_iterator(vfs().projectDir, ec)) { std::string n = f.path().filename().string(); auto a = atype(n); if (a && match(n, ed.palette) && r.size() < 90) { std::string rel = fs::relative(f.path(), vfs().projectDir, ec).generic_string(); r.push_back({a->icon, n, a->name, [rel] { openAsset(rel); }}); } } } if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) ed.palSel++; if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) ed.palSel--; ed.palSel = std::clamp(ed.palSel, 0, std::max(0, (int)r.size() - 1)); bool ent = ImGui::IsKeyPressed(ImGuiKey_Enter); std::function<void()> go;
+    ImGui::BeginChild("res"); for (int i = 0; i < (int)r.size(); i++) { ImGui::PushID(i); V2 p = ImGui::GetCursorScreenPos(); float w = ImGui::GetContentRegionAvail().x; if (ImGui::Selectable("##r", i == ed.palSel, 0, {0, 22}) || (ent && i == ed.palSel)) go = r[i].run; auto d = ImGui::GetWindowDrawList(); d->AddText({p.x + 8, p.y + 3}, C(0xa8a8ae), r[i].icon.c_str()); d->AddText({p.x + 34, p.y + 3}, TXT, r[i].name.c_str()); d->AddText({p.x + w - ImGui::CalcTextSize(r[i].key.c_str()).x - 8, p.y + 3}, DIM, r[i].key.c_str()); ImGui::PopID(); } ImGui::EndChild(); if (go || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup(); ImGui::EndPopup(); if (go) go(); }
+// Closing with unsaved work asks first, however the window is closed.
+static void confirmDialog() {
+    if (ed.confirmOpen && !ImGui::IsPopupOpen("Switch scene?")) ImGui::OpenPopup("Switch scene?");
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {.5f, .5f});
+    if (ImGui::BeginPopupModal("Switch scene?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        bool rec = ed.confirmKind == "recover"; if (rec) ImGui::Text("A newer autosave backup exists for %s.", world.levelPath.c_str()); else ImGui::Text("Save changes to %s first?", world.levelPath.c_str());
+        textC(DIM, rec ? "Restore the backup, or discard it and keep the saved scene." : ed.confirmKind == "new" ? "You are starting a new scene." : "You are opening another scene.");
+        ImGui::Dummy({0, 6});
+        if (ImGui::Button(rec ? "Restore autosave" : "Save and continue", {150, 0})) { confirmScene(true); ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button(rec ? "Discard backup" : "Don't save", {110, 0})) { confirmScene(false); ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", {90, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { ed.confirmOpen = false; ed.confirmKind.clear(); ed.confirmPath.clear(); ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup();
+    }
+}
+static void quitDialog() { if (glfwWindowShouldClose(ed.win)) { glfwSetWindowShouldClose(ed.win, 0); ed.quit = true; } if (ed.quit && !ed.dirty) { ed.leave = true; return; } if (ed.quit) { ed.quit = false; ImGui::OpenPopup("Save changes?"); } ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {.5f, .5f}); if (ImGui::BeginPopupModal("Save changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) { ImGui::Text("%s has changes that are not saved.", world.levelPath.c_str()); if (world.playing) textC(DIM, "The game is stopped before saving."); ImGui::Dummy({0, 6}); if (ImGui::Button("Save", {96, 0})) { if (world.playing) stopPlay(); save(world.levelPath); ed.leave = !ed.dirty; ImGui::CloseCurrentPopup(); } ImGui::SameLine(); if (ImGui::Button("Don't save", {96, 0})) { ed.leave = true; ImGui::CloseCurrentPopup(); } ImGui::SameLine(); if (ImGui::Button("Cancel", {96, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup(); ImGui::EndPopup(); } }
+#ifndef __APPLE__
+static const float TITLE = 28; // the editor draws its own window chrome so it looks the same on every desktop
+static void titleBar(float w) { auto d = ImGui::GetWindowDrawList(); V2 p = ImGui::GetWindowPos(); d->AddRectFilled(p, {p.x + w, p.y + TITLE}, world.playing ? (ed.theme ? C(0xcfe0f2) : C(0x24344d)) : cTitleBar); ImU32 cs[] = {C(0xff5f57), C(0xfebc2e), C(0x28c840)}; bool act = glfwGetWindowAttrib(ed.win, GLFW_FOCUSED), big = glfwGetWindowAttrib(ed.win, GLFW_MAXIMIZED); auto mp = ImGui::GetIO().MousePos; bool over = mp.x >= p.x + 4 && mp.x < p.x + 62 && mp.y >= p.y && mp.y < p.y + TITLE; static const char* tip[] = {"Close", "Minimize", "Maximize"}; for (int i = 0; i < 3; i++) { V2 c{p.x + 14 + i * 19.f, p.y + 14}; d->AddCircleFilled(c, 5.8f, act || over ? cs[i] : C(0x4a4c4c));
+        if (over) { ImU32 k = C(0x000000, .62f); float r = 2.6f; if (i == 0) d->AddLine({c.x - r, c.y - r}, {c.x + r, c.y + r}, k, 1.3f), d->AddLine({c.x - r, c.y + r}, {c.x + r, c.y - r}, k, 1.3f); if (i == 1 || i == 2) d->AddLine({c.x - 3.2f, c.y}, {c.x + 3.2f, c.y}, k, 1.5f); if (i == 2 && !big) d->AddLine({c.x, c.y - 3.2f}, {c.x, c.y + 3.2f}, k, 1.5f); } ImGui::SetCursorScreenPos({c.x - 8, c.y - 8}); ImGui::PushID(i); if (ImGui::InvisibleButton("tl", {16, 16})) { if (i == 0) ed.quit = true; if (i == 1) glfwIconifyWindow(ed.win); if (i == 2) glfwGetWindowAttrib(ed.win, GLFW_MAXIMIZED) ? glfwRestoreWindow(ed.win) : glfwMaximizeWindow(ed.win); } if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", i == 2 && big ? "Restore" : tip[i]); ImGui::PopID(); } std::string t = project.name + " - " + world.levelPath + (ed.dirty ? " *" : "") + " - Black Editor"; d->AddText(ui.semi, 13.5f, {p.x + 70, p.y + 6}, cTitleText, t.c_str()); ImGui::SetCursorScreenPos({p.x + 70, p.y}); ImGui::InvisibleButton("drag", {w - 70, TITLE}); if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) big ? glfwRestoreWindow(ed.win) : glfwMaximizeWindow(ed.win); static double gx, gy; if (ImGui::IsItemActivated()) glfwGetCursorPos(ed.win, &gx, &gy); if (ImGui::IsItemActive()) { double x, y; int wx, wy; glfwGetCursorPos(ed.win, &x, &y); glfwGetWindowPos(ed.win, &wx, &wy); if (x != gx || y != gy) glfwSetWindowPos(ed.win, wx + int(x - gx), wy + int(y - gy)); } }
+static void resizeEdges(int w, int h) { static int mode = 0; auto& io = ImGui::GetIO(); if (uiInputCaptured) return; bool r = io.MousePos.x > w - 5 && io.MousePos.x <= w, b = io.MousePos.y > h - 5 && io.MousePos.y <= h; int m = (r ? 1 : 0) | (b ? 2 : 0), k = mode ? mode : m; if (k) ImGui::SetMouseCursor(k == 3 ? ImGuiMouseCursor_ResizeNWSE : k == 1 ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS); if (ImGui::IsMouseClicked(0)) mode = m; if (!ImGui::IsMouseDown(0)) mode = 0; if (mode) { int ww, hh; glfwGetWindowSize(ed.win, &ww, &hh); int nw = mode & 1 ? std::max(960, (int)io.MousePos.x + 1) : ww, nh = mode & 2 ? std::max(560, (int)io.MousePos.y + 1) : hh; if (nw != ww || nh != hh) glfwSetWindowSize(ed.win, nw, nh); } }
+#else
+static const float TITLE = 0; static void titleBar(float) {} static void resizeEdges(int, int) {}
+#endif
+
+// ---- layout presets, undo history, camera bookmarks (Jasper-style editor systems) ----
+static std::string layoutDir() { return projectRoot() + "/.blackeditor/layouts"; }
+static std::string filteredIni() { size_t sz = 0; const char* p = ImGui::SaveIniSettingsToMemory(&sz); std::string ini(p ? p : "", sz); /* 1.93: buffer owned by the ImGui context - do not free */ std::string out; bool skip = false; std::istringstream ss(ini); std::string line; while (std::getline(ss, line)) { if (!line.empty() && line[0] == '[') skip = line.find("###") != std::string::npos; if (!skip) { out += line; out += '\n'; } } return out; }
+static std::string layoutIniHash() { std::string s2 = filteredIni(); unsigned long long h = 1469598103934665603ULL; for (unsigned char c : s2) { h ^= c; h *= 1099511628211ULL; } char b[32]; snprintf(b, sizeof b, "%llx", h); return b; }
+static void saveLayoutPreset(const std::string& name) { std::error_code ec; fs::create_directories(layoutDir(), ec); std::string fn; for (char c : name) fn += ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') ? c : '_'; if (fn.empty()) fn = "Layout"; json j; j["name"] = name; j["ini"] = filteredIni(); j["variant"] = ed.layoutVariant; j["panels"] = {{"Hierarchy", ed.showHierarchy}, {"Inspector", ed.showInspector}, {"Assets", ed.showAssets}, {"Console", ed.showConsole}, {"Statistics", ed.showStats}}; writeText(layoutDir() + "/" + fn + ".layout.json", j.dump(2)); ed.layoutName = name; ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; LOGI("saved layout preset %s", name.c_str()); }
+static void applyLayoutNow(const std::string& name, const std::string& ini, const json& panels, int variant) { if (!ini.empty()) { ImGui::LoadIniSettingsFromMemory(ini.c_str(), ini.size()); ed.laid = true; } else { ed.layoutVariant = variant; ed.laid = false; ed.layoutBase.clear(); }
+    if (panels.is_object()) { ed.showHierarchy = panels.value("Hierarchy", true); ed.showInspector = panels.value("Inspector", true); ed.showAssets = panels.value("Assets", true); ed.showConsole = panels.value("Console", true); ed.showStats = panels.value("Statistics", true); }
+    ed.layoutName = name; ed.layoutDirty = false; if (!ini.empty()) ed.layoutBase = layoutIniHash(); }
+static void applyLayoutPreset(const std::string& name, const std::string& ini, const json& panels, int variant) { if (ed.layoutDirty && name != ed.layoutName && !ini.empty()) { ed.layoutConfirm = true; ed.layoutPendingName = name; ed.layoutPendingIni = ini; ed.layoutPendingPanels = panels; ed.layoutVariant = variant; return; } applyLayoutNow(name, ini, panels, variant); }
+static void layoutMenu() { if (ImGui::MenuItem("  Default")) applyLayoutPreset("Default", "", json(), 0); if (ImGui::MenuItem("  Wide")) applyLayoutPreset("Wide", "", json(), 1); if (ImGui::MenuItem("  Compact (no Statistics)")) { ed.showStats = false; applyLayoutPreset("Compact", "", json(), 0); }
+    ImGui::Separator(); ImGui::TextDisabled("  Saved presets");
+    std::error_code ec; if (fs::exists(layoutDir(), ec)) { std::vector<std::string> files; for (auto& f : fs::directory_iterator(layoutDir(), ec)) if (f.path().extension() == ".json") files.push_back(f.path().string()); std::sort(files.begin(), files.end());
+        for (auto& fp : files) { json j = json::parse(bpReadAbs(fp), nullptr, false); if (!j.is_object()) continue; std::string nm = j.value("name", std::string("Layout")); if (ImGui::MenuItem(("  " + nm).c_str())) applyLayoutPreset(nm, j.value("ini", std::string()), j.value("panels", json()), j.value("variant", 0)); } }
+    ImGui::Separator(); ImGui::SetNextItemWidth(150); ImGui::InputTextWithHint("##lname", "Preset name", ed.layoutNameBuf, sizeof ed.layoutNameBuf); ImGui::SameLine(); if (ImGui::MenuItem("Save current")) saveLayoutPreset(ed.layoutNameBuf[0] ? std::string(ed.layoutNameBuf) : ed.layoutName); }
+static void undoWin() { if (!ed.undoOpen) return; ImGui::SetNextWindowSize({380, 420}, ImGuiCond_FirstUseEver); if (!ImGui::Begin(PH_CLOCK_COUNTER_CLOCKWISE "  Undo History###undo", &ed.undoOpen)) { ImGui::End(); return; }
+    if (ImGui::Button(PH_ARROW_U_UP_LEFT "  Undo")) undo(-1); ImGui::SameLine(); if (ImGui::Button(PH_ARROW_U_UP_RIGHT "  Redo")) undo(1);
+    ImGui::Separator(); ImGui::BeginChild("hist", {0, 0});
+    for (int i = (int)ed.hist.size() - 1; i >= 0; i--) { char b[128]; snprintf(b, sizeof b, "#%d  %zu KB%s", i, ed.hist[i].size() / 1024, i == ed.hi ? "  <- current" : ""); if (ImGui::Selectable(b, i == ed.hi)) { while (ed.hi > i) undo(-1); while (ed.hi < i) undo(1); } }
+    ImGui::EndChild(); ImGui::End(); }
+static void bkWin() { if (!ed.bkOpen) return; ImGui::SetNextWindowSize({380, 320}, ImGuiCond_FirstUseEver); if (!ImGui::Begin(PH_BOOKMARK "  Bookmarks###bk", &ed.bkOpen)) { ImGui::End(); return; }
+    textC(DIM, "Ctrl+1..4 jump to a bookmark. Saved in editor preferences.");
+    if (ImGui::Button(PH_BOOKMARK "  Bookmark current camera")) { char b[64]; snprintf(b, sizeof b, "Bookmark %zu", ed.bk.size() + 1); ed.bk.push_back({b, ed.cam}); prefsSave(); }
+    ImGui::Separator();
+    for (int i = 0; i < (int)ed.bk.size(); i++) { ImGui::PushID(i); if (ImGui::Button("Go")) ed.cam = ed.bk[i].second; ImGui::SameLine(); ImGui::TextUnformatted(ed.bk[i].first.c_str()); ImGui::SameLine(); char tb[32]; snprintf(tb, sizeof tb, "Delete##%d", i); if (ImGui::Button(tb)) { ed.bk.erase(ed.bk.begin() + i); prefsSave(); ImGui::PopID(); break; } ImGui::PopID(); }
+    ImGui::End(); }
+static void layoutWin() { if (!ed.layoutConfirm) return; if (!ImGui::IsPopupOpen("Switch layout?")) ImGui::OpenPopup("Switch layout?"); ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {.5f, .5f});
+    if (ImGui::BeginPopupModal("Switch layout?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        ImGui::Text("The current layout (%s) has unsaved changes.", ed.layoutName.c_str()); textC(DIM, "Switching discards them unless you save the current layout first."); ImGui::Dummy({0, 6});
+        if (ImGui::Button("Save current and switch", {195, 0})) { saveLayoutPreset(ed.layoutName); applyLayoutNow(ed.layoutPendingName, ed.layoutPendingIni, ed.layoutPendingPanels, ed.layoutVariant); ed.layoutConfirm = false; ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Switch anyway", {130, 0})) { applyLayoutNow(ed.layoutPendingName, ed.layoutPendingIni, ed.layoutPendingPanels, ed.layoutVariant); ed.layoutConfirm = false; ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", {90, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { ed.layoutConfirm = false; ImGui::CloseCurrentPopup(); }
+        ImGui::EndPopup(); } }
+static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bool en = true) { return ImGui::MenuItem(n, k, false, en); };
+    if (i == 0) { if (M(PH_FILE_PLUS "  New scene...")) ed.newOpen = true; if (ImGui::BeginMenu(PH_FOLDER_OPEN "  Open level")) { std::error_code ec; std::vector<std::string> l; for (auto& f : fs::directory_iterator(fs::path(vfs().projectDir) / "levels", ec)) l.push_back(f.path().filename().string()); std::sort(l.begin(), l.end()); for (auto& f : l) if (M(ends(f, ".autosave") ? (f + "  (autosave backup)").c_str() : f.c_str())) openLevel("levels/" + f); ImGui::EndMenu(); } if (M(PH_FLOPPY_DISK "  Save", "Ctrl+S")) save(world.levelPath); if (M(PH_FLOPPY_DISK_BACK "  Save as...")) { ed.saveAsOpen = true; ed.saveAs = world.levelPath; } ImGui::Separator(); if (M(PH_DOWNLOAD_SIMPLE "  Import a model...")) ed.importOpen = true; ImGui::Separator(); if (M(PH_SIGN_OUT "  Quit")) ed.quit = true; }
+    if (i == 1) { if (M(PH_ARROW_U_UP_LEFT "  Undo", "Ctrl+Z", ed.hi > 0)) undo(-1); if (M(PH_ARROW_U_UP_RIGHT "  Redo", "Ctrl+Y", ed.hi + 1 < (int)ed.hist.size())) undo(1); ImGui::Separator(); if (M(PH_COPY "  Duplicate", "Ctrl+D", cur())) duplicate(); if (M(PH_TRASH "  Delete", "Del", cur())) removeSel(); if (M(PH_SELECTION_ALL "  Select all", "Ctrl+A")) selectAll(); ImGui::Separator(); if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; }
+    if (i == 2) { const char* ic[] = {PH_CUBE, PH_CIRCLE, PH_CYLINDER, PH_CIRCLE_NOTCH, PH_SQUARE, PH_SUN_DIM, PH_VIDEO_CAMERA, PH_APP_WINDOW, PH_PACKAGE, PH_PERSON, PH_CLOUD_SUN, PH_CIRCLE_DASHED, PH_T_SHIRT, PH_FLAG, PH_WIND, PH_DRESS, PH_BUILDINGS, PH_SPARKLE, PH_BEZIER_CURVE, PH_CLOUD_FOG}; for (int k = 0; k < 20; k++) { if (k == 5 || k == 7 || k == 10 || k == 12 || k == 16 || k == 18) ImGui::Separator(); if (M((std::string(ic[k]) + "  " + CREATE[k]).c_str())) create(k); } }
+    if (i == 3) { ImGui::MenuItem("Auto save scenes", nullptr, &ed.autoSave); if (M(PH_FLOPPY_DISK "  Auto save now")) { if (world.playing) stopPlay(); save(world.levelPath); } ImGui::Separator(); ImGui::MenuItem("Grid", "G", &ed.grid); ImGui::MenuItem("Light and camera icons", nullptr, &ed.icons); ImGui::MenuItem("Selection bounds", nullptr, &ed.wire); if (M("Reset layout")) { ed.laid = false; ed.layoutVariant = 0; ed.layoutName = "Default"; ed.layoutBase.clear(); }
+        ImGui::Separator(); ImGui::TextDisabled(" Theme");
+        if (ImGui::MenuItem("  Dark theme", nullptr, ed.theme == 0)) { ed.theme = 0; editorStyle(); prefsSave(); }
+        if (ImGui::MenuItem("  Light theme", nullptr, ed.theme == 1)) { ed.theme = 1; editorStyle(); prefsSave(); }
+        if (ImGui::BeginMenu("  Layouts")) { layoutMenu(); ImGui::EndMenu(); } }
+    if (i == 4) { auto T = [](const char* n, bool* b) { ImGui::MenuItem(n, nullptr, b); };
+        T("  Hierarchy", &ed.showHierarchy); T("  Inspector", &ed.showInspector); T("  Assets", &ed.showAssets); T("  Console", &ed.showConsole); T("  Statistics", &ed.showStats);
+        ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
+        ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
+        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Getting started", &ed.tutOpen); }
+    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
+static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
+    ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip(world.playing ? "Stop (Ctrl+P)" : "Play (Ctrl+P)"); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
+    at(160); if (iconBtn("sel", PH_CURSOR, {22, 18}, !ed.gizmo)) ed.gizmo = false; tip("Select tool (Q)");
+    at(185); if (iconBtn("mv2", PH_ARROWS_OUT_CARDINAL, {22, 18}, ed.gizmo && ed.op == ImGuizmo::TRANSLATE)) { ed.gizmo = true; ed.op = ImGuizmo::TRANSLATE; } tip("Move (W)");
+    at(210); if (iconBtn("ro2", PH_ARROWS_CLOCKWISE, {22, 18}, ed.gizmo && ed.op == ImGuizmo::ROTATE)) { ed.gizmo = true; ed.op = ImGuizmo::ROTATE; } tip("Rotate (E)");
+    at(235); if (iconBtn("sc2", PH_ARROWS_OUT, {22, 18}, ed.gizmo && ed.op == ImGuizmo::SCALE)) { ed.gizmo = true; ed.op = ImGuizmo::SCALE; } tip("Scale (R)");
+    float sx = p.x + w - 176; d->AddRectFilled({sx, p.y + 2}, {p.x + w - 3, p.y + 20}, cSearchBg, 4); d->AddText({sx + 5, p.y + 2}, DIM, PH_MAGNIFYING_GLASS "  Search"); d->AddText({p.x + w - ImGui::CalcTextSize("Ctrl+K").x - 9, p.y + 2}, DIM, "Ctrl+K"); ImGui::SetCursorScreenPos({sx, p.y + 2}); if (ImGui::InvisibleButton("sr", {170, 18})) ed.palOpen = true; }
+static void tutWin() {
+    if (!ed.tutOpen) return;
+    ImGui::SetNextWindowSize({560, 640}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_GRADUATION_CAP "  Getting started###tut", &ed.tutOpen)) { ImGui::End(); return; }
+    ImGui::PushFont(ui.semi, 22); ImGui::TextUnformatted("Getting started"); ImGui::PopFont();
+    textC(DIM, "A Unity-style tour of Black Engine. Everything here is live: press a scene button to open it.");
+    ImGui::SeparatorText("1 · Open a scene");
+    textC(DIM, "Hierarchy (left) selects entities, the viewport flies with right-mouse + WASD/QE, the Inspector edits components. Ctrl+K searches everything.");
+    if (ImGui::Button("Open the adventure prototype")) openLevelNow("levels/adventure.blevel");
+    ImGui::SameLine(); if (ImGui::Button("Open Harbour Dusk")) openLevelNow("levels/harbour.blevel");
+    ImGui::SameLine(); if (ImGui::Button("Open systems tour")) openLevelNow("levels/systems.blevel");
+    ImGui::SeparatorText("2 · Play it like a game");
+    textC(DIM, "Ctrl+P plays in the viewport; the Window button runs the standalone player. The player boots into the main menu (Play, scenes, Settings, Quit) when Project Settings enables it. WASD move, mouse look, Space jump, Shift sprint, E interact, mouse fire, Esc menu, F3 performance readout.");
+    if (ImGui::Button("Project settings")) { pjSync(); ed.projOpen = true; }
+    ImGui::SameLine(); if (ImGui::Button("Preferences")) ed.prefsOpen = true;
+    ImGui::SeparatorText("3 · Build the world");
+    textC(DIM, "Create menu spawns meshes, lights, characters, cloth, PCG buildings, splines and more. Windows dock anywhere: Script editor (saving reloads the running game), Shader graph, Animation graph, Dialogue graph and Visual script debugger (Tools).");
+    ImGui::SeparatorText("4 · Script it (Lua)");
+    textC(DIM, "Entity scripts in content/scripts with start/update/late hooks. Input actions are data (Tools > Input actions): input.down(\"jump\") works on keyboard, gamepad, mouse and touch alike. sound.master(v) sets master volume; game.store persists numbers.");
+    ImGui::SeparatorText("5 · Ship it");
+    textC(DIM, "Tools > Build profiles writes reproducible build scripts (Windows/macOS/Android/desktop) and applies boot scene, quality, defines and the main menu to black.project.json. Windows PC builds stage through inno_setup/Glasshouse.iss (Inno Setup); Android builds and installs a real APK via blackdroid.");
+    ImGui::SeparatorText("6 · Where settings live");
+    textC(DIM, "Project defaults: black.project.json (Project Settings). Player choices: saved/settings.json (main-menu Settings). Editor choices: saved/editor_prefs.json (Preferences). Full tour: docs/getting_started.md in the engine repo.");
+    if (ImGui::Checkbox("Open this tour when the editor starts", &ed.tutOnOpen)) prefsSave();
+    ImGui::End();
+}
+// ---- face graph editor: text/audio/emotion nodes -> face solver -----------------------------------
+static void faceWin() {
+    if (!ed.faceOpen) return;
+    ImGui::SetNextWindowPos(ed.vpPos + V2(200, 120), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({760, 560}, ImGuiCond_FirstUseEver);
+    std::string t = PH_PERSON "  Face graph: " + ed.facePath + "###face";
+    if (!ImGui::Begin(t.c_str(), &ed.faceOpen)) { ImGui::End(); return; }
+    if (!ed.face.is_object()) ed.face = json::object();
+    if (!ed.face.contains("nodes") || !ed.face["nodes"].is_array()) ed.face["nodes"] = json::array();
+    auto& nodes = ed.face["nodes"];
+    ImGui::SetNextItemWidth(300); ImGui::InputText("Graph file", &ed.facePath);
+    ImGui::SameLine(); if (ImGui::Button("Open")) openFace(ed.facePath);
+    ImGui::SameLine(); if (ImGui::Button(PH_FLOPPY_DISK "  Save")) { writeText(ed.facePath, ed.face.dump(2)); LOGI("saved face graph %s", ed.facePath.c_str()); }
+    ImGui::SameLine(); if (ImGui::Button("Assign to selected")) { if (auto e = cur()) if (auto a = e->get<CAnimator>(); a) { a->faceGraph = ed.facePath; a->faceLoaded = ""; commit(); LOGI("face graph assigned to %s", e->name.c_str()); } else textC(DIM, "selection has no Animator"); }
+    textC(DIM, "Text nodes drive visemes, audio nodes ride the wav envelope, emotion nodes bias the brow - all merged into the face solver.");
+    /* node chain canvas */
+    ImGui::BeginChild("##facecv", {0, 168}, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    { auto d = ImGui::GetWindowDrawList(); V2 org = ImGui::GetWindowPos();
+      auto boxAt = [&](int idx) { return V2{org.x + 12 + (idx % 4) * 172, org.y + 12 + (idx / 4) * 68}; };
+      int n = (int)nodes.size();
+      for (int i = 0; i < n; i++) { std::string ty = nodes[i].value("type", std::string("text"));
+          ImU32 col = ty == "audio" ? C(0xf0934a) : ty == "emotion" ? C(0xec7fb1) : C(0x67b3f5);
+          V2 p = boxAt(i), q = {p.x + 152, p.y + 26}, r = boxAt(i + 1);
+          if (i + 1 <= n) { float k = std::max(24.f, (r.x - q.x) * .5f); d->AddBezierCubic(q, {q.x + k, q.y}, {r.x - k, r.y + 26}, {r.x, r.y + 26}, C(0x8a8a90), 1.5f); }
+          d->AddRectFilled(p, {p.x + 152, p.y + 56}, i == ed.faceSel ? C(0x2c2c33) : C(0x1b1b1e), 6);
+          d->AddRectFilled(p, {p.x + 152, p.y + 22}, col, 6, ImDrawFlags_RoundCornersTop);
+          d->AddText(ui.semi, 13, {p.x + 8, p.y + 3}, C(0x101012), ty.c_str());
+          std::string sum = ty == "text" ? nodes[i].value("text", std::string("")) : ty == "audio" ? nodes[i].value("path", std::string("")) : nodes[i].value("name", std::string(""));
+          if (sum.size() > 24) sum = sum.substr(0, 24) + "...";
+          d->AddText(ui.regular, 12, {p.x + 8, p.y + 30}, TXT, sum.c_str());
+          ImGui::PushID(i); ImGui::SetCursorScreenPos(p); if (ImGui::InvisibleButton("sel", {152, 56})) ed.faceSel = i; ImGui::PopID(); }
+      V2 p = boxAt(n); d->AddRectFilled(p, {p.x + 152, p.y + 56}, C(0x1f7a3f), 6);
+      d->AddText(ui.semi, 13, {p.x + 8, p.y + 3}, C(0xffffff), "Face solver");
+      d->AddText(ui.regular, 12, {p.x + 8, p.y + 30}, C(0xd8f7dc), "jaw / lip / brow");
+    }
+    ImGui::EndChild();
+    ed.faceSel = std::clamp(ed.faceSel, 0, std::max(0, (int)nodes.size() - 1));
+    if (!nodes.empty()) {
+        auto& node = nodes[ed.faceSel];
+        if (!node.is_object()) node = json::object();
+        const char* types[] = {"text", "audio", "emotion"};
+        std::string ty = node.value("type", std::string("text"));
+        int ti = ty == "audio" ? 1 : ty == "emotion" ? 2 : 0;
+        ImGui::SetNextItemWidth(160); if (ImGui::BeginCombo("Node type", types[ti])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(types[i], i == ti)) node["type"] = types[i]; ImGui::EndCombo(); }
+        ImGui::SameLine(); ImGui::TextDisabled("node %d of %d", ed.faceSel + 1, (int)nodes.size());
+        if (ti == 0) { std::string tv = node.value("text", std::string("")); ImGui::SetNextItemWidth(-1); if (ImGui::InputText("Dialogue text (renders on screen via the dialogue graph; drives visemes here)", &tv)) node["text"] = tv; }
+        else if (ti == 1) { std::string tv = node.value("path", std::string("")); ImGui::SetNextItemWidth(420); if (ImGui::InputText("Audio file (wav, PCM16)", &tv)) node["path"] = tv; }
+        else { const char* emos[] = {"neutral", "warm", "joy", "sad", "angry", "fearful", "surprised", "disgust", "tired"};
+            std::string em = node.value("name", std::string("neutral")); int ei = 0; for (int i = 0; i < 9; i++) if (em == emos[i]) ei = i;
+            ImGui::SetNextItemWidth(180); if (ImGui::BeginCombo("Emotion", emos[ei])) { for (int i = 0; i < 9; i++) if (ImGui::Selectable(emos[i], i == ei)) node["name"] = emos[i]; ImGui::EndCombo(); } }
+        float w = node.value("weight", 1.f); ImGui::SetNextItemWidth(240); if (ImGui::SliderFloat("Node weight", &w, 0, 2, "%.2f")) node["weight"] = w;
+    }
+    if (ImGui::Button(PH_PLUS "  Text node")) { nodes.push_back({{"type", "text"}, {"text", ""}, {"weight", 1}}); ed.faceSel = (int)nodes.size() - 1; }
+    ImGui::SameLine(); if (ImGui::Button(PH_PLUS "  Audio node")) { nodes.push_back({{"type", "audio"}, {"path", "audio/mira_line1.wav"}, {"weight", 1}}); ed.faceSel = (int)nodes.size() - 1; }
+    ImGui::SameLine(); if (ImGui::Button(PH_PLUS "  Emotion node")) { nodes.push_back({{"type", "emotion"}, {"name", "joy"}, {"weight", 1}}); ed.faceSel = (int)nodes.size() - 1; }
+    ImGui::SameLine(); if (ImGui::Button(PH_TRASH "  Remove node") && !nodes.empty()) { nodes.erase(nodes.begin() + ed.faceSel); ed.faceSel = std::max(0, ed.faceSel - 1); }
+    textC(DIM, "Audio2Face-3D clips: convert an export with tools/a2f_import.py, assign via the Animator 'Face clip (Audio2Face)' field.");
+    ImGui::End();
+}
+// ---- Engine AI assistant (Aura-style): chat + gated tool proposals ----------------------------------
+static std::string aiSceneSummary() {
+    char b[512]; snprintf(b, sizeof b, "Level: %s | %zu entities | %zu selected", world.levelPath.c_str(), world.ents.size(), ed.sel.size());
+    std::string s = b;
+    if (auto e = cur()) { s += " | selected: " + e->name + " ["; bool first = true; for (int i = 0; i < C_COUNT; i++) if (e->c[i]) { if (!first) s += ","; s += componentName(i); first = false; } s += "]"; }
+    return s;
+}
+static std::string aiJsonStr(const std::string& t, const char* k) {
+    std::string pat = std::string("\"") + k + "\""; size_t i = t.find(pat); if (i == std::string::npos) return "";
+    i = t.find(':', i); if (i == std::string::npos) return "";
+    i = t.find('"', i); if (i == std::string::npos) return "";
+    size_t j = t.find('"', i + 1); if (j == std::string::npos) return "";
+    return t.substr(i + 1, j - i - 1);
+}
+static void aiApplyTool() {
+    if (ed.aiTool == "create_entity") { int k = ed.aiToolKind == "sphere" ? 1 : ed.aiToolKind == "cylinder" ? 2 : ed.aiToolKind == "light" ? 5 : ed.aiToolKind == "camera" ? 6 : ed.aiToolKind == "crate" ? 8 : 0;
+        create(k); ed.aiLog.push_back({"tool", std::string("created: ") + CREATE[k]}); }
+    else if (ed.aiTool == "open_level" && !ed.aiToolLevel.empty()) { openLevelNow(ed.aiToolLevel); ed.aiLog.push_back({"tool", "opened " + ed.aiToolLevel}); }
+    else if (ed.aiTool == "delete_selected") { removeSel(); ed.aiLog.push_back({"tool", "selection deleted"}); }
+    ed.aiToolPending = false;
+}
+static void aiWin() {
+    if (!ed.aiOpen) return;
+    ImGui::SetNextWindowPos(ed.vpPos + V2(320, 90), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({640, 660}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_MAGIC_WAND "  Engine AI assistant###ai", &ed.aiOpen)) { ImGui::End(); return; }
+    { std::string out, err;
+      if (aiPoll(out, err)) {
+          if (out.empty()) ed.aiLog.push_back({"error", err.empty() ? "no reply" : err});
+          else { ed.aiLog.push_back({"assistant", out});
+              std::string tool = aiJsonStr(out, "tool");
+              if (!tool.empty()) { ed.aiTool = tool; ed.aiToolKind = aiJsonStr(out, "kind"); ed.aiToolLevel = aiJsonStr(out, "level");
+                  if (tool == "scene_summary") ed.aiLog.push_back({"tool", aiSceneSummary()});
+                  else if (tool == "create_entity" || tool == "open_level" || tool == "delete_selected") { ed.aiToolPending = true; ed.aiToolDesc = tool + (ed.aiToolKind.empty() ? "" : " · " + ed.aiToolKind) + (ed.aiToolLevel.empty() ? "" : " · " + ed.aiToolLevel); } }
+          }
+      } }
+    const char* provs[] = {"Ollama (local)", "LM Studio (local)", "OpenAI-compatible (custom)"};
+    ImGui::SetNextItemWidth(230); if (ImGui::BeginCombo("Provider", provs[ed.aiProvider])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(provs[i], i == ed.aiProvider)) { ed.aiProvider = i;
+        if (i == 0) { snprintf(ed.aiBase, sizeof ed.aiBase, "http://127.0.0.1:11434"); snprintf(ed.aiModel, sizeof ed.aiModel, "llama3.1"); }
+        if (i == 1) { snprintf(ed.aiBase, sizeof ed.aiBase, "http://127.0.0.1:1234/v1"); ed.aiModel[0] = 0; } } ImGui::EndCombo(); }
+    const char* modes[] = {"Ask", "Plan", "Agent"};
+    ImGui::SameLine(); ImGui::SetNextItemWidth(110); if (ImGui::BeginCombo("Mode", modes[ed.aiMode])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(modes[i], i == ed.aiMode)) ed.aiMode = i; ImGui::EndCombo(); }
+    ImGui::SetNextItemWidth(430); ImGui::InputText("Base URL", ed.aiBase, sizeof ed.aiBase);
+    ImGui::SetNextItemWidth(240); ImGui::InputTextWithHint("Model", "e.g. llama3.1", ed.aiModel, sizeof ed.aiModel);
+    ImGui::SameLine(); textC(DIM, ed.aiProvider == 1 ? "(LM Studio: load a model first)" : "(Ollama: run `ollama pull llama3.1`)");
+    ImGui::SetNextItemWidth(320); ImGui::InputTextWithHint("API key (memory only)", "or env BLACK_AI_API_KEY", ed.aiKey, sizeof ed.aiKey, ImGuiInputTextFlags_Password);
+    ImGui::SameLine(); if (ImGui::Button("Save provider settings")) { aiCfgSave(); LOGI("ai config saved (key is never written)"); }
+    ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x); textC(DIM, "Local models: Ollama :11434, LM Studio :1234/v1. Cloud APIs need an http:// base URL here - keys stay in memory/env, never in the repo."); ImGui::PopTextWrapPos();
+    ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x); textC(DIM, aiSceneSummary().c_str()); ImGui::PopTextWrapPos();
+    float logH = std::max(120.f, ImGui::GetContentRegionAvail().y - 90);
+    ImGui::BeginChild("ailog", {0, logH}, true);
+    for (auto& m : ed.aiLog) { std::string line = m.first == "you" ? ("You: " + m.second) : m.first == "error" ? ("Error: " + m.second) : m.first == "tool" ? ("[tool] " + m.second) : m.second;
+        if (m.first == "error") ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(.95f, .5f, .45f, 1));
+        ImGui::TextWrapped("%s", line.c_str());
+        if (m.first == "error") ImGui::PopStyleColor();
+        ImGui::Dummy({0, 3}); }
+    if (aiBusy()) ImGui::TextDisabled("Thinking...");
+    ImGui::SetScrollHereY(1);
+    ImGui::EndChild();
+    if (ed.aiToolPending) { ImGui::TextColored(ImVec4(.95f, .8f, .4f, 1), "Proposed action: %s", ed.aiToolDesc.c_str());
+        if (ImGui::Button(PH_PLAY "  Apply")) { aiApplyTool(); }
+        ImGui::SameLine(); if (ImGui::Button("Dismiss")) ed.aiToolPending = false; }
+    auto doSend = [&] { std::string user = ed.aiInput; if (user.empty() || aiBusy()) return;
+        ed.aiLog.push_back({"you", user}); ed.aiInput[0] = 0;
+        AiConfig cfg; cfg.type = ed.aiProvider == 0 ? 0 : 1; cfg.base = ed.aiBase; cfg.model = ed.aiModel;
+        if (ed.aiKey[0]) cfg.key = ed.aiKey; else if (const char* e = getenv("BLACK_AI_API_KEY")) cfg.key = e;
+        std::string sys = "You are the built-in copilot of the Black Engine editor (Aura-style). Help the user build their game.\nScene context: " + aiSceneSummary() + "\nYou may propose ONE tool as a fenced json block: {\"tool\":\"create_entity\",\"kind\":\"box|sphere|cylinder|crate|light|camera\"} or {\"tool\":\"open_level\",\"level\":\"levels/name.blevel\"} or {\"tool\":\"scene_summary\"} or {\"tool\":\"delete_selected\"}.";
+        if (ed.aiMode == 1) sys += " First give a short plan, then the tool block if an action is needed.";
+        else if (ed.aiMode == 2) sys += " Be decisive: when an action would help, include exactly one tool block.";
+        else sys += " Answer questions; include a tool block only when asked to change the scene.";
+        aiChatAsync(cfg, sys, user); };
+    ImGui::SetNextItemWidth(-90); bool enter = ImGui::InputTextWithHint("##aiin", "Ask the copilot... (Enter to send)", ed.aiInput, sizeof ed.aiInput, ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine(); if (ImGui::Button("Send", {76, 0}) || enter) doSend();
+    ImGui::End();
+}
+// ---- animation controller editor: states + parameter transitions ------------------------------------
+static void ctrlWin() {
+    if (!ed.ctrlOpen) return;
+    ImGui::SetNextWindowPos(ed.vpPos + V2(150, 100), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({840, 660}, ImGuiCond_FirstUseEver);
+    std::string t = PH_GRAPH "  Animation controller: " + ed.ctrlPath + "###ctrl";
+    if (!ImGui::Begin(t.c_str(), &ed.ctrlOpen)) { ImGui::End(); return; }
+    if (!ed.ctrl.is_object()) ed.ctrl = json::object();
+    if (!ed.ctrl.contains("states") || !ed.ctrl["states"].is_array()) ed.ctrl["states"] = json::array();
+    if (!ed.ctrl.contains("transitions") || !ed.ctrl["transitions"].is_array()) ed.ctrl["transitions"] = json::array();
+    if (ed.ctrl["states"].empty()) ed.ctrl["states"].push_back({{"name", "Idle"}, {"clip", "idle"}, {"speed", 1}, {"loop", true}});
+    auto& states = ed.ctrl["states"];
+    auto& trans = ed.ctrl["transitions"];
+    auto sname = [&](int i) { return (i >= 0 && i < (int)states.size()) ? states[i].value("name", std::string("State")) : std::string("(none)"); };
+    auto sidx = [&](const std::string& n) { for (int i = 0; i < (int)states.size(); i++) if (states[i].value("name", std::string("")) == n) return i; return -1; };
+    /* animator + model using this graph, for live state/params and the clip list */
+    CAnimator* an = nullptr; Model* md = nullptr;
+    for (auto& e : world.ents) if (auto a = e->get<CAnimator>(); a && a->graph == ed.ctrlPath && (!an || isSel(e->id))) { an = a; if (auto m = e->get<CModel>()) md = renderer.model(m->path); }
+    ImGui::SetNextItemWidth(300); ImGui::InputText("Controller file", &ed.ctrlPath);
+    ImGui::SameLine(); if (ImGui::Button("Open")) openCtrl(ed.ctrlPath);
+    ImGui::SameLine(); if (ImGui::Button(PH_FLOPPY_DISK "  Save")) { writeText(ed.ctrlPath, ed.ctrl.dump(2)); for (auto& e : world.ents) if (auto a = e->get<CAnimator>(); a && a->graph == ed.ctrlPath) { a->g = ed.ctrl; a->loaded = ed.ctrlPath; a->ctrlCur = ""; a->ctrlFrom = ""; a->ctrlFade = 1; } LOGI("saved animation controller %s", ed.ctrlPath.c_str()); }
+    ImGui::SameLine(); if (ImGui::Button("Assign to selected")) { if (auto e = cur()) if (auto a = e->get<CAnimator>(); a) { a->graph = ed.ctrlPath; a->loaded = ""; a->ctrlCur = ""; commit(); LOGI("controller assigned to %s", e->name.c_str()); } else textC(DIM, "selection has no Animator"); }
+    { std::string live = an ? ("Live state: " + an->state) : "No character in this level uses this controller yet (Assign to selected, then Play).";
+      ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x); textC(DIM, live.c_str()); ImGui::PopTextWrapPos(); }
+    /* start state */
+    { std::string st = ed.ctrl.value("start", sname(0));
+      ImGui::SetNextItemWidth(200); if (ImGui::BeginCombo("Start state", st.c_str())) { for (int i = 0; i < (int)states.size(); i++) if (ImGui::Selectable(sname(i).c_str(), sname(i) == st)) ed.ctrl["start"] = sname(i); ImGui::EndCombo(); }
+      ImGui::SameLine(); textC(DIM, "Speed + Grounded params are fed automatically; custom params via Lua anim.param(ent, name, v)."); }
+    /* state canvas with transition arrows */
+    ImGui::BeginChild("##ctrlcv", {0, 168}, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    { auto d = ImGui::GetWindowDrawList(); V2 org = ImGui::GetWindowPos();
+      auto boxAt = [&](int idx) { return V2{org.x + 12 + (idx % 4) * 196, org.y + 12 + (idx / 4) * 72}; };
+      std::string start = ed.ctrl.value("start", sname(0));
+      for (auto& tr : trans) { if (!tr.is_object()) continue; std::string fn = tr.value("from", std::string("*")), tn = tr.value("to", std::string(""));
+          int fi = fn == "*" ? sidx(start) : sidx(fn), ti = sidx(tn);
+          if (fi < 0 || ti < 0 || fi == ti) continue;
+          V2 a = boxAt(fi) + V2{176, 26}, b = boxAt(ti); float k = std::max(24.f, (b.x - a.x) * .5f);
+          d->AddBezierCubic(a, {a.x + k, a.y}, {b.x - k, b.y + 26}, {b.x, b.y + 26}, C(0x8a8a90), 1.5f);
+          d->AddTriangleFilled({b.x, b.y + 26}, {b.x - 8, b.y + 20}, {b.x - 8, b.y + 32}, C(0xc0c0c8)); }
+      for (int i = 0; i < (int)states.size(); i++) { std::string nm = sname(i), cl = states[i].value("clip", std::string(""));
+          bool isStart = nm == start, isCur = an && an->state == nm;
+          V2 p = boxAt(i);
+          d->AddRectFilled(p, {p.x + 176, p.y + 56}, i == ed.ctrlSel ? C(0x2c2c33) : C(0x1b1b1e), 6);
+          d->AddRectFilled(p, {p.x + 176, p.y + 22}, isCur ? C(0x9fd668) : isStart ? C(0xf2c25b) : C(0x67b3f5), 6, ImDrawFlags_RoundCornersTop);
+          std::string head = nm + (isStart ? " [start]" : "") + (isCur ? " [live]" : "");
+          d->AddText(ui.semi, 13, {p.x + 8, p.y + 3}, C(0x101012), head.c_str());
+          d->AddText(ui.regular, 12, {p.x + 8, p.y + 30}, TXT, cl.c_str());
+          ImGui::PushID(i); ImGui::SetCursorScreenPos(p); if (ImGui::InvisibleButton("sel", {176, 56})) ed.ctrlSel = i; ImGui::PopID(); }
+    }
+    ImGui::EndChild();
+    /* selected state editor */
+    ed.ctrlSel = std::clamp(ed.ctrlSel, 0, std::max(0, (int)states.size() - 1));
+    if (!states.empty()) {
+        auto& st = states[ed.ctrlSel];
+        if (!st.is_object()) st = json::object();
+        std::string nm = st.value("name", std::string("Idle"));
+        ImGui::SetNextItemWidth(200); if (ImGui::InputText("State name", &nm)) { std::string old = st.value("name", std::string("")); if (nm != old && !nm.empty()) { for (auto& tr : trans) { if (tr.value("from", std::string("")) == old) tr["from"] = nm; if (tr.value("to", std::string("")) == old) tr["to"] = nm; } if (ed.ctrl.value("start", std::string("")) == old) ed.ctrl["start"] = nm; st["name"] = nm; } }
+        ImGui::SameLine(); textC(DIM, "renaming rewires transitions");
+        std::string cl = st.value("clip", std::string(""));
+        ImGui::SetNextItemWidth(260);
+        if (md && !md->clips.empty()) { if (ImGui::BeginCombo("Clip", cl.c_str())) { for (auto& c : md->clips) if (ImGui::Selectable(c.name.c_str(), c.name == cl)) st["clip"] = c.name; ImGui::EndCombo(); } }
+        else if (ImGui::InputText("Clip", &cl)) st["clip"] = cl;
+        float sp = st.value("speed", 1.f); ImGui::SetNextItemWidth(200); if (ImGui::DragFloat("Speed", &sp, .02f, .1f, 4, "%.2f")) st["speed"] = sp;
+        bool lp = st.value("loop", true); ImGui::SameLine(); if (ImGui::Checkbox("Loop", &lp)) st["loop"] = lp;
+        ImGui::SameLine(); if (ImGui::Button("Set as start")) ed.ctrl["start"] = st.value("name", std::string("Idle"));
+    }
+    if (ImGui::Button(PH_PLUS "  State")) { int k = 1; std::string nm; do nm = "State" + std::to_string(k++); while (sidx(nm) >= 0); states.push_back({{"name", nm}, {"clip", "idle"}, {"speed", 1}, {"loop", true}}); ed.ctrlSel = (int)states.size() - 1; }
+    ImGui::SameLine(); if (ImGui::Button(PH_TRASH "  Delete state") && states.size() > 1) { std::string nm = sname(ed.ctrlSel); states.erase(states.begin() + ed.ctrlSel); for (int i = (int)trans.size() - 1; i >= 0; i--) if (trans[i].value("from", std::string("")) == nm || trans[i].value("to", std::string("")) == nm) trans.erase(trans.begin() + i); if (ed.ctrl.value("start", std::string("")) == nm) ed.ctrl["start"] = sname(0); ed.ctrlSel = std::max(0, ed.ctrlSel - 1); }
+    ImGui::Separator();
+    /* transitions editor */
+    ImGui::Text("Transitions"); ImGui::SameLine(); textC(DIM, "evaluated top to bottom each frame; first match wins");
+    if (!trans.empty()) {
+        ed.ctrlTrSel = std::clamp(ed.ctrlTrSel, 0, (int)trans.size() - 1);
+        auto& tr = trans[ed.ctrlTrSel];
+        if (!tr.is_object()) tr = json::object();
+        auto& trRef = trans[ed.ctrlTrSel];
+        std::string sum = trRef.value("from", std::string("*")) + " -> " + trRef.value("to", std::string(""));
+        ImGui::SetNextItemWidth(320);
+        if (ImGui::BeginCombo("Transition", sum.c_str())) { for (int i = 0; i < (int)trans.size(); i++) { std::string s2 = trans[i].value("from", std::string("*")) + " -> " + trans[i].value("to", std::string("")); if (ImGui::Selectable(s2.c_str(), i == ed.ctrlTrSel)) ed.ctrlTrSel = i; } ImGui::EndCombo(); }
+        /* re-fetch after possible selection change */
+        auto& tr2 = trans[ed.ctrlTrSel];
+        std::string fn = tr2.value("from", std::string("*"));
+        ImGui::SetNextItemWidth(200); if (ImGui::BeginCombo("From", fn.c_str())) { if (ImGui::Selectable("* (any)", fn == "*")) tr2["from"] = "*"; for (int i = 0; i < (int)states.size(); i++) if (ImGui::Selectable(sname(i).c_str(), sname(i) == fn)) tr2["from"] = sname(i); ImGui::EndCombo(); }
+        std::string tn = tr2.value("to", std::string(""));
+        ImGui::SameLine(); ImGui::SetNextItemWidth(200); if (ImGui::BeginCombo("To", tn.c_str())) { for (int i = 0; i < (int)states.size(); i++) if (ImGui::Selectable(sname(i).c_str(), sname(i) == tn)) tr2["to"] = sname(i); ImGui::EndCombo(); }
+        bool useExit = tr2.contains("exitTime");
+        if (ImGui::Checkbox("Use exit time (clip normalised time)", &useExit)) { if (useExit) { tr2["exitTime"] = .85f; tr2.erase("param"); tr2.erase("op"); tr2.erase("value"); } else { tr2.erase("exitTime"); tr2["param"] = "Speed"; tr2["op"] = ">"; tr2["value"] = .1f; } }
+        if (useExit) { float et = tr2.value("exitTime", .85f); ImGui::SetNextItemWidth(220); if (ImGui::SliderFloat("Exit time", &et, 0, 1, "%.2f")) tr2["exitTime"] = et; }
+        else { std::string pn = tr2.value("param", std::string("Speed")); ImGui::SetNextItemWidth(200); if (ImGui::InputText("Parameter", &pn)) tr2["param"] = pn;
+            const char* ops[] = {">", "<", ">=", "<=", "=="}; std::string op = tr2.value("op", std::string(">")); int oi = 0; for (int i = 0; i < 5; i++) if (op == ops[i]) oi = i;
+            ImGui::SameLine(); ImGui::SetNextItemWidth(80); if (ImGui::BeginCombo("##op", ops[oi])) { for (int i = 0; i < 5; i++) if (ImGui::Selectable(ops[i], i == oi)) tr2["op"] = ops[i]; ImGui::EndCombo(); }
+            float tv = tr2.value("value", 0.f); ImGui::SameLine(); ImGui::SetNextItemWidth(180); if (ImGui::DragFloat("##tv", &tv, .02f, -10, 10, "%.2f")) tr2["value"] = tv; }
+        float fd = tr2.value("fade", .2f); ImGui::SetNextItemWidth(220); if (ImGui::SliderFloat("Fade (s)", &fd, 0, 1, "%.2f")) tr2["fade"] = fd;
+    }
+    if (ImGui::Button(PH_PLUS "  Transition")) { std::string from = sname(ed.ctrlSel), to = states.size() > 1 ? sname(ed.ctrlSel == 0 ? 1 : 0) : from; trans.push_back({{"from", from}, {"to", to}, {"param", "Speed"}, {"op", ">"}, {"value", .1f}, {"fade", .2f}}); ed.ctrlTrSel = (int)trans.size() - 1; }
+    ImGui::SameLine(); if (ImGui::Button(PH_TRASH "  Delete transition") && !trans.empty()) { trans.erase(trans.begin() + ed.ctrlTrSel); ed.ctrlTrSel = std::clamp(ed.ctrlTrSel, 0, std::max(0, (int)trans.size() - 1)); }
+    ImGui::Separator();
+    /* live parameters of the character using this controller */
+    if (an) { ImGui::Text("Live parameters"); ImGui::SameLine(); textC(DIM, "(custom ones are editable - Lua anim.param writes the same table)");
+        for (auto& [pn, pv] : an->params) { bool auto_fed = pn == "Speed" || pn == "Grounded"; ImGui::SetNextItemWidth(220); if (auto_fed) ImGui::Text("%s = %.3f (auto)", pn.c_str(), pv); else if (ImGui::DragFloat(pn.c_str(), &pv, .02f, -100, 100, "%.3f")) an->params[pn] = pv; } }
+    else textC(DIM, "Parameters appear here while a character using this controller is in the level (Speed/Grounded always; custom ones once Lua sets them).");
+    ImGui::End();
+}
+static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto dlg = [&](bool& o, const char* n) { if (!o) return false; ImGui::SetNextWindowPos(ctr, ImGuiCond_Appearing, {.5f, .5f}); bool r = ImGui::Begin(n, &o, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse); if (!r) ImGui::End(); return r; };
+    if (dlg(ed.keysOpen, "Shortcuts")) { const char* k[][2] = {{"Right mouse + WASD QE", "Fly. Shift is faster, wheel changes speed"}, {"Middle mouse", "Pan"}, {"Alt + left mouse", "Orbit the selection"}, {"F", "Focus the selection"}, {"1  2  3", "Move, rotate, scale"}, {"X", "World or local gizmo"}, {"Ctrl while dragging", "Snap"}, {"Ctrl+D  Del", "Duplicate, delete"}, {"Ctrl+Z  Ctrl+Y", "Undo, redo"}, {"Ctrl+P  F8", "Play or stop, fly around while playing"}, {"Ctrl+K", "Search everything"}, {"Q", "Select tool (gizmo on/off)"}, {"W E R", "Move, rotate, scale (same as 1 2 3)"}, {"Ctrl+Shift+S", "Save scene as"}, {"Ctrl+A", "Select all entities"}, {"Ctrl+1..4", "Jump to camera bookmark (Window > Bookmarks)"}}; for (auto& x : k) { ImGui::TextUnformatted(x[0]); ImGui::SameLine(190); textC(DIM, x[1]); } ImGui::End(); }
+    if (dlg(ed.aboutOpen, "About Black Engine")) { ImGui::PushFont(ui.semi, 40); ImGui::TextUnformatted("B"); ImGui::PopFont(); ImGui::TextUnformatted("Black Engine 1.0"); textC(DIM, "Vulkan PBR renderer, Jolt physics, Lua 5.4, Dear ImGui docking, Phosphor icons.");
+        textC(DIM, gpu.gpuName.c_str()); { char b[256]; snprintf(b, sizeof b, "%s %s  ·  %zu scenes  ·  boot scene: %s", project.name.c_str(), project.version.c_str(), project.scenes.size(), project.startLevel.c_str()); textC(DIM, b); }
+        textC(DIM, "Player settings live in the main menu (saved/settings.json); project defaults in Project Settings."); ImGui::End(); }
+    if (dlg(ed.projOpen, "Project Settings")) {
+        auto fld = [&](const char* n, char* buf, size_t cap) { ImGui::SetNextItemWidth(320); ImGui::InputText(n, buf, cap); };
+        ImGui::TextDisabled("Identity"); fld("Product name", ed.pjName, sizeof ed.pjName); fld("Company", ed.pjCompany, sizeof ed.pjCompany);
+        fld("Version", ed.pjVersion, sizeof ed.pjVersion); fld("Bundle id", ed.pjBundle, sizeof ed.pjBundle);
+        textC(DIM, "Version feeds the Windows installer and Android versionName; bundle id is the app identity (Android uses android.package).");
+        ImGui::SeparatorText("Player");
+        const char* qs[] = {"Auto", "Desktop", "Mobile"};
+        ImGui::SetNextItemWidth(200); if (ImGui::BeginCombo("Quality preset", qs[ed.pjQuality])) { for (int i = 0; i < 3; i++) if (ImGui::Selectable(qs[i], i == ed.pjQuality)) ed.pjQuality = i; ImGui::EndCombo(); }
+        ed.pjBoot = std::clamp(ed.pjBoot, 0, std::max(0, (int)project.scenes.size() - 1));
+        if (!project.scenes.empty()) { ImGui::SetNextItemWidth(340); if (ImGui::BeginCombo("Boot scene (first in scene list)", project.scenes[ed.pjBoot].c_str())) { for (int i = 0; i < (int)project.scenes.size(); i++) if (ImGui::Selectable(project.scenes[i].c_str(), i == ed.pjBoot)) ed.pjBoot = i; ImGui::EndCombo(); } }
+        ImGui::Checkbox("Main menu at boot", &ed.pjMainMenu);
+        ImGui::SetNextItemWidth(130); ImGui::InputInt("Window width", &ed.pjWinW); ImGui::SameLine(); ImGui::SetNextItemWidth(130); ImGui::InputInt("Window height", &ed.pjWinH);
+        ImGui::Checkbox("Fullscreen at boot (desktop)", &ed.pjFullscreen);
+        textC(DIM, "Scene order, defines and build profiles stay in Tools > Build profiles.");
+        ImGui::SeparatorText("Scripting / input");
+        fld("Defines", ed.pjDefines, sizeof ed.pjDefines); fld("Inputmap file", ed.pjInputmap, sizeof ed.pjInputmap);
+        ImGui::Separator();
+        if (ImGui::Button(PH_FLOPPY_DISK "  Apply to project", {170, 0})) pjApply();
+        ImGui::SameLine(); if (ImGui::Button("Close", {110, 0})) ed.projOpen = false;
+        textC(DIM, "Writes black.project.json — the player and builds read identity, window and quality from there.");
+        ImGui::End(); }
+    if (dlg(ed.prefsOpen, "Preferences")) {
+        bool ch = false;
+        ImGui::TextDisabled("Autosave"); if (ImGui::Checkbox("Auto-save scenes", &ed.autoSave)) ch = true;
+        ImGui::SetNextItemWidth(240); if (ImGui::SliderFloat("Auto-save every (seconds)", &ed.autoEvery, 15, 1800, "%.0f")) ed.autoT = 0; if (ImGui::IsItemDeactivatedAfterEdit()) ch = true;
+        ImGui::SeparatorText("Gizmo snapping"); ImGui::SetNextItemWidth(240); if (ImGui::SliderFloat("Translate step (m)", &ed.snapT, 0, 2, "%.2f")) ch = true;
+        ImGui::SetNextItemWidth(240); if (ImGui::SliderFloat("Rotate step (deg)", &ed.snapR, 0, 90, "%.0f")) ch = true;
+        ImGui::SetNextItemWidth(240); if (ImGui::SliderFloat("Scale step", &ed.snapS, 0, 1, "%.2f")) ch = true;
+        ImGui::SeparatorText("Viewport"); if (ImGui::Checkbox("Show grid", &ed.grid)) ch = true; if (ImGui::Checkbox("Light and camera icons", &ed.icons)) ch = true;
+        ImGui::SeparatorText("Appearance");
+        if (ImGui::RadioButton("Dark theme", ed.theme == 0)) { ed.theme = 0; editorStyle(); ch = true; }
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Light theme", ed.theme == 1)) { ed.theme = 1; editorStyle(); ch = true; }
+        ImGui::SetNextItemWidth(240); if (ImGui::SliderFloat("UI scale", &ed.uiScale, 0.8f, 1.5f, "%.2f")) ImGui::GetIO().FontGlobalScale = ed.uiScale; if (ImGui::IsItemDeactivatedAfterEdit()) ch = true;
+        { char lb[192]; snprintf(lb, sizeof lb, "Layout preset: %s%s", ed.layoutName.c_str(), ed.layoutDirty ? " (modified)" : ""); ImGui::TextDisabled("%s", lb); }
+        ImGui::SeparatorText("Startup"); if (ImGui::Checkbox("Open Getting Started when the editor starts", &ed.tutOnOpen)) ch = true;
+        if (ImGui::Button("Reset layout")) ed.laid = false;
+        ImGui::TextDisabled("Preferences save to saved/editor_prefs.json");
+        if (ch) prefsSave();
+        ImGui::End(); }
+    if (dlg(ed.inputOpen, "Input Actions")) { textC(DIM, "Named actions stored in content/inputmap.json. In Lua: input.down/pressed/released(\"jump\"), input.axis(\"MoveX\"). The combo sets the primary key; mouse and gamepad come from the legacy button bits."); static std::vector<std::string> kNames; static std::vector<const char*> kPtrs; static std::vector<int> kCodes; if (kNames.empty()) { kNames.push_back("<none>"); kPtrs.push_back(kNames.back().c_str()); kCodes.push_back(-1); auto addK = [&](int c) { kNames.push_back(inputKeyName(c)); kPtrs.push_back(kNames.back().c_str()); kCodes.push_back(c); }; for (int c = 'A'; c <= 'Z'; c++) addK(c); for (int c = '0'; c <= '9'; c++) addK(c); for (int c : {32, 256, 257, 258, 259, 262, 263, 264, 265, 340, 344, 341, 345, 342, 346}) addK(c); for (int c = 290; c <= 301; c++) addK(c); } static bool dirty = false; for (auto& a : inputMapList()) { ImGui::PushID(a.name.c_str()); ImGui::TextUnformatted(a.name.c_str()); ImGui::SameLine(180); std::string all; for (size_t i = 0; i < a.keys.size(); i++) { if (i) all += ", "; all += inputKeyName(a.keys[i]); } if (a.legacy) all += all.empty() ? " (button bit)" : " + button bit"; if (all.empty()) all = "<none>"; int sel = 0; for (size_t i = 0; i < kCodes.size(); i++) if (!a.keys.empty() && kCodes[i] == a.keys[0]) sel = (int)i; ImGui::SetNextItemWidth(150); if (ImGui::Combo("##k", &sel, kPtrs.data(), (int)kPtrs.size())) { std::vector<int> keys = a.keys; if (kCodes[sel] < 0) keys.clear(); else if (keys.empty()) keys.push_back(kCodes[sel]); else keys[0] = kCodes[sel]; inputMapSetKeys(a.name, keys); dirty = true; } ImGui::SameLine(); textC(DIM, all.c_str()); ImGui::PopID(); } static std::string newAct; ImGui::SetNextItemWidth(180); ImGui::InputTextWithHint("##na", "New action name", &newAct); ImGui::SameLine(); if (ImGui::Button("Add action") && !newAct.empty()) { inputMapSetKeys(newAct, {}); newAct.clear(); dirty = true; } if (ImGui::Button("Save inputmap.json", {220, 0})) { inputMapSave(); dirty = false; } if (dirty) { ImGui::SameLine(); textC(YELLOW, "unsaved changes"); } ImGui::End(); }
+    if (dlg(ed.importOpen, "Import a model")) { static int tris = 20000; ImGui::SetNextItemWidth(420); ImGui::InputTextWithHint("File", "/path/to/model.glb or .gltf", &ed.importPath); ImGui::SetNextItemWidth(160); ImGui::InputInt("Triangle budget", &tris, 1000); textC(DIM, "Builds 3 LODs, packs tangents and compresses textures to ASTC for phones."); if (ImGui::Button("Import") && !ed.importPath.empty()) { runTask("Import", quote(binPath("blackcook")) + " model " + quote(ed.importPath) + " " + quote(vfs().projectDir + "/models/" + fs::path(ed.importPath).stem().string() + ".bmdl") + " --tris " + std::to_string(std::max(100, tris))); ed.importOpen = false; } ImGui::End(); }
+    if (dlg(ed.saveAsOpen, "Save level as")) { ImGui::SetNextItemWidth(320); ImGui::InputText("##p", &ed.saveAs); ImGui::SameLine(); if (ImGui::Button("Save")) { if (!ends(ed.saveAs, ".blevel")) ed.saveAs += ".blevel"; save(ed.saveAs); ed.saveAsOpen = false; } ImGui::End(); }
+    if (dlg(ed.newOpen, "New scene")) { static std::string n = "levels/untitled.blevel"; ImGui::SetNextItemWidth(320); ImGui::InputText("##p", &n); if (ed.dirty) textC(YELLOW, "You will be asked to save the current scene first."); { const char* tpl[] = {"Blank", "Basic (sky, floor, camera)", "Landscape (sky, ground, sun, camera)"}; ImGui::SetNextItemWidth(320); ImGui::Combo("Template", &ed.newTemplate, tpl, 3); } if (ImGui::Button("Create")) { if (!ends(n, ".blevel")) n += ".blevel"; requestNewLevel(n); ed.newOpen = false; } ImGui::End(); } }
+static void keys() { auto& io = ImGui::GetIO(); auto K = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); }; if (glfwGetKey(ed.win, GLFW_KEY_ESCAPE) == GLFW_PRESS && uiInputCaptured) release(); if (world.playing && K(ImGuiKey_F8)) { ed.eject = !ed.eject; if (ed.eject) { release(); ed.cam.p = ed.view.cam; ed.cam.aim(-inverse(ed.view.view).col(2)); } else capture(); } if (io.KeyCtrl && K(ImGuiKey_P)) { world.playing ? stopPlay() : startPlay(); return; } if (uiInputCaptured) return; if (io.KeyCtrl && K(ImGuiKey_K)) ed.palOpen = true; if (io.WantTextInput) return; if (io.KeyCtrl) { if (io.KeyShift && K(ImGuiKey_S)) { ed.saveAsOpen = true; ed.saveAs = world.levelPath; } else if (K(ImGuiKey_S)) save(world.levelPath); if (K(ImGuiKey_Z)) undo(io.KeyShift ? 1 : -1); if (K(ImGuiKey_Y)) undo(1); if (K(ImGuiKey_D)) duplicate(); if (K(ImGuiKey_A)) selectAll(); if (K(ImGuiKey_1) && ed.bk.size() > 0) ed.cam = ed.bk[0].second; if (K(ImGuiKey_2) && ed.bk.size() > 1) ed.cam = ed.bk[1].second; if (K(ImGuiKey_3) && ed.bk.size() > 2) ed.cam = ed.bk[2].second; if (K(ImGuiKey_4) && ed.bk.size() > 3) ed.cam = ed.bk[3].second; return; } if (ImGui::IsMouseDown(1)) return; if (K(ImGuiKey_Q)) ed.gizmo = !ed.gizmo; if (K(ImGuiKey_W)) { ed.gizmo = true; ed.op = ImGuizmo::TRANSLATE; } if (K(ImGuiKey_E)) { ed.gizmo = true; ed.op = ImGuizmo::ROTATE; } if (K(ImGuiKey_R)) { ed.gizmo = true; ed.op = ImGuizmo::SCALE; } if (K(ImGuiKey_1)) ed.op = ImGuizmo::TRANSLATE; if (K(ImGuiKey_2)) ed.op = ImGuizmo::ROTATE; if (K(ImGuiKey_3)) ed.op = ImGuizmo::SCALE; if (K(ImGuiKey_X)) ed.local = !ed.local; if (K(ImGuiKey_G)) ed.grid = !ed.grid; if (K(ImGuiKey_F)) focus(); if ((K(ImGuiKey_Delete) || K(ImGuiKey_Backspace)) && cur()) removeSel(); }
+static void layout(ImGuiID id, V2 sz) { ed.laid = true; ImGui::DockBuilderRemoveNode(id); ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace); ImGui::DockBuilderSetNodeSize(id, sz); ImGuiID L, R, B, S, m = id; ImGui::DockBuilderSplitNode(m, ImGuiDir_Left, (ed.layoutVariant == 1 ? 200.f : 251.f) / sz.x, &L, &m); ImGui::DockBuilderSplitNode(m, ImGuiDir_Right, (ed.layoutVariant == 1 ? 240.f : 293.f) / (sz.x - (ed.layoutVariant == 1 ? 200.f : 251.f)), &R, &m); ImGui::DockBuilderSplitNode(m, ImGuiDir_Down, ed.layoutVariant == 1 ? .30f : .375f, &B, &m); ImGui::DockBuilderSplitNode(R, ImGuiDir_Down, ed.layoutVariant == 1 ? .12f : .145f, &S, &R); ImGui::DockBuilderDockWindow("Hierarchy", L); ImGui::DockBuilderDockWindow("Viewport", m); ImGui::DockBuilderDockWindow("Assets", B); ImGui::DockBuilderDockWindow("Console", B); ImGui::DockBuilderDockWindow("Inspector", R); ImGui::DockBuilderDockWindow("Statistics", S); ImGui::DockBuilderFinish(id); }
+void editorInit(GLFWwindow* w, const std::string& level, const std::string& select, bool play) { ed.win = w; prefsLoad(); editorStyle(); aiCfgLoad();
+    { static std::string iniPath = projectRoot() + "/.blackeditor/imgui.ini"; std::error_code ec; fs::create_directories(fs::path(iniPath).parent_path(), ec); ImGui::GetIO().IniFilename = iniPath.c_str(); if (fs::exists(iniPath, ec)) ed.laid = true; }
+    if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
+    if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
+        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true;
+        else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
+        else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
+    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
+void editorShutdown() { if (world.playing) stopPlay(); }
+bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
+    { static float acc = 0; static int cnt = 0; acc += dt; if (++cnt; acc > .5f || !ed.fps) { ed.fps = cnt / std::max(.001f, acc); acc = 0; cnt = 0; } } ed.worst = std::max(ed.worst, dt * 1000); ed.worstT += dt; if (ed.worstT > 1) { ed.worstShow = ed.worst; ed.worst = 0; ed.worstT = 0; } ed.frameHist.push_back(dt * 1000.f); if (ed.frameHist.size() > 240) ed.frameHist.erase(ed.frameHist.begin()); static std::string title; std::string t = project.name + " - " + world.levelPath + (ed.dirty ? " *" : "") + " - Black Editor"; if (t != title) glfwSetWindowTitle(ed.win, (title = t).c_str()); if (!world.playing) ed.paused = false;
+    autosaveTick(dt); if (!ed.paused || ed.step) { world.update(ed.step ? 1 / 60.f : dt); world.input.begin(); ed.step = false; }
+    ui.begin(); ImGuizmo::BeginFrame(); keys(); auto vp = ImGui::GetMainViewport(); ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize(vp->Size); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, V2(0, 0)); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0); ImGui::Begin("root", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoScrollWithMouse); ImGui::PopStyleVar(2); titleBar(vp->Size.x); topBar(vp->Size.x);
+    ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
+    if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
+    char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (auto c = gpu.beginFrame(w, h)) { renderer.begin(); world.submit(true); overlayLines(); auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
+}
+}

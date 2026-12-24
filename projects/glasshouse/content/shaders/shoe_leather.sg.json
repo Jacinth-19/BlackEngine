@@ -1,0 +1,11 @@
+{
+ "name": "shoe_leather",
+ "sub": "shoe.leather",
+ "base": [
+  0.34,
+  0.21,
+  0.13
+ ],
+ "amt": 0.9,
+ "rough": 0.5
+}

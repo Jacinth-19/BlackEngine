@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${BLACK_ZIG:-zig}" ranlib "$@"

@@ -1,0 +1,12 @@
+{
+  "start": "n1",
+  "nodes": {
+    "n1": { "type": "print", "text": "graphs online", "next": "n2" },
+    "n2": { "type": "set", "var": "x", "value": 1, "next": "n3" },
+    "n3": { "type": "inc", "var": "x", "by": 1, "next": "n4" },
+    "n4": { "type": "if", "var": "x", "cmp": ">=", "value": 2, "then": "n5", "else": "n6" },
+    "n5": { "type": "set", "var": "done", "value": 1, "next": "n7" },
+    "n6": { "type": "print", "text": "wrong branch", "next": "n7" },
+    "n7": { "type": "end" }
+  }
+}

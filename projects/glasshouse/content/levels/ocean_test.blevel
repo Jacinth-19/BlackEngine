@@ -1,0 +1,124 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "Sky",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Sky and sun": {
+     "Time of day": 15.9,
+     "Sun yaw": 125,
+     "Day length (s)": 1500,
+     "Sun strength": 1.9,
+     "Ambient": 0.65,
+     "Volumetric fog": 0.15,
+     "Contrast": 1.05,
+     "Outline width": 0,
+     "Bloom": 0.3,
+     "Wind (m/s)": 1.7,
+     "Wind heading": 55,
+     "Gusts": 0.9,
+     "Exposure": 0.88,
+     "Saturation": 1.1,
+     "Auto exposure": 0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 84,
+   "name": "Eyes",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    2.2,
+    12
+   ],
+   "rot": [
+    0,
+    180,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Camera": {
+     "Field of view": 58,
+     "Near": 0.08,
+     "Far": 400
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 9001,
+   "name": "Ocean",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [
+    0,
+    -0.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    400,
+    1,
+    400
+   ],
+   "components": {
+    "Ocean": {
+     "Amplitude": 1.3,
+     "Wavelength (m)": 20,
+     "Wave speed": 1.2,
+     "Steepness": 1.1,
+     "Deep color": [
+      0.004,
+      0.09,
+      0.16
+     ],
+     "Shallow color": [
+      0.05,
+      0.45,
+      0.55
+     ],
+     "Fresnel": 1.1,
+     "Foam": 1.2,
+     "Opacity": 0.94,
+     "Reflectivity": 1.0
+    }
+   }
+  }
+ ]
+}

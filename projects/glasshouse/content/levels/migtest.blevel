@@ -1,0 +1,259 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "Game",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {},
+   "children": []
+  },
+  {
+   "id": 2,
+   "name": "Player",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Character": {}
+   },
+   "children": []
+  },
+  {
+   "id": 3,
+   "name": "Ground",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    30,
+    1,
+    30
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.42,
+      0.42,
+      0.44
+     ],
+     "Roughness": 1,
+     "Metallic": 0,
+     "Tiling (m)": 4,
+     "Shading": "Standard",
+     "Normal strength": 1
+    },
+    "Rigid Body": {
+     "Type": "Static",
+     "Mass": 20
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 4,
+   "name": "Eyes",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    3,
+    -9
+   ],
+   "rot": [
+    17,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Camera": {
+     "Field of view": 58,
+     "Near": 0.08,
+     "Far": 400
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 5,
+   "name": "Sky",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Sky and sun": {
+     "Time of day": 15.9,
+     "Sun yaw": 125,
+     "Day length (s)": 0,
+     "Sun strength": 1.9,
+     "Ambient": 0.65,
+     "Volumetric fog": 0.15,
+     "Contrast": 1.05,
+     "Outline width": 0,
+     "Bloom": 0.3,
+     "Wind (m/s)": 1.7,
+     "Wind heading": 55,
+     "Gusts": 0.9,
+     "Exposure": 0.88,
+     "Saturation": 1.1,
+     "Auto exposure": 0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 12,
+   "name": "Dancer",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    3,
+    0,
+    2.5
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/petite_street.bmdl",
+     "Tint": [
+      1,
+      1,
+      1
+     ],
+     "Cast shadows": true
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 13,
+   "name": "FBXCube",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -3,
+    1,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/fbxcube.bmdl",
+     "Tint": [
+      1,
+      1,
+      1
+     ],
+     "Cast shadows": true
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 14,
+   "name": "MigTest",
+   "parent": 0,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "components": {
+    "Script": {
+     "Path": "scripts/mig_test.lua"
+    }
+   }
+  }
+ ]
+}

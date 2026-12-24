@@ -1,0 +1,30 @@
+{
+  "android": {
+    "icon": "icon.png",
+    "package": "org.blackengine.glasshouse",
+    "versionCode": 1,
+    "versionName": "1.0"
+  },
+  "defines": [
+    "GLASSHOUSE"
+  ],
+  "inputmap": "inputmap.json",
+  "mainMenu": true,
+  "name": "Glasshouse",
+  "performanceReadout": true,
+  "quality": "auto",
+  "scenes": [
+    "levels/glasshouse.blevel",
+    "levels/adventure.blevel",
+    "levels/harbour.blevel",
+    "levels/systems.blevel",
+    "levels/nettest.blevel"
+  ],
+  "startLevel": "levels/glasshouse.blevel",
+  "company": "Black Engine",
+  "version": "1.0",
+  "bundleId": "org.blackengine.glasshouse",
+  "windowW": 1476,
+  "windowH": 826,
+  "fullscreen": false
+}

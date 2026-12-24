@@ -1,0 +1,11 @@
+{
+ "name": "heroine_top",
+ "subfile": "shaders/cloth_silk.sg.json",
+ "base": [
+  0.72,
+  0.4,
+  0.38
+ ],
+ "amt": 0.85,
+ "rough": 0.45
+}

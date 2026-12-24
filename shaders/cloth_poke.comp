@@ -1,0 +1,6 @@
+#version 450
+// Adds velocity to the cloth vertices inside a sphere (bullets, blasts, scripts).
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) readonly buffer P { vec4 pos[]; }; layout(std430, binding = 1) buffer V { vec4 vel[]; }; layout(std430, binding = 2) readonly buffer S { vec4 vstatic[]; };
+layout(push_constant) uniform C { vec4 at; vec4 push; uint n; };   // at.w radius; push.w > 0: outward at that speed
+void main() { uint i = gl_GlobalInvocationID.x; if (i >= n || vstatic[2 * i].w > 0.5) return; if (at.w < 0.0) { vel[i].xyz += vstatic[2 * i + 1].yzw; return; } vec3 d = pos[i].xyz - at.xyz; float l = length(d); if (l > at.w) return; float k = 1.0 - l / at.w; k *= k * (3.0 - 2.0 * k); vel[i].xyz += (push.xyz + d / max(l, 1e-4) * push.w) * k; }

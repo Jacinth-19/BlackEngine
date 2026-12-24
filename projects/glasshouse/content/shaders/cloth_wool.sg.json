@@ -1,0 +1,11 @@
+{
+ "name": "cloth_wool",
+ "sub": "cloth.wool",
+ "base": [
+  0.42,
+  0.4,
+  0.37
+ ],
+ "amt": 0.7,
+ "rough": 1.0
+}

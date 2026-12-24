@@ -1,0 +1,11 @@
+{
+ "name": "cloth_silk",
+ "sub": "cloth.silk",
+ "base": [
+  0.82,
+  0.76,
+  0.68
+ ],
+ "amt": 0.8,
+ "rough": 0.35
+}

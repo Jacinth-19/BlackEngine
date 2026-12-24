@@ -1,0 +1,2390 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "Game",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {},
+   "children": []
+  },
+  {
+   "id": 3,
+   "name": "Ground",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    30,
+    1,
+    30
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.42,
+      0.42,
+      0.44
+     ],
+     "Roughness": 1,
+     "Metallic": 0,
+     "Tiling (m)": 4,
+     "Shading": "Standard",
+     "Normal strength": 1
+    },
+    "Rigid Body": {
+     "Type": "Static",
+     "Mass": 20
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 4,
+   "name": "Eyes",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    3,
+    -9
+   ],
+   "rot": [
+    17,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Camera": {
+     "Field of view": 58,
+     "Near": 0.08,
+     "Far": 400
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 5,
+   "name": "Sky",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Sky and sun": {
+     "Time of day": 15.8,
+     "Sun yaw": 125,
+     "Day length (s)": 0,
+     "Sun strength": 1.9,
+     "Ambient": 0.65,
+     "Volumetric fog": 0.15,
+     "Contrast": 1.05,
+     "Outline width": 0,
+     "Bloom": 0.3,
+     "Wind (m/s)": 1.7,
+     "Wind heading": 55,
+     "Gusts": 0.9,
+     "Exposure": 0.88,
+     "Saturation": 1.1,
+     "Auto exposure": 0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 71,
+   "name": "Player",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    1.05,
+    0.3,
+    -0.8
+   ],
+   "rot": [
+    0,
+    -53,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Character": {}
+   },
+   "children": []
+  },
+  {
+   "id": 70,
+   "name": "Body",
+   "parent": 71,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/petite_casual.bmdl",
+     "Tint": [
+      1,
+      1,
+      1
+     ],
+     "Cast shadows": true
+    },
+    "Animator": {
+     "Always update": true,
+     "Graph": "anim/harbour.json"
+    },
+    "Foot IK": {},
+    "Spring Bones": {
+     "Bones": "",
+     "Stiffness": 0.9,
+     "Damping": 10,
+     "Gravity": 1,
+     "Body sway": 0.55
+    },
+    "Hair Strands": {
+     "Strands": 30,
+     "Segments": 6,
+     "Length": 0.34,
+     "Head radius": 0.115,
+     "Color": [
+      0.23,
+      0.15,
+      0.1
+     ]
+    }
+   },
+   "children": [
+    170,
+    171,
+    172
+   ]
+  },
+  {
+   "id": 110,
+   "name": "WoodFloor",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    6,
+    0.03,
+    5
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.32,
+      0.22,
+      0.13
+     ],
+     "Roughness": 0.55,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 111,
+   "name": "BackWall",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    1.5,
+    -2.2
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    6,
+    3,
+    0.2
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.42,
+      0.46,
+      0.4
+     ],
+     "Roughness": 0.9,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 112,
+   "name": "LeftWall",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -3,
+    1.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.2,
+    3,
+    5.2
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.38,
+      0.42,
+      0.37
+     ],
+     "Roughness": 0.9,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 113,
+   "name": "WallPanel0",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    2.2,
+    1.45,
+    -2.08
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.75,
+    1.8,
+    0.03
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.38,
+      0.32,
+      0.26
+     ],
+     "Roughness": 0.7,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 114,
+   "name": "WallPanel1",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -1.8,
+    1.45,
+    -2.08
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.75,
+    1.8,
+    0.03
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.38,
+      0.32,
+      0.26
+     ],
+     "Roughness": 0.7,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 115,
+   "name": "WallPanel2",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.4,
+    1.45,
+    -2.08
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.75,
+    1.8,
+    0.03
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.38,
+      0.32,
+      0.26
+     ],
+     "Roughness": 0.7,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 100,
+   "name": "MirrorGroup",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -1.15,
+    0,
+    -2.02
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {},
+   "children": [
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107
+   ]
+  },
+  {
+   "id": 101,
+   "name": "MirrorGlass",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    1.02,
+    0.06
+   ],
+   "rot": [
+    90,
+    0,
+    0
+   ],
+   "scale": [
+    1.15,
+    1,
+    1.7
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.02,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Mirror",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 102,
+   "name": "FrameTop",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    1.905,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1.33,
+    0.07,
+    0.035
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.13,
+      0.09,
+      0.06
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 103,
+   "name": "FrameBottom",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.135,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1.33,
+    0.07,
+    0.035
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.13,
+      0.09,
+      0.06
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 104,
+   "name": "FrameLeft",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -0.615,
+    1.02,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.07,
+    1.84,
+    0.035
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.13,
+      0.09,
+      0.06
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 105,
+   "name": "FrameRight",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.615,
+    1.02,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.07,
+    1.84,
+    0.035
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.13,
+      0.09,
+      0.06
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 106,
+   "name": "MirrorLegL",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -0.5,
+    0.05,
+    -0.06
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.05,
+    0.16,
+    0.05
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.13,
+      0.09,
+      0.06
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 107,
+   "name": "MirrorLegR",
+   "parent": 100,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.5,
+    0.05,
+    -0.06
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.05,
+    0.16,
+    0.05
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.13,
+      0.09,
+      0.06
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 120,
+   "name": "TableTop",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.55,
+    0.76,
+    -0.35
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1.15,
+    0.05,
+    0.72
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.3,
+      0.19,
+      0.1
+     ],
+     "Roughness": 0.5,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 121,
+   "name": "TableLeg0",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.050000000000000044,
+    0.375,
+    -0.6499999999999999
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.05,
+    0.72,
+    0.05
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.24,
+      0.15,
+      0.08
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 122,
+   "name": "TableLeg1",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    1.05,
+    0.375,
+    -0.6499999999999999
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.05,
+    0.72,
+    0.05
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.24,
+      0.15,
+      0.08
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 123,
+   "name": "TableLeg2",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.050000000000000044,
+    0.375,
+    -0.04999999999999999
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.05,
+    0.72,
+    0.05
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.24,
+      0.15,
+      0.08
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 124,
+   "name": "TableLeg3",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    1.05,
+    0.375,
+    -0.04999999999999999
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.05,
+    0.72,
+    0.05
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.24,
+      0.15,
+      0.08
+     ],
+     "Roughness": 0.6,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 130,
+   "name": "GlassGroup",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.45,
+    0.785,
+    -0.35
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {},
+   "children": [
+    131,
+    132,
+    150,
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157
+   ]
+  },
+  {
+   "id": 131,
+   "name": "WineGlass",
+   "parent": 130,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/wine_glass.bmdl",
+     "Tint": [
+      1,
+      1,
+      1
+     ],
+     "Cast shadows": true
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 132,
+   "name": "Tequila",
+   "parent": 130,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/tequila.bmdl",
+     "Tint": [
+      1,
+      1,
+      1
+     ],
+     "Cast shadows": false
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 133,
+   "name": "Caustics",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.47,
+    0.787,
+    -0.33
+   ],
+   "rot": [
+    0,
+    25,
+    0
+   ],
+   "scale": [
+    0.44,
+    1,
+    0.44
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Roughness": 1.0,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Unlit",
+     "Normal strength": 1,
+     "Opacity": 0.85,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "caustic"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 140,
+   "name": "Wet1",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.38,
+    0.788,
+    -0.28
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.07,
+    1,
+    0.09
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      0.07,
+      0.06,
+      0.05
+     ],
+     "Roughness": 0.08,
+     "Metallic": 0.75,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 0.0,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "blob"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 141,
+   "name": "Wet2",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.53,
+    0.788,
+    -0.42
+   ],
+   "rot": [
+    0,
+    37,
+    0
+   ],
+   "scale": [
+    0.07,
+    1,
+    0.09
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      0.07,
+      0.06,
+      0.05
+     ],
+     "Roughness": 0.08,
+     "Metallic": 0.75,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 0.0,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "blob"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 142,
+   "name": "Wet3",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.36,
+    0.788,
+    -0.44
+   ],
+   "rot": [
+    0,
+    74,
+    0
+   ],
+   "scale": [
+    0.07,
+    1,
+    0.09
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      0.07,
+      0.06,
+      0.05
+     ],
+     "Roughness": 0.08,
+     "Metallic": 0.75,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 0.0,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "blob"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 143,
+   "name": "Wet4",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.52,
+    0.788,
+    -0.24
+   ],
+   "rot": [
+    0,
+    111,
+    0
+   ],
+   "scale": [
+    0.07,
+    1,
+    0.09
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      0.07,
+      0.06,
+      0.05
+     ],
+     "Roughness": 0.08,
+     "Metallic": 0.75,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 0.0,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "blob"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 144,
+   "name": "Wet5",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.44,
+    0.788,
+    -0.5
+   ],
+   "rot": [
+    0,
+    148,
+    0
+   ],
+   "scale": [
+    0.07,
+    1,
+    0.09
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      0.07,
+      0.06,
+      0.05
+     ],
+     "Roughness": 0.08,
+     "Metallic": 0.75,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 0.0,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "blob"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 145,
+   "name": "Wet6",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.3,
+    0.788,
+    -0.34
+   ],
+   "rot": [
+    0,
+    185,
+    0
+   ],
+   "scale": [
+    0.07,
+    1,
+    0.09
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Plane",
+     "Color": [
+      0.07,
+      0.06,
+      0.05
+     ],
+     "Roughness": 0.08,
+     "Metallic": 0.75,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 0.0,
+     "Cast shadows": false,
+     "Glow": 0.0,
+     "Texture": "blob"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 150,
+   "name": "Droplet1",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 151,
+   "name": "Droplet2",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 152,
+   "name": "Droplet3",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 153,
+   "name": "Droplet4",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 154,
+   "name": "Droplet5",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 155,
+   "name": "Droplet6",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 156,
+   "name": "Droplet7",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 157,
+   "name": "Droplet8",
+   "parent": 130,
+   "visible": false,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0.15,
+    0.04
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.0075,
+    0.011,
+    0.0075
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      0.85,
+      0.92,
+      1.0
+     ],
+     "Roughness": 0.05,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Glass",
+     "Normal strength": 1,
+     "Opacity": 0.55,
+     "Cast shadows": false,
+     "Glow": 0.0
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 160,
+   "name": "SkinSoft",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.06,
+    0.855,
+    -0.58
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.13,
+    0.13,
+    0.13
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.55,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Skin",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0,
+     "Shader graph": "skin_soft"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 161,
+   "name": "SkinSweat",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.06,
+    0.855,
+    -0.42999999999999994
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.13,
+    0.13,
+    0.13
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.3,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Skin",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0,
+     "Shader graph": "skin_sweat"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 162,
+   "name": "SkinDirt",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.06,
+    0.855,
+    -0.27999999999999997
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.13,
+    0.13,
+    0.13
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Sphere",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Roughness": 0.85,
+     "Metallic": 0.0,
+     "Tiling (m)": 1,
+     "Shading": "Skin",
+     "Normal strength": 1,
+     "Opacity": 1.0,
+     "Cast shadows": true,
+     "Glow": 0.0,
+     "Shader graph": "skin_dirt"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 170,
+   "name": "TattooCalfL",
+   "parent": 70,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.13,
+    1,
+    0.11
+   ],
+   "components": {
+    "Decal": {
+     "Texture": "tattoo",
+     "Color": [
+      0.1,
+      0.1,
+      0.12
+     ],
+     "Opacity": 0.92,
+     "Surface offset": 0.02,
+     "Cast shadows": false
+    },
+    "Attach to bone": {
+     "Bone": "LeftLeg",
+     "Offset": [
+      0.055,
+      0.16,
+      -0.055
+     ],
+     "Rotation": [
+      0,
+      135,
+      90
+     ],
+     "Character axes": false
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 171,
+   "name": "TattooForeR",
+   "parent": 70,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.12,
+    1,
+    0.17
+   ],
+   "components": {
+    "Decal": {
+     "Texture": "tattoo",
+     "Color": [
+      0.1,
+      0.1,
+      0.12
+     ],
+     "Opacity": 0.92,
+     "Surface offset": 0.012,
+     "Cast shadows": false
+    },
+    "Attach to bone": {
+     "Bone": "RightForeArm",
+     "Offset": [
+      0.034,
+      0.1,
+      -0.033
+     ],
+     "Rotation": [
+      0,
+      -44,
+      -90
+     ],
+     "Character axes": false
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 172,
+   "name": "TattooLegL",
+   "parent": 70,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.18,
+    1,
+    0.15
+   ],
+   "components": {
+    "Decal": {
+     "Texture": "tattoo",
+     "Color": [
+      0.1,
+      0.1,
+      0.12
+     ],
+     "Opacity": 0.92,
+     "Surface offset": 0.02,
+     "Cast shadows": false
+    },
+    "Attach to bone": {
+     "Bone": "LeftUpLeg",
+     "Offset": [
+      0.078,
+      0.32,
+      -0.078
+     ],
+     "Rotation": [
+      0,
+      135,
+      90
+     ],
+     "Character axes": false
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 180,
+   "name": "BloodFloor",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.15,
+    0.017,
+    0.3
+   ],
+   "rot": [
+    0,
+    20,
+    0
+   ],
+   "scale": [
+    1.25,
+    1,
+    1.25
+   ],
+   "components": {
+    "Decal": {
+     "Texture": "blood",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Opacity": 0.92,
+     "Surface offset": 0.004,
+     "Cast shadows": false
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 181,
+   "name": "BloodWall",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.95,
+    1.45,
+    -2.09
+   ],
+   "rot": [
+    90,
+    0,
+    0
+   ],
+   "scale": [
+    0.85,
+    1,
+    1.05
+   ],
+   "components": {
+    "Decal": {
+     "Texture": "blood",
+     "Color": [
+      1,
+      1,
+      1
+     ],
+     "Opacity": 0.85,
+     "Surface offset": 0.012,
+     "Cast shadows": false
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 190,
+   "name": "LampPoint",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0.5,
+    2.25,
+    -0.35
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Light": {
+     "Color": [
+      1,
+      0.74,
+      0.44
+     ],
+     "Type": "Point",
+     "Intensity": 11,
+     "Radius": 7
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 191,
+   "name": "SpotGlass",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    1.0,
+    2.05,
+    0.35
+   ],
+   "rot": [
+    52.733371705585974,
+    -141.84277341263095,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Light": {
+     "Color": [
+      0.92,
+      0.96,
+      1.0
+     ],
+     "Type": "Spot",
+     "Intensity": 34,
+     "Radius": 6,
+     "Cone angle (deg)": 34,
+     "Soft edge": 0.5
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 192,
+   "name": "AreaSoft",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    -1.7,
+    1.7,
+    0.7
+   ],
+   "rot": [
+    12.59660818837428,
+    118.61045966596521,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Light": {
+     "Color": [
+      1,
+      0.88,
+      0.72
+     ],
+     "Type": "Area",
+     "Intensity": 11,
+     "Radius": 9,
+     "Cone angle (deg)": 80,
+     "Soft edge": 0.9,
+     "Area width (m)": 2.2,
+     "Area height (m)": 1.3
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 200,
+   "name": "ParlourTest",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Script": {
+     "Path": "scripts/parlour_test.lua"
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 201,
+   "name": "Ceiling",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    3.06,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    6.4,
+    0.12,
+    5.4
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.34,
+      0.29,
+      0.24
+     ],
+     "Roughness": 0.95,
+     "Metallic": 0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1,
+     "Cast shadows": true
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 202,
+   "name": "Beam1",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    2.94,
+    -1.2
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    6.2,
+    0.16,
+    0.2
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.2,
+      0.13,
+      0.08
+     ],
+     "Roughness": 0.7,
+     "Metallic": 0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1,
+     "Cast shadows": true
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 203,
+   "name": "Beam2",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    2.94,
+    0.8
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    6.2,
+    0.16,
+    0.2
+   ],
+   "components": {
+    "Mesh": {
+     "Shape": "Box",
+     "Color": [
+      0.2,
+      0.13,
+      0.08
+     ],
+     "Roughness": 0.7,
+     "Metallic": 0,
+     "Tiling (m)": 1,
+     "Shading": "Standard",
+     "Normal strength": 1,
+     "Opacity": 1,
+     "Cast shadows": true
+    }
+   },
+   "children": []
+  }
+ ]
+}

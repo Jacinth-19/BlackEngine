@@ -1,0 +1,12 @@
+{
+  "actions": {
+    "jump":     { "keys": ["Space"],      "bit": 2 },
+    "fire":     { "keys": [],             "bit": 1 },
+    "aim":      { "keys": [],             "bit": 4 },
+    "sprint":   { "keys": ["LeftShift"],  "bit": 8 },
+    "restart":  { "keys": ["R"],          "bit": 16 },
+    "interact": { "keys": ["E"],          "bit": 32 },
+    "outfit":   { "keys": ["Tab"],        "bit": 64 },
+    "pause":    { "keys": ["Escape"],     "bit": 128 }
+  }
+}

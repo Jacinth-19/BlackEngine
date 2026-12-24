@@ -1,0 +1,1629 @@
+{
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "Light",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "open": true,
+      "components": {}
+    },
+    {
+      "id": 2,
+      "name": "Sky",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 1,
+      "components": {
+        "Sky and sun": {
+          "Time of day": 15,
+          "Sun yaw": 30,
+          "Volumetric fog": 0.1,
+          "Outline width": 0,
+          "Wind (m/s)": 1.5,
+          "Wind heading": 70,
+          "Gusts": 0.8
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "Player",
+      "pos": [
+        0,
+        0.02,
+        -6
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "open": true,
+      "components": {
+        "Character": {
+          "Radius": 0.25,
+          "Height": 1.65
+        },
+        "Script": {
+          "Path": "scripts/player.lua"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "name": "Body",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 3,
+      "components": {
+        "Model Instance": {
+          "Path": "models/petite_street.bmdl"
+        },
+        "Animator": {
+          "Always update": true,
+          "Graph": "anim/player.json"
+        },
+        "Foot IK": {}
+      }
+    },
+    {
+      "id": 5,
+      "name": "Pistol",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 4,
+      "components": {
+        "Attach to bone": {
+          "Bone": "RightHand",
+          "Offset": [
+            0,
+            0.02,
+            -0.01
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "name": "Slide",
+      "pos": [
+        0,
+        0.052,
+        0.045
+      ],
+      "parent": 5,
+      "scale": [
+        0.026,
+        0.03,
+        0.19
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.5,
+            0.52,
+            0.56
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 7,
+      "name": "Frame",
+      "pos": [
+        0,
+        0.03,
+        0.035
+      ],
+      "parent": 5,
+      "scale": [
+        0.023,
+        0.018,
+        0.165
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.24,
+            0.25,
+            0.28
+          ],
+          "Roughness": 0.45,
+          "Metallic": 0.7,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 8,
+      "name": "Grip",
+      "pos": [
+        0,
+        -0.022,
+        -0.022
+      ],
+      "parent": 5,
+      "rot": [
+        14,
+        0,
+        0
+      ],
+      "scale": [
+        0.026,
+        0.095,
+        0.042
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.18,
+            0.17,
+            0.17
+          ],
+          "Roughness": 0.8,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 9,
+      "name": "Trigger guard",
+      "pos": [
+        0,
+        0.006,
+        0.03
+      ],
+      "parent": 5,
+      "scale": [
+        0.012,
+        0.006,
+        0.05
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.24,
+            0.25,
+            0.28
+          ],
+          "Roughness": 0.45,
+          "Metallic": 0.7,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 10,
+      "name": "Barrel",
+      "pos": [
+        0,
+        0.052,
+        0.143
+      ],
+      "parent": 5,
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "scale": [
+        0.013,
+        0.01,
+        0.013
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.24,
+            0.25,
+            0.28
+          ],
+          "Roughness": 0.35,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 11,
+      "name": "Sight",
+      "pos": [
+        0,
+        0.071,
+        0.125
+      ],
+      "parent": 5,
+      "scale": [
+        0.004,
+        0.009,
+        0.009
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            1,
+            0.5,
+            0.2
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2,
+          "Emissive": [
+            1,
+            0.35,
+            0.1
+          ],
+          "Glow": 3
+        }
+      }
+    },
+    {
+      "id": 13,
+      "name": "Eyes",
+      "pos": [
+        0,
+        1.6,
+        -9.2
+      ],
+      "rot": [
+        4,
+        0,
+        0
+      ],
+      "components": {
+        "Camera": {
+          "Field of view": 62
+        }
+      }
+    },
+    {
+      "id": 14,
+      "name": "Game",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "components": {}
+    },
+    {
+      "id": 15,
+      "name": "Floor",
+      "pos": [
+        0,
+        -0.25,
+        0
+      ],
+      "scale": [
+        40,
+        0.5,
+        40
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "concrete_floor_worn_001",
+          "Color": [
+            0.85,
+            0.85,
+            0.85
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 3
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 16,
+      "name": "Ball",
+      "pos": [
+        -4.2,
+        0.8,
+        1
+      ],
+      "scale": [
+        1.1,
+        1.1,
+        1.1
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Sphere",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.84
+          ],
+          "Roughness": 0.35,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "name": "Ball stand",
+      "pos": [
+        -4.2,
+        0.14,
+        1
+      ],
+      "scale": [
+        0.7,
+        0.28,
+        0.7
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "concrete_panels",
+          "Color": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "Roughness": 1,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 18,
+      "name": "Silk sheet",
+      "pos": [
+        -4.2,
+        1.75,
+        2.1
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.95,
+            0.42,
+            0.2
+          ],
+          "Roughness": 0.32,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Silk",
+          "Pinned": "None",
+          "Width": 2.2,
+          "Height": 2.2,
+          "Cell size": 0.075
+        }
+      }
+    },
+    {
+      "id": 19,
+      "name": "Table",
+      "pos": [
+        -1.4,
+        0,
+        1.6
+      ],
+      "components": {}
+    },
+    {
+      "id": 20,
+      "name": "Top",
+      "pos": [
+        0,
+        0.76,
+        0
+      ],
+      "parent": 19,
+      "scale": [
+        1.1,
+        0.05,
+        1.1
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 21,
+      "name": "Leg",
+      "pos": [
+        -0.48,
+        0.37,
+        -0.48
+      ],
+      "parent": 19,
+      "scale": [
+        0.06,
+        0.74,
+        0.06
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 22,
+      "name": "Leg",
+      "pos": [
+        -0.48,
+        0.37,
+        0.48
+      ],
+      "parent": 19,
+      "scale": [
+        0.06,
+        0.74,
+        0.06
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 23,
+      "name": "Leg",
+      "pos": [
+        0.48,
+        0.37,
+        -0.48
+      ],
+      "parent": 19,
+      "scale": [
+        0.06,
+        0.74,
+        0.06
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 24,
+      "name": "Leg",
+      "pos": [
+        0.48,
+        0.37,
+        0.48
+      ],
+      "parent": 19,
+      "scale": [
+        0.06,
+        0.74,
+        0.06
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 25,
+      "name": "Tablecloth",
+      "pos": [
+        -1.4,
+        0.84,
+        2.45
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.86,
+            0.88,
+            0.92
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Cotton",
+          "Pinned": "None",
+          "Width": 1.7,
+          "Height": 1.7,
+          "Cell size": 0.07,
+          "Collider margin": 0.012
+        }
+      }
+    },
+    {
+      "id": 26,
+      "name": "Flag pole",
+      "pos": [
+        2.2,
+        0,
+        4.4
+      ],
+      "components": {}
+    },
+    {
+      "id": 27,
+      "name": "Pole",
+      "pos": [
+        0,
+        2,
+        0
+      ],
+      "parent": 26,
+      "scale": [
+        0.07,
+        4,
+        0.07
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 28,
+      "name": "Flag",
+      "pos": [
+        0.05,
+        3.9,
+        0
+      ],
+      "parent": 26,
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.2,
+            0.42,
+            0.8
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Nylon",
+          "Pinned": "Left edge",
+          "Width": 1.7,
+          "Height": 1.05,
+          "Cell size": 0.075
+        }
+      }
+    },
+    {
+      "id": 29,
+      "name": "Doorway",
+      "pos": [
+        2.4,
+        0,
+        0
+      ],
+      "components": {}
+    },
+    {
+      "id": 30,
+      "name": "Post",
+      "pos": [
+        -1.3,
+        1.25,
+        0
+      ],
+      "parent": 29,
+      "scale": [
+        0.12,
+        2.5,
+        0.12
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 31,
+      "name": "Post",
+      "pos": [
+        1.3,
+        1.25,
+        0
+      ],
+      "parent": 29,
+      "scale": [
+        0.12,
+        2.5,
+        0.12
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 32,
+      "name": "Rod",
+      "pos": [
+        0,
+        2.42,
+        0
+      ],
+      "parent": 29,
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        0.04,
+        2.6,
+        0.04
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 33,
+      "name": "Lintel",
+      "pos": [
+        0,
+        2.56,
+        0
+      ],
+      "parent": 29,
+      "scale": [
+        2.72,
+        0.12,
+        0.12
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Box",
+          "Texture": "",
+          "Color": [
+            0.36,
+            0.24,
+            0.15
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 34,
+      "name": "Curtain",
+      "pos": [
+        -0.6,
+        2.38,
+        0
+      ],
+      "parent": 29,
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.88,
+            0.84,
+            0.72
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Cotton",
+          "Pinned": "Top edge",
+          "Width": 1.1,
+          "Height": 2.25,
+          "Fullness": 1.5,
+          "Cell size": 0.085
+        }
+      }
+    },
+    {
+      "id": 35,
+      "name": "Curtain",
+      "pos": [
+        0.6,
+        2.38,
+        0
+      ],
+      "parent": 29,
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.88,
+            0.84,
+            0.72
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Cotton",
+          "Pinned": "Top edge",
+          "Width": 1.1,
+          "Height": 2.25,
+          "Fullness": 1.5,
+          "Cell size": 0.085
+        }
+      }
+    },
+    {
+      "id": 36,
+      "name": "Ring",
+      "pos": [
+        5.6,
+        0.5,
+        1.4
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Torus",
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.6,
+            0.3
+          ],
+          "Roughness": 0.2,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 37,
+      "name": "Towel",
+      "pos": [
+        5.6,
+        1.15,
+        2.1
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.5,
+            0.72,
+            0.55
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Wool",
+          "Pinned": "None",
+          "Width": 1.0,
+          "Height": 1.4,
+          "Cell size": 0.07,
+          "Self collision": true,
+          "Thickness": 0.012
+        }
+      }
+    },
+    {
+      "id": 38,
+      "name": "Mannequin",
+      "pos": [
+        0,
+        0,
+        2.6
+      ],
+      "rot": [
+        0,
+        180,
+        0
+      ],
+      "components": {
+        "Model Instance": {
+          "Path": "models/petite_street.bmdl"
+        },
+        "Animator": {
+          "Graph": "anim/player.json"
+        }
+      }
+    },
+    {
+      "id": 39,
+      "name": "Skirt",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 38,
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.55,
+            0.16,
+            0.34
+          ],
+          "Roughness": 0.6,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Tube",
+          "Fabric": "Cotton",
+          "Pinned": "Top edge",
+          "Radius": 0.176,
+          "Bottom radius": 0.36,
+          "Depth ratio": 0.76,
+          "Height": 0.5,
+          "Cell size": 0.05,
+          "Fullness": 1.15,
+          "Collider margin": 0.008,
+          "Ignore arms": true
+        },
+        "Attach to bone": {
+          "Bone": "Hips",
+          "Offset": [
+            0,
+            0.07,
+            -0.002
+          ],
+          "Character axes": true
+        }
+      }
+    },
+    {
+      "id": 40,
+      "name": "Net post",
+      "pos": [
+        -8.9,
+        0.95,
+        0.9
+      ],
+      "scale": [
+        0.08,
+        1.9,
+        0.08
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 41,
+      "name": "Net post",
+      "pos": [
+        -8.9,
+        0.95,
+        2.7
+      ],
+      "scale": [
+        0.08,
+        1.9,
+        0.08
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 42,
+      "name": "Net post",
+      "pos": [
+        -7.1,
+        0.95,
+        0.9
+      ],
+      "scale": [
+        0.08,
+        1.9,
+        0.08
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 43,
+      "name": "Net post",
+      "pos": [
+        -7.1,
+        0.95,
+        2.7
+      ],
+      "scale": [
+        0.08,
+        1.9,
+        0.08
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 44,
+      "name": "Net",
+      "pos": [
+        -8,
+        1.88,
+        2.62
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.16,
+            0.5,
+            0.62
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Denim",
+          "Pinned": "Four corners",
+          "Width": 1.64,
+          "Height": 1.64,
+          "Cell size": 0.082
+        }
+      }
+    },
+    {
+      "id": 45,
+      "name": "Beach ball",
+      "pos": [
+        -8,
+        2.12,
+        1.8
+      ],
+      "scale": [
+        0.42,
+        0.42,
+        0.42
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Sphere",
+          "Texture": "",
+          "Color": [
+            0.95,
+            0.75,
+            0.2
+          ],
+          "Roughness": 0.4,
+          "Metallic": 0,
+          "Tiling (m)": 2
+        },
+        "Rigid Body": {
+          "Type": "Dynamic",
+          "Mass": 0.45
+        }
+      }
+    },
+    {
+      "id": 46,
+      "name": "Fire hydrant",
+      "pos": [
+        8.4,
+        0,
+        1.4
+      ],
+      "rot": [
+        0,
+        30,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "components": {
+        "Model Instance": {
+          "Path": "models/fire_hydrant.bmdl"
+        },
+        "Rigid Body": {
+          "Type": "Static",
+          "Mass": 20
+        }
+      }
+    },
+    {
+      "id": 47,
+      "name": "Under sheet",
+      "pos": [
+        8.4,
+        1.12,
+        2.0
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.9,
+            0.88,
+            0.82
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Cotton",
+          "Pinned": "None",
+          "Width": 1.2,
+          "Height": 1.2,
+          "Cell size": 0.07
+        }
+      }
+    },
+    {
+      "id": 48,
+      "name": "Over sheet",
+      "pos": [
+        8.45,
+        1.4,
+        1.85
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.75,
+            0.16,
+            0.2
+          ],
+          "Roughness": 0.4,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Silk",
+          "Pinned": "None",
+          "Width": 0.95,
+          "Height": 0.95,
+          "Cell size": 0.068
+        }
+      }
+    },
+    {
+      "id": 49,
+      "name": "Dancer",
+      "pos": [
+        -4.2,
+        0,
+        5.4
+      ],
+      "rot": [
+        0,
+        90,
+        0
+      ],
+      "components": {
+        "Model Instance": {
+          "Path": "models/dancer.bmdl"
+        },
+        "Animator": {
+          "Always update": true,
+          "Graph": "anim/dancer.json"
+        },
+        "Script": {
+          "Path": "scripts/dance.lua"
+        }
+      }
+    },
+    {
+      "id": 50,
+      "name": "Bodice",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 49,
+      "components": {
+        "Mesh": {
+          "Texture": "gown_satin",
+          "Color": [
+            0.93,
+            0.88,
+            0.78
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 0.35,
+          "Shader graph": "gown_graph"
+        },
+        "Cloth": {
+          "Shape": "Tube",
+          "Fabric": "Denim",
+          "Pinned": "Four corners",
+          "Radius": 0.178,
+          "Bottom radius": 0.14,
+          "Depth ratio": 0.88,
+          "Height": 0.25,
+          "Cell size": 0.04,
+          "Collide with characters": false,
+          "Collide with other cloth": false,
+          "Push objects": 0
+        },
+        "Attach to bone": {
+          "Bone": "Spine1",
+          "Offset": [
+            0.002,
+            0.18,
+            0
+          ],
+          "Rotation": [
+            0,
+            90,
+            0
+          ],
+          "Character axes": true
+        }
+      }
+    },
+    {
+      "id": 51,
+      "name": "Gown",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 49,
+      "components": {
+        "Mesh": {
+          "Texture": "gown_satin",
+          "Color": [
+            0.93,
+            0.88,
+            0.78
+          ],
+          "Roughness": 0.3,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 0.35,
+          "Shader graph": "gown_graph"
+        },
+        "Cloth": {
+          "Shape": "Tube",
+          "Fabric": "Silk",
+          "Pinned": "Top edge",
+          "Radius": 0.134,
+          "Bottom radius": 0.42,
+          "Depth ratio": 0.78,
+          "Height": 1.0,
+          "Cell size": 0.05,
+          "Fullness": 1.35,
+          "Ignore arms": true,
+          "Collide with other cloth": false,
+          "Push objects": 0
+        },
+        "Attach to bone": {
+          "Bone": "Spine",
+          "Offset": [
+            0.012,
+            0.075,
+            0
+          ],
+          "Rotation": [
+            0,
+            90,
+            0
+          ],
+          "Character axes": true
+        }
+      }
+    },
+    {
+      "id": 52,
+      "name": "Cape",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "parent": 49,
+      "components": {
+        "Mesh": {
+          "Texture": "cape_chiffon",
+          "Color": [
+            0.93,
+            0.88,
+            0.78
+          ],
+          "Roughness": 0.54,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 0.3,
+          "Shader graph": "cape_graph"
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Silk",
+          "Pinned": "Top edge",
+          "Width": 0.46,
+          "Height": 1.28,
+          "Cell size": 0.05,
+          "Fullness": 1.25,
+          "Bend around (deg)": 35,
+          "Ignore arms": true,
+          "Collide with other cloth": false,
+          "Push objects": 0
+        },
+        "Attach to bone": {
+          "Bone": "Spine2",
+          "Offset": [
+            0,
+            0.17,
+            -0.13
+          ],
+          "Rotation": [
+            0,
+            180,
+            0
+          ],
+          "Character axes": true
+        }
+      }
+    },
+    {
+      "id": 53,
+      "name": "Banner rail",
+      "pos": [
+        5.2,
+        2.65,
+        4.2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "scale": [
+        0.05,
+        1.7,
+        0.05
+      ],
+      "components": {
+        "Mesh": {
+          "Shape": "Cylinder",
+          "Texture": "",
+          "Color": [
+            0.6,
+            0.62,
+            0.65
+          ],
+          "Roughness": 0.3,
+          "Metallic": 1,
+          "Tiling (m)": 2
+        }
+      }
+    },
+    {
+      "id": 54,
+      "name": "Tearing banner",
+      "pos": [
+        5.2,
+        2.62,
+        4.2
+      ],
+      "components": {
+        "Mesh": {
+          "Texture": "",
+          "Color": [
+            0.2,
+            0.55,
+            0.33
+          ],
+          "Roughness": 0.85,
+          "Metallic": 0,
+          "Tiling (m)": 1,
+          "Normal strength": 1
+        },
+        "Cloth": {
+          "Shape": "Sheet",
+          "Fabric": "Cotton",
+          "Pinned": "Top edge",
+          "Width": 1.5,
+          "Height": 1.9,
+          "Cell size": 0.08,
+          "Tears at stretch (%)": 70
+        }
+      }
+    }
+  ]
+}
