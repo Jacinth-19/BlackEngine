@@ -5,6 +5,7 @@ layout(set = 0, binding = 10) uniform sampler2D tMirror;
 layout(set = 0, binding = 6) uniform sampler3D tGiR; layout(set = 0, binding = 7) uniform sampler3D tGiG; layout(set = 0, binding = 8) uniform sampler3D tGiB; layout(set = 0, binding = 9) uniform sampler3D tGiV; // light grid: bounced red, green, blue and sky visibility, each as mean + direction
 layout(set = 1, binding = 0) uniform sampler2D tAlbedo; layout(set = 1, binding = 1) uniform sampler2D tNormal; layout(set = 1, binding = 2) uniform sampler2D tORM; layout(set = 1, binding = 5) uniform sampler2D tGraph;
 layout(location = 0) in vec3 vPos; layout(location = 1) in vec3 vNrm; layout(location = 2) in vec4 vTan; layout(location = 3) in vec2 vUV; layout(location = 4) in vec4 vCol; layout(location = 5) in vec3 vMR; layout(location = 6) flat in float vFlash;
+layout(location = 7) flat in float vFade; // LOD cross-fade (screen-door)
 layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oNormalDepth;
 layout(constant_id = 0) const int PCF_TAPS = 8; layout(constant_id = 1) const bool BLEND = false; layout(constant_id = 2) const bool CUT = false;
 const float PI = 3.14159265;
@@ -43,6 +44,9 @@ vec3 lightBRDF(vec3 N, vec3 V, vec3 L, vec3 T, vec3 alb, vec3 f0, float rough, f
     return rad * sh * nl * (kd * alb / PI + spec);
 }
 void main() {
+#ifndef SHADOW
+    if (vFade < 0.999) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ign > vFade) discard; } // LOD cross-fade screen-door (IGN dither)
+#endif
     vec4 tex = texture(tAlbedo, vUV); vec4 base = tex * vCol * vec4(M.base.rgb, M.base.a); vec4 graphPx = texture(tGraph, vUV); bool isG = (M.mode.y & 8u) != 0u; float gamt = isG && M.fx.x <= 0.001 ? clamp(graphPx.a, 0.0, 1.0) : 0.0; if (gamt > 0.0) base.rgb = mix(base.rgb, graphPx.rgb * vCol.rgb * M.base.rgb, gamt);
     float dissEdge = 0.0; if (M.fx.x > 0.001) { float dn = graphPx.a; if (dn < M.fx.x) discard; dissEdge = 1.0 - smoothstep(M.fx.x, M.fx.x + 0.07, dn); } /* custom dissolve: noise in graph alpha eats the surface, hot edge at the front */
     if (CUT && base.a < M.mr.w) discard; // specialised, so opaque pipelines keep early-Z / hidden surface removal
