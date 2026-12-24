@@ -366,7 +366,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         if (ImGui::BeginMenu("  Layouts")) { layoutMenu(); ImGui::EndMenu(); } }
     if (i == 4) { auto T = [](const char* n, bool* b) { ImGui::MenuItem(n, nullptr, b); };
         T("  Hierarchy", &ed.showHierarchy); T("  Inspector", &ed.showInspector); T("  Assets", &ed.showAssets); T("  Console", &ed.showConsole); T("  Statistics", &ed.showStats); T(PH_GAUGE "  Profiler", &ed.showProfiler);
-        ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems);
+        ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders);
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
         ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Getting started", &ed.tutOpen); }
@@ -831,6 +831,40 @@ static void createWin() { if (ed.createOpen) { ImGui::OpenPopup("createAsset"); 
         ImGui::SameLine(); if (ImGui::Button("Cancel")) { ed.createModal = false; ImGui::CloseCurrentPopup(); } ImGui::EndPopup(); } }
 
 
+static void shaderWin() { if (!ed.showShaders) return; ImGui::SetNextWindowSize({540, 580}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_PAINT_BUCKET "  Shader Library###shaders", &ed.showShaders)) {
+    Entity* e = cur(); CMesh* mm = e ? e->get<CMesh>() : nullptr;
+    if (!e) textC(DIM, "Select an entity with a Mesh component to apply shaders and presets.");
+    else { std::string b = "Target: " + e->name + (mm ? "" : " (no Mesh component)"); textC(TXT, b.c_str()); }
+    ImGui::Separator(); textC(TXT, "Shading models");
+    static const char* shd[8] = {"Physically based metal/rough workflow (GGX).", "Wrapped diffuse + red terminator bleed + thin-feature transmission.", "Sheen response for hair cards and fur.", "Glossy cornea: tight specular, dark falloff.", "Transparent tinted glass (blend pass).", "Unlit/emissive only: signs, holograms, debug views.", "Sheen fabric for cloth and garments.", "Planar reflection pass."};
+    for (int i = 0; i < 8; i++) { ImGui::PushID(i); char b[64]; snprintf(b, 64, "%s%s", SHADINGS[i], mm && mm->shading == i ? "  (current)" : ""); if (ImGui::Button(b, {170, 0}) && mm) { mm->shading = i; commit(); LOGI("shader library: %s shading -> %s", e->name.c_str(), SHADINGS[i]); } ImGui::SameLine(); textC(DIM, shd[i]); ImGui::PopID(); }
+    ImGui::Separator(); textC(TXT, "Material presets");
+    struct MP { const char* n; const char* d; int sh; vec3 col; vec3 emi; float rgh, met, glow, opa, til, nrm, dis; };
+    static const MP mps[] = {
+        {"Human Skin", "soft subsurface-look skin", 1, {1.f, .72f, .60f}, {0, 0, 0}, .55f, 0, 0, 1, 2, 1, 0},
+        {"Glossy Eye", "wet cornea highlight", 3, {1, 1, 1}, {0, 0, 0}, .08f, 0, 0, 1, 1, .3f, 0},
+        {"Hair Sheen", "dark brown hair cards", 2, {.35f, .22f, .12f}, {0, 0, 0}, .35f, 0, 0, 1, 2, .7f, 0},
+        {"Clear Glass", "thin transparent pane", 4, {.9f, .97f, 1.f}, {0, 0, 0}, .05f, 0, 0, .3f, 1, .2f, 0},
+        {"Ice", "blue translucent ice", 4, {.65f, .85f, 1.f}, {0, 0, 0}, .15f, 0, 0, .6f, 2, .4f, 0},
+        {"Polished Mirror", "first-surface planar mirror", 7, {1, 1, 1}, {0, 0, 0}, .05f, 1, 0, 1, 1, 0, 0},
+        {"Brushed Steel", "mid-grey metal, fine grain", 0, {.75f, .77f, .80f}, {0, 0, 0}, .38f, 1, 0, 1, 4, .6f, 0},
+        {"Painted Metal", "glossy red paint coat", 0, {.65f, .15f, .10f}, {0, 0, 0}, .45f, .2f, 0, 1, 3, .5f, 0},
+        {"Wet Stone", "dark slick rock", 0, {.32f, .33f, .35f}, {0, 0, 0}, .3f, 0, 0, 1, 3, 1.6f, 0},
+        {"Matte Clay", "dry terracotta", 0, {.72f, .55f, .40f}, {0, 0, 0}, .95f, 0, 0, 1, 3, .8f, 0},
+        {"Leather", "worn brown hide", 0, {.38f, .22f, .13f}, {0, 0, 0}, .6f, 0, 0, 1, 5, .9f, 0},
+        {"Velvet Fabric", "deep red drape sheen", 6, {.45f, .10f, .16f}, {0, 0, 0}, .9f, 0, 0, 1, 6, .5f, 0},
+        {"Neon Sign", "bright cyan emission", 5, {.1f, .9f, 1.f}, {.1f, .85f, 1.f}, .5f, 0, 6, 1, 1, 0, 0},
+        {"Hologram", "translucent cyan projection", 5, {.3f, .9f, 1.f}, {.2f, .8f, 1.f}, .5f, 0, 2.5f, .55f, 1, 0, 0},
+        {"Lava Rock", "glowing cracks in dark basalt", 0, {.12f, .08f, .07f}, {1.f, .32f, .05f}, .8f, 0, 3.5f, 1, 3, 1.4f, 0},
+        {"Ghost", "pale translucent figure", 0, {.75f, .85f, .95f}, {0, 0, 0}, .2f, 0, .4f, .35f, 1, .3f, 0},
+    };
+    for (auto& p : mps) { ImGui::PushID(p.n); if (ImGui::Button(p.n, {170, 0}) && mm) { mm->shading = p.sh; mm->color = p.col; mm->emissive = p.emi; mm->roughness = p.rgh; mm->metallic = p.met; mm->glow = p.glow; mm->opacity = p.opa; mm->tiling = p.til; mm->normalStrength = p.nrm; mm->dissolve = p.dis; commit(); LOGI("shader library: preset '%s' -> %s", p.n, e->name.c_str()); } ImGui::SameLine(); textC(DIM, p.d); ImGui::PopID(); }
+    ImGui::Separator(); textC(TXT, "Compiled shader modules (engine library)");
+    { std::error_code ec; std::vector<std::string> mods; for (auto& de : fs::directory_iterator(engineRoot() + "/content/shaders", ec)) if (de.path().extension() == ".spv") mods.push_back(de.path().filename().string()); std::sort(mods.begin(), mods.end());
+        char b[128]; snprintf(b, sizeof b, "%zu modules in content/shaders/", mods.size()); textC(DIM, b);
+        ImGui::BeginChild("shadmods", {0, 130}); for (auto& mname : mods) { ImGui::TextUnformatted(mname.c_str()); ImGui::SameLine(220); textC(DIM, mname.find("mesh") != std::string::npos ? "lit surface + skin/hair/glass/mirror" : mname.find("ocean") != std::string::npos ? "water surface" : mname.find("graph") != std::string::npos ? "procedural material graph" : mname.find("cloth") != std::string::npos ? "cloth simulation compute" : mname.find("fsr") != std::string::npos ? "FSR upscaling" : mname.find("taa") != std::string::npos ? "temporal AA resolve" : mname.find("bloom") != std::string::npos ? "HDR bloom" : ""); } ImGui::EndChild(); }
+    ImGui::Separator(); textC(DIM, "Presets tune the Mesh component; texture and shader graph are kept. Applied via the normal Inspector undo stack.");
+} ImGui::End(); }
 static void profilerWin() { if (!ed.showProfiler) return; ImGui::SetNextWindowSize({640, 480}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_GAUGE "  Profiler###profiler", &ed.showProfiler)) {
     static std::vector<float> hist; static int sortKey = 0; static bool desc = true;
     float fms = ImGui::GetIO().DeltaTime * 1000.f; if (fms > 0 && fms < 5000) { hist.push_back(fms); if (hist.size() > 240) hist.erase(hist.begin()); }
@@ -862,7 +896,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { renderer.begin(); world.submit(true); overlayLines(); auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
