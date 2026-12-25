@@ -6,6 +6,10 @@
 #include <cstring>
 #include <cstdlib>
 #include <algorithm>
+#include <thread>
+#include <atomic>
+#include <fstream>
+#include <filesystem>
 namespace blk {
 Gpu gpu;
 void vkFail(VkResult r, const char* w) { LOGE("Vulkan error %d in %s", (int)r, w); if (r == VK_ERROR_DEVICE_LOST || r == VK_ERROR_OUT_OF_DEVICE_MEMORY) abort(); }
@@ -37,7 +41,21 @@ bool Gpu::init(const std::vector<const char*>& exts, std::function<VkSurfaceKHR(
     VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO}; if (f16) di.pNext = &s16; di.queueCreateInfoCount = 1; di.pQueueCreateInfos = &qi; di.enabledExtensionCount = (uint32_t)de.size(); di.ppEnabledExtensionNames = de.data(); di.pEnabledFeatures = &f; if (vkCreateDevice(phys, &di, nullptr, &dev) != VK_SUCCESS) { LOGE("vkCreateDevice failed"); return false; } volkLoadDevice(dev); vkGetDeviceQueue(dev, qf, 0, &queue);
     VmaVulkanFunctions vf{}; vf.vkGetInstanceProcAddr = vkGetInstanceProcAddr; vf.vkGetDeviceProcAddr = vkGetDeviceProcAddr; VmaAllocatorCreateInfo vi{}; vi.instance = inst; vi.physicalDevice = phys; vi.device = dev; vi.pVulkanFunctions = &vf; vi.vulkanApiVersion = VK_API_VERSION_1_1; VKC(vmaCreateAllocator(&vi, &vma));
     for (auto& fr : frames) { VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO}; pi.queueFamilyIndex = qf; VKC(vkCreateCommandPool(dev, &pi, nullptr, &fr.pool)); VkCommandBufferAllocateInfo ca{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO}; ca.commandPool = fr.pool; ca.commandBufferCount = 1; VKC(vkAllocateCommandBuffers(dev, &ca, &fr.cmd)); VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO}; VKC(vkCreateSemaphore(dev, &si, nullptr, &fr.acquire)); VkFenceCreateInfo fc{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO}; fc.flags = VK_FENCE_CREATE_SIGNALED_BIT; VKC(vkCreateFence(dev, &fc, nullptr, &fr.fence)); VkQueryPoolCreateInfo qp{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO}; qp.queryType = VK_QUERY_TYPE_TIMESTAMP; qp.queryCount = 2; vkCreateQueryPool(dev, &qp, nullptr, &fr.ts); }
-    VkPipelineCacheCreateInfo pc{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO}; vkCreatePipelineCache(dev, &pc, nullptr, &cache);
+    VkPipelineCacheCreateInfo pc{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+    {   /* Batch AI: persistent on-disk pipeline cache (per driver/device/project) */
+        const char* ce = getenv("BLACK_PIPE_CACHE"); int useCache = !(ce && ce[0] == '0');
+        if (useCache) {
+            char pbuf[1024];
+            const char* home = getenv("HOME"); if (!home) home = ".";
+            snprintf(pbuf, sizeof(pbuf), "%s/.cache/blackengine/pipe_%s_%u_%u.bin", home, props.deviceName, props.vendorID, props.driverVersion);
+            pipeCachePath = pbuf;
+            std::vector<uint8_t> idata;
+            { std::ifstream ifs(pipeCachePath, std::ios::binary | std::ios::ate); if (ifs && ifs.tellg() > 0) { size_t fsz = (size_t)ifs.tellg(); ifs.seekg(0); idata.resize(fsz); ifs.read((char*)idata.data(), idata.size()); } }
+            if (!idata.empty()) { pc.initialDataSize = idata.size(); pc.pInitialData = idata.data(); }
+            if (vkCreatePipelineCache(dev, &pc, nullptr, &cache) != VK_SUCCESS) { pc.initialDataSize = 0; pc.pInitialData = nullptr; vkCreatePipelineCache(dev, &pc, nullptr, &cache); pipeCachePath.clear(); }
+            else LOGI("GPU: pipeline cache %s (%zu KB)", idata.empty() ? "cold" : "warm", idata.size() / 1024);
+        } else vkCreatePipelineCache(dev, &pc, nullptr, &cache);
+    }
     VkDescriptorPoolSize ps[] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4096}, {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 64}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 64}}; VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO}; dp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT; dp.maxSets = 1600; dp.poolSizeCount = 3; dp.pPoolSizes = ps; VKC(vkCreateDescriptorPool(dev, &dp, nullptr, &dpool));
     VkSamplerCreateInfo s{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO}; s.magFilter = s.minFilter = VK_FILTER_LINEAR; s.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR; s.maxLod = VK_LOD_CLAMP_NONE; s.addressModeU = s.addressModeV = s.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; VKC(vkCreateSampler(dev, &s, nullptr, &sampLinear));
     auto r = s; r.addressModeU = r.addressModeV = r.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT; r.anisotropyEnable = f.samplerAnisotropy; r.maxAnisotropy = std::min(8.f, props.limits.maxSamplerAnisotropy); r.mipLodBias = -0.25f; VKC(vkCreateSampler(dev, &r, nullptr, &sampRepeat));
@@ -93,13 +111,39 @@ VkRenderPass Gpu::pass(const std::vector<VkFormat>& col, VkFormat dep, bool clea
     VkRenderPassCreateInfo i{VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO}; i.attachmentCount = (uint32_t)at.size(); i.pAttachments = at.data(); i.subpassCount = 1; i.pSubpasses = &s; i.dependencyCount = 2; i.pDependencies = d; VkRenderPass r; VKC(vkCreateRenderPass(dev, &i, nullptr, &r)); return r;
 }
 VkFramebuffer Gpu::framebuffer(VkRenderPass p, const std::vector<VkImageView>& v, uint32_t w, uint32_t h) { VkFramebufferCreateInfo i{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO}; i.renderPass = p; i.attachmentCount = (uint32_t)v.size(); i.pAttachments = v.data(); i.width = w; i.height = h; i.layers = 1; VkFramebuffer f; VKC(vkCreateFramebuffer(dev, &i, nullptr, &f)); return f; }
-VkShaderModule Gpu::shader(const std::string& n) { std::vector<uint8_t> b; if (!readFile("engine/shaders/" + n + ".spv", b)) { LOGE("missing shader %s", n.c_str()); abort(); } VkShaderModuleCreateInfo i{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO}; i.codeSize = b.size(); i.pCode = (const uint32_t*)b.data(); VkShaderModule m; VKC(vkCreateShaderModule(dev, &i, nullptr, &m)); return m; }
+VkShaderModule Gpu::shader(const std::string& n) {
+    auto it = shaderCache.find(n); if (it != shaderCache.end()) return it->second;   /* Batch AI: compiled once */
+    std::vector<uint8_t> b; if (!readFile("engine/shaders/" + n + ".spv", b)) { LOGE("missing shader %s", n.c_str()); abort(); }
+    VkShaderModuleCreateInfo i{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO}; i.codeSize = b.size(); i.pCode = (const uint32_t*)b.data(); VkShaderModule m; VKC(vkCreateShaderModule(dev, &i, nullptr, &m));
+    shaderCache[n] = m; shaderList.push_back(m); return m; }
+static thread_local VkPipelineCache tlPipeCache = 0;   /* per-worker cache, merged by pipelineAsync */
 VkDescriptorSetLayout Gpu::setLayout(const std::vector<VkDescriptorSetLayoutBinding>& b) { VkDescriptorSetLayoutCreateInfo i{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO}; i.bindingCount = (uint32_t)b.size(); i.pBindings = b.data(); VkDescriptorSetLayout l; VKC(vkCreateDescriptorSetLayout(dev, &i, nullptr, &l)); return l; }
 VkDescriptorSet Gpu::set(VkDescriptorSetLayout l) { VkDescriptorSetAllocateInfo i{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO}; i.descriptorPool = dpool; i.descriptorSetCount = 1; i.pSetLayouts = &l; VkDescriptorSet s; VKC(vkAllocateDescriptorSets(dev, &i, &s)); return s; }
 void Gpu::bindImage(VkDescriptorSet s, uint32_t b, VkImageView v, VkSampler sm, VkImageLayout l) { VkDescriptorImageInfo i{sm, v, l}; VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = s; w.dstBinding = b; w.descriptorCount = 1; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = &i; vkUpdateDescriptorSets(dev, 1, &w, 0, nullptr); }
 void Gpu::bindBuffer(VkDescriptorSet s, uint32_t b, const Buffer& bf, VkDescriptorType t) { VkDescriptorBufferInfo i{bf.h, 0, VK_WHOLE_SIZE}; VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = s; w.dstBinding = b; w.descriptorCount = 1; w.descriptorType = t; w.pBufferInfo = &i; vkUpdateDescriptorSets(dev, 1, &w, 0, nullptr); }
 VkPipelineLayout Gpu::layout(const std::vector<VkDescriptorSetLayout>& s, uint32_t push, VkShaderStageFlags st) { VkPushConstantRange r{st, 0, push}; VkPipelineLayoutCreateInfo i{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO}; i.setLayoutCount = (uint32_t)s.size(); i.pSetLayouts = s.data(); i.pushConstantRangeCount = push ? 1 : 0; i.pPushConstantRanges = &r; VkPipelineLayout l; VKC(vkCreatePipelineLayout(dev, &i, nullptr, &l)); return l; }
-VkPipeline Gpu::pipeline(const PipeDesc& d) {
+VkPipeline Gpu::pipeline(const PipeDesc& d) { return pipelineWithCache(d, cache); }
+void Gpu::pipelineAsync(const std::vector<PipeDesc>& jobs, std::vector<VkPipeline>& results) {
+    results.assign(jobs.size(), 0);
+    const char* syncEnv = getenv("BLACK_PIPE_SYNC");
+    unsigned hw = std::thread::hardware_concurrency(); if (!hw) hw = 4;
+    unsigned nt = (syncEnv && syncEnv[0] == '1') ? 1 : std::min(hw, 8u);
+    if (nt <= 1 || jobs.size() < 2) { for (size_t i = 0; i < jobs.size(); i++) results[i] = pipeline(jobs[i]); return; }
+    std::vector<VkPipelineCache> tcs(nt, 0); std::vector<std::thread> ths;
+    std::atomic<size_t> next{0};
+    for (unsigned t = 0; t < nt; t++) ths.emplace_back([&, t]() {
+        VkPipelineCacheCreateInfo pci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO}; vkCreatePipelineCache(dev, &pci, nullptr, &tcs[t]);
+        tlPipeCache = tcs[t];
+        for (;;) { size_t i = next.fetch_add(1); if (i >= jobs.size()) break; results[i] = pipelineWithCache(jobs[i], tcs[t]); }
+        tlPipeCache = 0;
+    });
+    for (auto& th : ths) th.join();
+    /* merge per-thread caches into the shared cache so later builds hit them */
+    for (auto tc : tcs) { if (!tc) continue; size_t sz = 0; if (vkGetPipelineCacheData(dev, tc, &sz, nullptr) == VK_SUCCESS && sz) { std::vector<uint8_t> data(sz); if (vkGetPipelineCacheData(dev, tc, &sz, data.data()) == VK_SUCCESS) { VkPipelineCacheCreateInfo mi{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO}; mi.initialDataSize = sz; mi.pInitialData = data.data(); VkPipelineCache merged = 0; if (vkCreatePipelineCache(dev, &mi, nullptr, &merged) == VK_SUCCESS) { size_t msz = 0; if (vkGetPipelineCacheData(dev, merged, &msz, nullptr) == VK_SUCCESS && msz) { std::vector<uint8_t> md(msz); if (vkGetPipelineCacheData(dev, merged, &msz, md.data()) == VK_SUCCESS) { VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO}; ci.initialDataSize = msz; ci.pInitialData = md.data(); VkPipelineCache tmp = 0; if (vkCreatePipelineCache(dev, &ci, nullptr, &tmp) == VK_SUCCESS) { vkDestroyPipelineCache(dev, cache, nullptr); cache = tmp; } } } if (merged) vkDestroyPipelineCache(dev, merged, nullptr); } } } vkDestroyPipelineCache(dev, tc, nullptr); }
+    LOGI("GPU: built %zu pipelines on %u threads (async)", jobs.size(), nt);
+}
+void Gpu::savePipeCache() { if (pipeCachePath.empty() || !cache) return; size_t sz = 0; if (vkGetPipelineCacheData(dev, cache, &sz, nullptr) == VK_SUCCESS && sz) { std::vector<uint8_t> data(sz); if (vkGetPipelineCacheData(dev, cache, &sz, data.data()) == VK_SUCCESS) { std::error_code ec_; std::filesystem::create_directories(std::filesystem::path(pipeCachePath).parent_path(), ec_); std::ofstream o(pipeCachePath, std::ios::binary); o.write((const char*)data.data(), sz); if (o) LOGI("GPU: saved pipeline cache (%zu KB) -> %s", sz / 1024, pipeCachePath.c_str()); } } }
+VkPipeline Gpu::pipelineWithCache(const PipeDesc& d, VkPipelineCache c) {
     std::vector<VkPipelineShaderStageCreateInfo> st; std::vector<VkSpecializationMapEntry> me; for (uint32_t i = 0; i < d.spec.size(); i++) me.push_back({i, i * 4, 4}); VkSpecializationInfo si{(uint32_t)me.size(), me.data(), d.spec.size() * 4, d.spec.data()};
     for (auto& [n, s] : {std::pair{d.vs, VK_SHADER_STAGE_VERTEX_BIT}, std::pair{d.fs, VK_SHADER_STAGE_FRAGMENT_BIT}}) { if (n.empty()) continue; VkPipelineShaderStageCreateInfo i{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}; i.stage = s; i.module = shader(n); i.pName = "main"; if (s == VK_SHADER_STAGE_FRAGMENT_BIT && !me.empty()) i.pSpecializationInfo = &si; st.push_back(i); }
     VkPipelineVertexInputStateCreateInfo vi{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO}; vi.vertexBindingDescriptionCount = (uint32_t)d.vb.size(); vi.pVertexBindingDescriptions = d.vb.data(); vi.vertexAttributeDescriptionCount = (uint32_t)d.va.size(); vi.pVertexAttributeDescriptions = d.va.data();
@@ -107,7 +151,7 @@ VkPipeline Gpu::pipeline(const PipeDesc& d) {
     VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO}; rs.cullMode = d.cull; rs.frontFace = d.front; rs.lineWidth = 1; if (d.bias) { rs.depthBiasEnable = VK_TRUE; rs.depthBiasConstantFactor = 1.5f; rs.depthBiasSlopeFactor = 2.0f; } VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO}; ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO}; ds.depthTestEnable = d.depthTest; ds.depthWriteEnable = d.depthWrite; ds.depthCompareOp = d.cmp; std::vector<VkPipelineColorBlendAttachmentState> ba(d.targets); for (int i = 0; i < d.targets; i++) { auto& b = ba[i]; b.colorWriteMask = i && !d.writeAux ? 0 : 15; if (d.blend && i == 0) { b.blendEnable = VK_TRUE; b.srcColorBlendFactor = d.blend == 1 ? VK_BLEND_FACTOR_SRC_ALPHA : VK_BLEND_FACTOR_ONE; b.dstColorBlendFactor = d.blend == 2 ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA; b.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE; b.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE; } }
     VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO}; cb.attachmentCount = (uint32_t)ba.size(); cb.pAttachments = ba.data(); VkDynamicState dy[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR}; VkPipelineDynamicStateCreateInfo dn{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO}; dn.dynamicStateCount = 2; dn.pDynamicStates = dy;
-    VkGraphicsPipelineCreateInfo p{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO}; p.stageCount = (uint32_t)st.size(); p.pStages = st.data(); p.pVertexInputState = &vi; p.pInputAssemblyState = &ia; p.pViewportState = &vp; p.pRasterizationState = &rs; p.pMultisampleState = &ms; p.pDepthStencilState = &ds; p.pColorBlendState = &cb; p.pDynamicState = &dn; p.layout = d.layout; p.renderPass = d.pass; VkPipeline r = 0; VKC(vkCreateGraphicsPipelines(dev, cache, 1, &p, nullptr, &r)); for (auto& s : st) vkDestroyShaderModule(dev, s.module, nullptr); return r;
+    VkGraphicsPipelineCreateInfo p{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO}; p.stageCount = (uint32_t)st.size(); p.pStages = st.data(); p.pVertexInputState = &vi; p.pInputAssemblyState = &ia; p.pViewportState = &vp; p.pRasterizationState = &rs; p.pMultisampleState = &ms; p.pDepthStencilState = &ds; p.pColorBlendState = &cb; p.pDynamicState = &dn; p.layout = d.layout; p.renderPass = d.pass; VkPipeline r = 0; VKC(vkCreateGraphicsPipelines(dev, c, 1, &p, nullptr, &r)); pipeCount++; return r;   /* Batch AI: shader modules cached, not destroyed */
 }
 size_t Gpu::memUsed(size_t* bud) { VmaBudget b[VK_MAX_MEMORY_HEAPS]; vmaGetHeapBudgets(vma, b); const VkPhysicalDeviceMemoryProperties* mp; vmaGetMemoryProperties(vma, &mp); size_t u = 0, t = 0; for (uint32_t i = 0; i < mp->memoryHeapCount; i++) { u += b[i].statistics.allocationBytes; t += mp->memoryHeaps[i].size; } if (bud) *bud = t; return u; }
 }
