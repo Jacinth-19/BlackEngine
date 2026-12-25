@@ -253,7 +253,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–U, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -286,7 +286,7 @@ re-run after Batch R: 13/13 PASS.
   `blackcook atlas` shelf packer → `.btex` + `.bspr` manifest with
   auto-clips, `CSpriteAnimator` (Loop/Once/PingPong), Lua `spriteanim`
   module, MCP `cook_atlas`; also fixed sprite fog (aux depth write).
-- **U** — Aseprite import + sprite normals (§12): `blackcook aseprite`
+- **U** (`bf7af3a`) — Aseprite import + sprite normals (§12): `blackcook aseprite`
   (JSON export with trimmed-frame compositing + frameTags, and binary
   `.aseprite` — layers/groups, raw/compressed/linked cels, palettes,
   tags; zlib linked when available), Sobel height→normal sprite maps
