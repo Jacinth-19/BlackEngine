@@ -5,6 +5,7 @@ layout(location = 0) out vec4 outColor;
 
 layout(binding = 0) uniform sampler2D inputTexture;
 layout(binding = 2) uniform sampler2D tAO; // Batch AE: SSAO visibility (binding 1 = bloomTex)
+layout(binding = 3) uniform sampler2D tSSR; // Batch AF: premultiplied screen-space reflection
 
 layout(push_constant) uniform PushConstants {
     float bloomThreshold;
@@ -45,7 +46,7 @@ void main() {
     float r = texture(inputTexture, guv + caOffset).r;
     float g = texture(inputTexture, guv).g;
     float b = texture(inputTexture, guv - caOffset).b;
-    vec3 color = vec3(r, g, b) * texture(tAO, inUV).r;
+    vec3 color = vec3(r, g, b) * texture(tAO, inUV).r + texture(tSSR, inUV).rgb;
     if (pc.glitch > 0.001 && gband > 0.5) {
         float nz = fract(sin(dot(inUV * vec2(1234.5, 987.6) + floor(pc.glitchTime * 18.0) * 61.7, vec2(12.9898, 78.233))) * 43758.5453);
         color += (nz - 0.5) * 0.22 * pc.glitch;
