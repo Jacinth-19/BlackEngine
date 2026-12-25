@@ -113,7 +113,9 @@ those).
   via mesh UVs
 - ✅ **Global shader values** — `F.globals[32]` named UBO slots + Lua
   `globals`/`shader.setGlobal`, Mesh Global slot emissive (Batch AA)
-- ❌ **Async shader compilation** (`docs/rendering/async-shaders.md`)
+- ✅ **Async shader compilation** — multi-threaded pipeline builds
+  with per-thread caches merged into the shared cache, shader-module
+  cache, persistent on-disk pipeline cache (Batch AI)
 - ◐ **Post-processing Volumes** — we have Sky-entity post params + presets,
   not blended Unity-style volumes with priorities
 - ◐ **40+ ready-made shader library** — we ship ~25 shader modules + the
@@ -272,7 +274,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS. Re-run after AI: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -357,6 +359,12 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
 - **AH** — stochastic tiling: `MF_STOCHASTIC` material flag + CMesh
   toggle; mesh.frag samples albedo/normal/ORM through a per-cell
   hashed rotation/offset 4-tap blend when enabled.
+- **AI** (`4a912b1`) — async shader/pipeline compilation:
+  `Gpu::pipelineAsync` builds pipelines on worker threads with
+  per-thread VkPipelineCaches merged into the shared cache; shader
+  modules cached by name; persistent on-disk pipeline cache in
+  `~/.cache/blackengine/` (BLACK_PIPE_SYNC / BLACK_PIPE_CACHE env
+  kill-switches).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
