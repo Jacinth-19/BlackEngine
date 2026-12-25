@@ -259,9 +259,23 @@ static bool thumbFromBtex(PxBuf& out, const std::string& path) {
     for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { float fx = std::clamp((x + .5f) / sc - .5f, 0.f, w - 1.001f), fy = std::clamp((y + .5f) / sc - .5f, 0.f, h - 1.001f); int x0 = (int)fx, y0 = (int)fy; float tx = fx - x0, ty = fy - y0; uint8_t* o = out.at(ox + x, oy + y);
         for (int c = 0; c < 4; c++) o[c] = uint8_t(px[((size_t)y0 * w + x0) * 4 + c] * (1 - tx) * (1 - ty) + px[((size_t)y0 * w + x0 + 1) * 4 + c] * tx * (1 - ty) + px[((size_t)(y0 + 1) * w + x0) * 4 + c] * (1 - tx) * ty + px[((size_t)(y0 + 1) * w + x0 + 1) * 4 + c] * tx * ty + .5f); }
     return true; }
+static bool thumbFromBspr(PxBuf& out, const std::string& path) {
+    std::string tex;
+    std::vector<uint8_t> f;
+    if (readFile(path, f)) { std::string txt(f.begin(), f.end());
+        auto pos = txt.find("\"texture\"");
+        if (pos != std::string::npos) { auto colon = txt.find(':', pos); auto q1 = colon == std::string::npos ? std::string::npos : txt.find('"', colon + 1); auto q2 = q1 == std::string::npos ? std::string::npos : txt.find('"', q1 + 1);
+            if (q2 != std::string::npos) tex = txt.substr(q1 + 1, q2 - q1 - 1); } }
+    std::vector<std::string> cand;
+    fs::path pp(path);
+    if (!tex.empty()) { cand.push_back(tex); cand.push_back((pp.parent_path() / tex).string()); cand.push_back((pp.parent_path() / "content" / tex).string()); }
+    cand.push_back((pp.parent_path() / (pp.stem().string() + ".btex")).string());
+    for (auto& c : cand) { if (thumbFromBtex(out, thumbFsPath(c))) return true; if (thumbFromBtex(out, c)) return true; }
+    return false; }
 static bool genThumb(const std::string& path, PxBuf& out) {
     std::string ext = fs::path(path).extension().string(); for (auto& c : ext) c = char(std::tolower((unsigned char)c));
     if (ext == ".btex" || ext == ".ktx2") return thumbFromBtex(out, path);
+    if (ext == ".bspr") return thumbFromBspr(out, path);
     if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" || ext == ".gif" || ext == ".webp") return thumbFromImage(out, path);
     if (ext == ".bmdl") return thumbFromModel(out, path);
     if (ext == ".blevel") return thumbFromLevel(out, path);
@@ -270,7 +284,7 @@ static bool genThumb(const std::string& path, PxBuf& out) {
     return false; }
 static std::string thumbCacheDir() { return projectRoot() + "/.blackeditor/thumbs"; }
 static std::string thumbKey(const std::string& path) { std::error_code ec; auto sz = fs::file_size(thumbFsPath(path), ec); auto mt = fs::last_write_time(thumbFsPath(path), ec); std::string s2 = fs::absolute(thumbFsPath(path), ec).string() + "|" + std::to_string(sz) + "|" + std::to_string(mt.time_since_epoch().count());
-    if (fs::path(path).extension() == ".blevel") s2 += "|gameview2"; /* cache bump: level thumbs are now game-view renders, not plans */ unsigned long long h = 1469598103934665603ULL; for (unsigned char c : s2) { h ^= c; h *= 1099511628211ULL; } char b[32]; snprintf(b, sizeof b, "%llx", h); return b; }
+    if (fs::path(path).extension() == ".blevel") s2 += "|gameview2"; /* cache bump: level thumbs are now game-view renders, not plans */ if (fs::path(path).extension() == ".bspr") { std::error_code ec2; fs::path sib = thumbFsPath(path); sib.replace_extension(".btex"); auto ssz = fs::file_size(sib, ec2); auto smt = fs::last_write_time(sib, ec2); s2 += "|bspr" + std::to_string(ssz) + "|" + std::to_string(smt.time_since_epoch().count()); } unsigned long long h = 1469598103934665603ULL; for (unsigned char c : s2) { h ^= c; h *= 1099511628211ULL; } char b[32]; snprintf(b, sizeof b, "%llx", h); return b; }
 static ImTextureID thumbGet(const std::string& path) { auto it = ed.thumbs.find(path); if (it != ed.thumbs.end()) return it->second.id;
     if (std::find(ed.thumbQueue.begin(), ed.thumbQueue.end(), path) == ed.thumbQueue.end() && ed.thumbQueue.size() < 256) ed.thumbQueue.push_back(path); return 0; }
 static void thumbPump() { auto tEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds(3); int budget = 4; /* realtime: ~3ms/frame of decode, never hitch the UI */
@@ -451,7 +465,7 @@ static void textC(ImU32 c, const char* t) { ImGui::PushStyleColor(ImGuiCol_Text,
 static bool iconBtn(const char* id, const char* icon, V2 sz, bool on, ImU32 col = TXT, ImU32 onBg = C(0x3a3a3e)) { V2 p = ImGui::GetCursorScreenPos(); bool r = ImGui::InvisibleButton(id, sz), h = ImGui::IsItemHovered(); auto d = ImGui::GetWindowDrawList(); if (on || h) d->AddRectFilled(p, {p.x + sz.x, p.y + sz.y}, on ? onBg : C(0x2a2a2d), 5); V2 t = ImGui::CalcTextSize(icon); d->AddText({p.x + (sz.x - t.x) / 2, p.y + (sz.y - t.y) / 2}, col, icon); return r; }
 struct Look { const char* icon; ImU32 col; std::string note; };
 static Look lookOf(const Entity& e) { if (auto c = e.get<CCloth>()) return {PH_T_SHIRT, GREEN, c->fabric ? FABRICS[c->fabric] : "Cloth"}; if (auto m = e.get<CModel>()) { auto g = m->path.empty() ? nullptr : renderer.model(m->path); return {PH_CUBE, ORANGE, g && !g->joints.empty() ? std::to_string(g->joints.size()) + " nodes" + (e.get<CAnimator>() ? ", animated" : "") : "Model"}; } if (e.get<CVfx>()) return {PH_SPARKLE, CORAL, "VFX emitter"}; if (e.get<CGlass>()) return {PH_CIRCLE_DASHED, C(0x8f8f94), "Glass"}; if (auto pc = e.get<CPCG>()) return {PH_BUILDINGS, GREEN, pc->enabled ? std::to_string(std::max(1, int(std::round(pc->floors)))) + " floors, PCG" : "PCG off"}; if (auto m = e.get<CMesh>()) return {PH_SHAPES, TEAL, SHAPES[m->shape]}; if (e.get<COcean>()) return {PH_WAVES, TEAL, "Ocean"}; if (e.get<CSky>()) return {PH_SUN, YELLOW, "Sky and sun"}; if (e.get<CLight>()) return {PH_LIGHTBULB, YELLOW, "Point light"}; if (e.get<CCamera>()) return {PH_VIDEO_CAMERA, PURPLE, "camera"}; if (e.get<CCharacter>()) return {PH_PERSON, CORAL, "character"}; if (e.get<CScript>()) return {PH_CODE, BLUE, "script"}; return {PH_CIRCLE_DASHED, INDIGO, e.kids.empty() ? "" : std::to_string(e.kids.size()) + " inside"}; }
-struct AType { const char* ext; const char* icon; ImU32 col; const char* name; }; static const AType AT[] = {{".blevel", PH_MAP_TRIFOLD, GREEN, "Levels"}, {".bmdl", PH_CUBE, ORANGE, "Models"}, {".btex", PH_IMAGE, PINK, "Textures"}, {".ktx2", PH_IMAGE, PINK, "Textures"}, {".png", PH_IMAGE, PINK, "Textures"}, {".jpg", PH_IMAGE, PINK, "Textures"}, {".jpeg", PH_IMAGE, PINK, "Textures"}, {".tga", PH_IMAGE, PINK, "Textures"}, {".bmp", PH_IMAGE, PINK, "Textures"}, {".gif", PH_IMAGE, PINK, "Textures"}, {".webp", PH_IMAGE, PINK, "Textures"}, {".lua", PH_FILE_CODE, BLUE, "Scripts"}, {".sg.json", PH_MAGIC_WAND, YELLOW, "Shader graphs"}, {".json", PH_GRAPH, PURPLE, "Animation"}, {".wav", PH_SPEAKER_HIGH, YELLOW, "Sounds"}};
+struct AType { const char* ext; const char* icon; ImU32 col; const char* name; }; static const AType AT[] = {{".blevel", PH_MAP_TRIFOLD, GREEN, "Levels"}, {".bmdl", PH_CUBE, ORANGE, "Models"}, {".btex", PH_IMAGE, PINK, "Textures"}, {".ktx2", PH_IMAGE, PINK, "Textures"}, {".bspr", PH_IMAGE, PINK, "Textures"}, {".png", PH_IMAGE, PINK, "Textures"}, {".jpg", PH_IMAGE, PINK, "Textures"}, {".jpeg", PH_IMAGE, PINK, "Textures"}, {".tga", PH_IMAGE, PINK, "Textures"}, {".bmp", PH_IMAGE, PINK, "Textures"}, {".gif", PH_IMAGE, PINK, "Textures"}, {".webp", PH_IMAGE, PINK, "Textures"}, {".lua", PH_FILE_CODE, BLUE, "Scripts"}, {".sg.json", PH_MAGIC_WAND, YELLOW, "Shader graphs"}, {".json", PH_GRAPH, PURPLE, "Animation"}, {".wav", PH_SPEAKER_HIGH, YELLOW, "Sounds"}};
 static const AType* atype(const std::string& p) { for (auto& a : AT) if (ends(p, a.ext)) return &a; return nullptr; }
 static void openVs(const std::string& p) { ed.vsPath = p; ed.vs = json::parse(readText(p), nullptr, false); if (!ed.vs.is_object()) ed.vs = json::object(); ed.vsOpen = true; }
 static void openAsset(const std::string& p) { if (ends(p, ".blevel")) openLevel(p); else if (ends(p, ".lua")) openCode(p); else if (ends(p, ".sg.json")) openSg(p); else if (ends(p, ".dlg.json")) openDlg(p); else if (ends(p, ".vs.json")) openVs(p); else if (ends(p, ".json")) openGraph(p); else if (ends(p, ".wav")) audioPlay(fs::path(p).stem().string(), 1, 1); else if (ends(p, ".bmdl")) spawnModel(p, dropPoint()); }

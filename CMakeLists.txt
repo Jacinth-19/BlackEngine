@@ -77,8 +77,13 @@ endif()
 
 # --- asset cooker ----------------------------------------------------------
 add_executable(blackcook src/cook/cook.cpp)
-target_include_directories(blackcook PRIVATE src ${TP}/cgltf ${TP}/stb)
+target_include_directories(blackcook PRIVATE src ${TP}/cgltf ${TP}/stb ${TP}/json)
 target_link_libraries(blackcook PRIVATE meshopt astcenc)
+find_library(BLACK_ZLIB_LIB z)
+if(BLACK_ZLIB_LIB)
+  target_link_libraries(blackcook PRIVATE ${BLACK_ZLIB_LIB})
+  target_compile_definitions(blackcook PRIVATE BLACK_HAS_ZLIB=1)
+endif()
 
 # --- engine runtime, editor, standalone player -----------------------------
 file(GLOB ENGINE_SRC CONFIGURE_DEPENDS src/core/*.cpp src/runtime/*.cpp)

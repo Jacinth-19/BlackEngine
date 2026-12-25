@@ -231,11 +231,15 @@ skin/decal detail, face graph, weather states, MCP server (small).
 
 ## 12. N/A by design (Jasper 2D / pixel / HTML-UI surface)
 
-Sprites + sprite atlases/preview, tilemaps (rect/iso/hex/autotiling + Tile
-Rules), 2D lights/normal maps/shadow casters, pixel-perfect camera, Aseprite
-import, pixel-art suite (cleanup, pixel FX, pixel fonts, palettes),
-sprite normal-map generation, Box2D 2D physics, HTML/CSS UI (flex/grid,
-`env(safe-area-inset-*)`), 2D sorting/batching, sprite-sheet animation.
+Implemented so far (Batches S–U): sprites + 2D sorting/batching,
+sprite atlases + sheet animation + editor preview thumbnails, Aseprite import
+(JSON export and binary `.aseprite`), sprite normal-map generation
+(Sobel height→normal + `check --normals` validation).
+
+Still planned (Batches V–Z): tilemaps (rect/iso/hex/autotiling + Tile
+Rules), 2D lights/normal maps/shadow casters, pixel-perfect camera,
+pixel-art suite (cleanup, pixel FX, pixel fonts, palettes), Box2D 2D
+physics, HTML/CSS UI (flex/grid, `env(safe-area-inset-*)`).
 
 ## 13. Ported in the Dec 2026 tranche (no longer missing)
 
@@ -246,7 +250,7 @@ Localization Tables · Test Runner · Device Profiles · Crash Reports ·
 Post Presets · Systems window · code-editor external-change bar · Statistics
 jobs/threads rows · Assets scroll-wheel item sizing.
 
-## 14. Partials closed (Batches A–R, Dec 2026)
+## 14. Partials closed (Batches A–U, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
 re-run after Batch R: 13/13 PASS.
@@ -275,6 +279,20 @@ re-run after Batch R: 13/13 PASS.
 - **R** (`4fae7db`) — MCP server scale (32 tools: file-based .blevel
   scene editing, project/assets/script/code tools, cook/validate/
   bake/build/git; `--list-tools`/`--call` CLI parity).
+- **S** (`b8d9270`) — 2D sprites (§12): `CSprite` component, dedicated
+  sprite pipeline with merged per-frame buffer, layer/order/depth sorting
+  + texture-run batching, Lua `sprite` module, editor Inspector section.
+- **T** (`bcddfa3`) — Sprite atlases + sheet animation (§12):
+  `blackcook atlas` shelf packer → `.btex` + `.bspr` manifest with
+  auto-clips, `CSpriteAnimator` (Loop/Once/PingPong), Lua `spriteanim`
+  module, MCP `cook_atlas`; also fixed sprite fog (aux depth write).
+- **U** — Aseprite import + sprite normals (§12): `blackcook aseprite`
+  (JSON export with trimmed-frame compositing + frameTags, and binary
+  `.aseprite` — layers/groups, raw/compressed/linked cels, palettes,
+  tags; zlib linked when available), Sobel height→normal sprite maps
+  (`texture … sprnrm`, aseprite `--normals` → `<name>_n.btex`),
+  `blackcook check --normals` validation, editor `.bspr` thumbnails
+  (Assets type registered), MCP `cook_aseprite` + `check_normals` (35 tools).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 timeline/curve UI, terrain sculpting + foliage painting, particle/VFX

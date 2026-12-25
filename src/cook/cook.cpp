@@ -7,6 +7,10 @@
 #include "stb_image_write.h"
 #include "meshoptimizer.h"
 #include "astcenc.h"
+#include "json.hpp"
+#ifdef BLACK_HAS_ZLIB
+#include <zlib.h>
+#endif
 #include "core/formats.h"
 #include <vector>
 #include <array>
@@ -19,6 +23,9 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 using namespace blk; using std::vector; using std::string; namespace fs = std::filesystem;
 static string S(const char* s) { return s ? s : ""; }
 static uint64_t fnv(const void* d, size_t n, uint64_t h = 1469598103934665603ull) { auto p = (const uint8_t*)d; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull; return h; }
@@ -41,7 +48,7 @@ static void writeTex(const fs::path& out, Img im, bool srgb, bool nrm, int maxDi
     // Alpha-tested cards thin out in the mips; boost alpha to keep their coverage.
     astcenc_config cfg; astcenc_config_init(srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, block, block, 1, ASTCENC_PRE_FAST, nrm ? 0 : 0, &cfg);
     unsigned nt = std::max(1u, std::thread::hardware_concurrency()); astcenc_context* ctx; if (astcenc_context_alloc(&cfg, nt, &ctx)) { printf("astc ctx failed\n"); exit(1); }
-    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb"); BtexHeader h{{'B', 'T', 'E', 'X'}, (uint32_t)im.w, (uint32_t)im.h, (uint32_t)mips.size(), srgb, block}; fwrite(&h, sizeof h, 1, f);
+    if (!out.parent_path().empty()) fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb"); BtexHeader h{{'B', 'T', 'E', 'X'}, (uint32_t)im.w, (uint32_t)im.h, (uint32_t)mips.size(), srgb, block}; fwrite(&h, sizeof h, 1, f);
     astcenc_swizzle sw{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
     for (auto& m : mips) { vector<uint8_t> o(((m.w + block - 1) / block) * ((m.h + block - 1) / block) * 16); void* sl = m.px.data(); astcenc_image ai{(unsigned)m.w, (unsigned)m.h, 1, ASTCENC_TYPE_U8, &sl};
         vector<std::thread> th; for (unsigned t = 0; t < nt; t++) th.emplace_back([&, t] { astcenc_compress_image(ctx, &ai, &sw, o.data(), o.size(), t); }); for (auto& t : th) t.join(); astcenc_compress_reset(ctx); fwrite(o.data(), 1, o.size(), f); }
@@ -64,7 +71,7 @@ static void writeKtx2(const fs::path& out, Img im, bool srgb, bool nrm, int maxD
     uint64_t dataStart = 80 + 24ull * mips.size() + 44; dataStart = (dataStart + 15) & ~15ull;
     vector<std::array<uint64_t, 3>> idx(mips.size()); uint64_t cur = dataStart;
     for (int i = (int)mips.size() - 1; i >= 0; i--) { idx[i] = {cur, enc[i].size(), enc[i].size()}; cur += enc[i].size(); }
-    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb");
+    if (!out.parent_path().empty()) fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb");
     static const uint8_t ID[12] = {0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, 0x0D, 0x0A, 0x1A, 0x0A};
     fwrite(ID, 1, 12, f);
     uint32_t hdr[9] = {srgb ? 166u : 165u, 1, (uint32_t)im.w, (uint32_t)im.h, 0, 0, 1, (uint32_t)mips.size(), 0};
@@ -80,7 +87,7 @@ static void writeKtx2(const fs::path& out, Img im, bool srgb, bool nrm, int maxD
     fclose(f);
 }
 static void writeBvid(const fs::path& out, const vector<vector<uint8_t>>& frames, const vector<uint32_t>& delays, uint32_t w, uint32_t h) {
-    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb");
+    if (!out.parent_path().empty()) fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb");
     fwrite("BVID", 1, 4, f); uint32_t hdr[3] = {w, h, (uint32_t)frames.size()}; fwrite(hdr, 4, 3, f); uint32_t zero = 0; fwrite(&zero, 4, 1, f);
     for (size_t i = 0; i < frames.size(); i++) { uint32_t len = (uint32_t)frames[i].size(), d = delays[i]; fwrite(&len, 4, 1, f); fwrite(&d, 4, 1, f); }
     for (auto& fr : frames) fwrite(fr.data(), 1, fr.size(), f);
@@ -241,7 +248,7 @@ static int cookModel(int argc, char** argv) {
     vector<Clip> clips; if (!anim.empty() && skinned) clips = retarget(anim.c_str(), J);
     std::vector<vec3> morphFlat(morphNames.size() * VB.size(), vec3{});
     { size_t gi2 = 0; for (auto& k : order) { auto& g = groups[k]; size_t t = g.i.size() / 3; if (!t) continue; auto& mm = morphMap[gi2++]; for (auto& kv : g.morphs) { vec3* dst = &morphFlat[(size_t)morphIdx[kv.first] * VB.size() + mm.first]; for (size_t i = 0; i < g.v.size() && i < kv.second.size(); i++) if (mm.second[i] != ~0u) dst[mm.second[i]] = kv.second[i]; } } }
-    fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb"); BmdlHeader h{{'B', 'M', 'D', 'L'}, morphNames.empty() ? 1 : 2, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), (uint32_t)J.size(), (uint32_t)clips.size(), {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
+    if (!out.parent_path().empty()) fs::create_directories(out.parent_path()); FILE* f = fopen(out.string().c_str(), "wb"); BmdlHeader h{{'B', 'M', 'D', 'L'}, morphNames.empty() ? 1 : 2, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), (uint32_t)J.size(), (uint32_t)clips.size(), {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
     fwrite(&h, sizeof h, 1, f); fwrite(VB.data(), sizeof(Vertex), VB.size(), f); fwrite(IB.data(), 4, IB.size(), f); fwrite(SB.data(), sizeof(BmdlSub), SB.size(), f); fwrite(MB.data(), sizeof(BmdlMat), MB.size(), f);
     for (auto& j : J) { BmdlJoint o{}; snprintf(o.name, 40, "%s", j.name.c_str()); o.parent = j.parent; mat4 l = j.parent >= 0 ? inverse(J[j.parent].world) * j.world : j.world; vec3 t = l.pos(); quat q = matQuat(l); memcpy(o.t, &t, 12); memcpy(o.q, &q, 16); mat4 ib = inverse(j.world); memcpy(o.ibm, ib.m, 64); fwrite(&o, sizeof o, 1, f); }
     for (auto& c : clips) { BmdlClip o{}; snprintf(o.name, 32, "%s", c.name.c_str()); o.duration = c.dur; o.frames = (uint32_t)c.q.size(); fwrite(&o, sizeof o, 1, f); for (size_t k = 0; k < c.q.size(); k++) { fwrite(&c.root[k], 12, 1, f); for (auto& q : c.q[k]) { int16_t s[4] = {(int16_t)(q.x * 32767), (int16_t)(q.y * 32767), (int16_t)(q.z * 32767), (int16_t)(q.w * 32767)}; fwrite(s, 8, 1, f); } } }
@@ -599,6 +606,414 @@ static void writeMeta(const string& src, const string& out, const char* kind) {
     fprintf(m, "{\n  \"tool\": \"blackcook\",\n  \"version\": 1,\n  \"kind\": \"%s\",\n  \"source\": \"%s\",\n  \"sourceSize\": %zu,\n  \"sourceFnv1a\": \"%s\",\n  \"output\": \"%s\"\n}\n", kind, esc(src).c_str(), b.size(), hb, esc(fs::path(out).filename().string()).c_str());
     fclose(m);
 }
+
+// ------------------------------------------------------------------ Batch U: sprite normals, Aseprite import, check
+static bool readBytes(const string& path, vector<uint8_t>& out) {
+    FILE* f = fopen(path.c_str(), "rb"); if (!f) return false;
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    if (n < 0) { fclose(f); return false; }
+    out.resize((size_t)n); if (n > 0 && fread(out.data(), 1, (size_t)n, f) != (size_t)n) { fclose(f); out.clear(); return false; }
+    fclose(f); return true;
+}
+static string jsonEsc(const string& t) { string o; for (char c : t) { if (c == '"' || c == '\\') o += '\\'; if (c == '\n') { o += "\\n"; continue; } o += c; } return o; }
+static string aseSanitize(const string& s) {
+    string o; for (char c : s) { unsigned char u = (unsigned char)c;
+        if ((u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9') || c == '_' || c == '-') o += c; else o += '_'; }
+    if (o.empty()) o = "frame"; return o;
+}
+// Sobel height -> tangent-space normal. Height = luminance * alpha (transparent texels are flat surroundings).
+static Img spriteNormals(const Img& a, float strength) {
+    if (!a.w || !a.h) return a;
+    Img r = a;
+    vector<float> hgt((size_t)a.w * a.h, 0.f);
+    for (size_t i = 0; i < (size_t)a.w * a.h; i++) {
+        const uint8_t* p = &a.px[i * 4];
+        float lum = (0.299f * p[0] + 0.587f * p[1] + 0.114f * p[2]) / 255.f;
+        hgt[i] = lum * (p[3] / 255.f);
+    }
+    auto H = [&](int x, int y) -> float {
+        x = std::clamp(x, 0, a.w - 1); y = std::clamp(y, 0, a.h - 1);
+        return hgt[(size_t)y * a.w + x]; };
+    for (int y = 0; y < a.h; y++) for (int x = 0; x < a.w; x++) {
+        uint8_t* d = &r.px[((size_t)y * a.w + x) * 4];
+        if (a.px[((size_t)y * a.w + x) * 4 + 3] == 0) { d[0] = 128; d[1] = 128; d[2] = 255; d[3] = 0; continue; }
+        float gx = (H(x+1,y-1) + 2*H(x+1,y) + H(x+1,y+1) - (H(x-1,y-1) + 2*H(x-1,y) + H(x-1,y+1))) / 8.f;
+        float gy = (H(x-1,y+1) + 2*H(x,y+1) + H(x+1,y+1) - (H(x-1,y-1) + 2*H(x,y-1) + H(x+1,y-1))) / 8.f; // dh/dy downward; GL tangent B is up-screen, so ny = +gy
+        float nx = -gx * strength, ny = gy * strength, nz = 1.f;
+        float len = std::sqrt(nx*nx + ny*ny + nz*nz); if (len < 1e-6f) len = 1.f;
+        d[0] = (uint8_t)std::clamp((nx/len*.5f+.5f)*255.f+.5f, 0.f, 255.f);
+        d[1] = (uint8_t)std::clamp((ny/len*.5f+.5f)*255.f+.5f, 0.f, 255.f);
+        d[2] = (uint8_t)std::clamp((nz/len*.5f+.5f)*255.f+.5f, 0.f, 255.f);
+        d[3] = a.px[((size_t)y * a.w + x) * 4 + 3];
+    }
+    return r;
+}
+static bool decodeBtex0(const vector<uint8_t>& b, Img& out, bool& srgbOut) {
+    srgbOut = false;
+    if (b.size() < sizeof(BtexHeader) || memcmp(b.data(), "BTEX", 4)) return false;
+    BtexHeader hdr; memcpy(&hdr, b.data(), sizeof hdr);
+    uint32_t w = hdr.w, h = hdr.h, bw = hdr.block, bh = hdr.block; srgbOut = hdr.srgb != 0;
+    if (!w || !h || w > 16384 || h > 16384 || !bw || !bh || bw > 12 || bh > 12) return false;
+    size_t need = (size_t)((w + bw - 1) / bw) * ((h + bh - 1) / bh) * 16;
+    if (b.size() < sizeof hdr + need) return false;
+    astcenc_config cfg; astcenc_config_init(srgbOut ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, bw, bh, 1, ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &cfg);
+    astcenc_context* ctx = nullptr; if (astcenc_context_alloc(&cfg, 1, &ctx)) return false;
+    out.w = (int)w; out.h = (int)h; out.px.assign((size_t)w * h * 4, 0);
+    void* sl = out.px.data(); astcenc_image ai{w, h, 1, ASTCENC_TYPE_U8, &sl};
+    astcenc_swizzle sw{ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
+    astcenc_decompress_image(ctx, b.data() + sizeof hdr, need, &ai, &sw, 0);
+    astcenc_decompress_reset(ctx); astcenc_context_free(ctx);
+    return true;
+}
+struct NormStats { int n = 0; float meanLen = 0, dev = 0, bad = 0, zpos = 0, meanZ = 0; };
+static NormStats analyzeNormals(const Img& im) {
+    NormStats s; double sLen = 0, sDev = 0, sZ = 0; int bad = 0, zp = 0;
+    for (size_t i = 0; i + 3 < im.px.size(); i += 4) {
+        if (im.px[i + 3] <= 8) continue;
+        float x = im.px[i] / 255.f * 2 - 1, y = im.px[i + 1] / 255.f * 2 - 1, z = im.px[i + 2] / 255.f * 2 - 1;
+        float len = std::sqrt(x*x + y*y + z*z);
+        sLen += len; sDev += std::fabs(len - 1.f); sZ += z; s.n++;
+        if (len < .55f || len > 1.45f) bad++;
+        if (z > 0) zp++;
+    }
+    if (s.n) { s.meanLen = (float)(sLen / s.n); s.dev = (float)(sDev / s.n); s.bad = (float)bad / s.n; s.zpos = (float)zp / s.n; s.meanZ = (float)(sZ / s.n); }
+    return s;
+}
+static int cookCheck(int c, char** v) {
+    bool normals = false; vector<string> files;
+    for (int i = 2; i < c; i++) { string a = v[i];
+        if (a == "--normals") normals = true;
+        else if (a.rfind("--", 0) == 0) { printf("check: unknown option %s\n", a.c_str()); return 1; }
+        else files.push_back(a); }
+    if (files.empty()) { printf("usage: blackcook check [--normals] file.png|file.btex [...]\n"); return 1; }
+    int fails = 0;
+    for (auto& path : files) {
+        vector<uint8_t> b; Img im; bool srgb = false; string kind;
+        if (!readBytes(path, b)) { printf("%s: ! cannot read file\n", path.c_str()); fails++; continue; }
+        string low = path; for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+        auto endsSuf = [&](const char* suf) { size_t n = strlen(suf); return low.size() >= n && low.compare(low.size() - n, n, suf) == 0; };
+        bool ok = false;
+        if (endsSuf(".btex")) { ok = decodeBtex0(b, im, srgb); kind = srgb ? "btex(srgb)" : "btex(linear)"; }
+        else { im = decode(b.data(), b.size()); ok = im.w > 0; kind = "image"; }
+        if (!ok || !im.w) { printf("%s: ! cannot decode\n", path.c_str()); fails++; continue; }
+        if (!normals) { printf("%s: %s %dx%d ok\n", path.c_str(), kind.c_str(), im.w, im.h); continue; }
+        NormStats st = analyzeNormals(im);
+        bool pass = st.n >= 100 && st.dev <= .20f && st.bad <= .12f && st.zpos >= .80f && !srgb;
+        printf("%s: %s %dx%d normals%s len=%.3f dev=%.3f bad=%.1f%% z+=%.1f%% meanZ=%+.2f %s\n", path.c_str(), kind.c_str(), im.w, im.h,
+            srgb ? " [srgb-flagged!]" : "", st.meanLen, st.dev, st.bad * 100.f, st.zpos * 100.f, st.meanZ, pass ? "PASS" : "FAIL");
+        if (!pass) fails++;
+    }
+    return fails ? 1 : 0;
+}
+// --- aseprite import -------------------------------------------------------
+struct AseFrame { string name; Img im; int durationMs = 0; int x = 0, y = 0; };
+struct AseClip { string name; int from = 0, to = -1, dir = 0, repeat = 0; }; // dir: 0 fwd 1 rev 2 pingpong 3 pingpong-reverse
+static vector<int> aseClipSeq(const AseClip& cl, int nframes) {
+    vector<int> seq; if (nframes <= 0) return seq;
+    int f0 = std::clamp(cl.from, 0, nframes - 1), f1 = std::clamp(cl.to < 0 ? nframes - 1 : cl.to, 0, nframes - 1);
+    int a = std::min(f0, f1), b = std::max(f0, f1); // Aseprite stores from<=to; direction picks playback order
+    if (cl.dir == 1) { for (int i = b; i >= a; i--) seq.push_back(i); }
+    else if (cl.dir == 2) { for (int i = a; i <= b; i++) seq.push_back(i); for (int i = b - 1; i > a; i--) seq.push_back(i); }
+    else if (cl.dir == 3) { for (int i = b; i >= a; i--) seq.push_back(i); for (int i = a + 1; i < b; i++) seq.push_back(i); }
+    else { for (int i = a; i <= b; i++) seq.push_back(i); }
+    return seq;
+}
+static const char* aseDirName(int d) { return d == 1 ? "reverse" : d == 2 ? "pingpong" : d == 3 ? "pingpong_reverse" : "forward"; }
+static int writeSpriteAtlas(const string& outp, const string& srcDesc, vector<AseFrame>& frames, vector<AseClip> clips, int pad, int fixedSize, bool wantNormals, float nrmStrength) {
+    if (frames.empty()) { printf("aseprite: no frames\n"); return 1; }
+    if (clips.empty()) clips.push_back({fs::path(srcDesc).stem().string(), 0, (int)frames.size() - 1, 0, 0});
+    vector<int> order(frames.size()); for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+    std::sort(order.begin(), order.end(), [&](int a2, int b2) { return frames[a2].im.h > frames[b2].im.h; });
+    auto pow2 = [](int n) { int p = 1; while (p < n) p <<= 1; return p; };
+    long long area = 0; int maxW = 0;
+    for (auto& f : frames) { area += (long long)(f.im.w + pad) * (f.im.h + pad); maxW = std::max(maxW, f.im.w + pad); }
+    int W = fixedSize ? fixedSize : pow2(std::max((int)ceil(sqrt((double)area)), maxW));
+    Img atlas; int H = 0;
+    while (true) {
+        int x = 0, y = 0, rowH = 0;
+        for (int id : order) { auto& f = frames[id]; int fw = f.im.w + pad, fh = f.im.h + pad;
+            if (x + fw > W) { x = 0; y += rowH; rowH = 0; }
+            f.x = x; f.y = y; x += fw; rowH = std::max(rowH, fh); }
+        int Hused = y + rowH;
+        if (Hused > W && !fixedSize) { W <<= 1; if (W > 16384) { printf("aseprite: atlas too large\n"); return 1; } continue; }
+        if (fixedSize && Hused > fixedSize) { printf("aseprite: frames overflow fixed size %d\n", fixedSize); return 1; }
+        H = fixedSize ? fixedSize : pow2(std::max(Hused, 1));
+        atlas.w = W; atlas.h = H; atlas.px.assign((size_t)W * H * 4, 0);
+        for (auto& f : frames) for (int dy = -pad; dy < f.im.h + pad; dy++) for (int dx = -pad; dx < f.im.w + pad; dx++) {
+            int sx = std::min(std::max(dx, 0), f.im.w - 1), sy = std::min(std::max(dy, 0), f.im.h - 1);
+            int tx = f.x + dx, ty = f.y + dy;
+            if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+            memcpy(&atlas.px[((size_t)ty * W + tx) * 4], &f.im.px[((size_t)sy * f.im.w + sx) * 4], 4); }
+        break;
+    }
+    if (!fs::path(outp).parent_path().empty()) fs::create_directories(fs::path(outp).parent_path());
+    writeTex(outp, atlas, true, false, 32768);
+    string man = outp; if (man.size() > 5 && man.substr(man.size() - 5) == ".btex") man = man.substr(0, man.size() - 5) + ".bspr"; else man += ".bspr";
+    FILE* m = fopen(man.c_str(), "wb"); if (!m) { printf("aseprite: cannot write %s\n", man.c_str()); return 1; }
+    fprintf(m, "{\n  \"version\": 1,\n  \"source\": \"aseprite\",\n  \"sourceFile\": \"%s\",\n  \"texture\": \"%s\",\n  \"width\": %d,\n  \"height\": %d,\n  \"frames\": [", jsonEsc(srcDesc).c_str(), jsonEsc(outp).c_str(), W, H);
+    for (size_t i = 0; i < frames.size(); i++) { auto& f = frames[i];
+        fprintf(m, "%s\n    {\"name\": \"%s\", \"x\": %d, \"y\": %d, \"w\": %d, \"h\": %d, \"duration\": %d}", i ? "," : "", jsonEsc(f.name).c_str(), f.x, f.y, f.im.w, f.im.h, f.durationMs); }
+    fprintf(m, "\n  ],\n  \"clips\": {");
+    vector<vector<int>> seqs;
+    for (size_t ci = 0; ci < clips.size(); ci++) seqs.push_back(aseClipSeq(clips[ci], (int)frames.size()));
+    for (size_t ci = 0; ci < clips.size(); ci++) {
+        fprintf(m, "%s\n    \"%s\": [", ci ? "," : "", jsonEsc(clips[ci].name).c_str());
+        for (size_t k = 0; k < seqs[ci].size(); k++) fprintf(m, "%s\"%s\"", k ? ", " : "", jsonEsc(frames[seqs[ci][k]].name).c_str());
+        fprintf(m, "]"); }
+    fprintf(m, "\n  },\n  \"clipInfo\": {");
+    for (size_t ci = 0; ci < clips.size(); ci++) {
+        double durSum = 0; int durN = 0; for (int fi : seqs[ci]) if (frames[fi].durationMs > 0) { durSum += frames[fi].durationMs; durN++; }
+        float fps = durN ? (float)(1000.0 / (durSum / durN)) : 0.f;
+        fprintf(m, "%s\n    \"%s\": {\"direction\": \"%s\", \"repeat\": %d, \"from\": %d, \"to\": %d, \"fps\": %.3g}", ci ? "," : "", jsonEsc(clips[ci].name).c_str(), aseDirName(clips[ci].dir), clips[ci].repeat, clips[ci].from, clips[ci].to < 0 ? (int)frames.size() - 1 : clips[ci].to, fps); }
+    fprintf(m, "\n  }\n}\n"); fclose(m);
+    printf("aseprite %s -> %s (%dx%d, %zu frames, %zu clips) + %s\n", srcDesc.c_str(), outp.c_str(), W, H, frames.size(), clips.size(), man.c_str());
+    if (wantNormals) {
+        string np = outp; if (np.size() > 5 && np.substr(np.size() - 5) == ".btex") np = np.substr(0, np.size() - 5) + "_n.btex"; else np += "_n.btex";
+        writeTex(np, spriteNormals(atlas, nrmStrength), false, true, 32768);
+        printf("aseprite normals -> %s (strength %.2f)\n", np.c_str(), nrmStrength);
+    }
+    return 0;
+}
+static void blitOver(Img& dst, const Img& src, int ox, int oy, float opacity) {
+    for (int sy = 0; sy < src.h; sy++) for (int sx = 0; sx < src.w; sx++) {
+        int dx = ox + sx, dy = oy + sy; if (dx < 0 || dy < 0 || dx >= dst.w || dy >= dst.h) continue;
+        const uint8_t* s = &src.px[((size_t)sy * src.w + sx) * 4]; uint8_t* d = &dst.px[((size_t)dy * dst.w + dx) * 4];
+        float sa = (s[3] / 255.f) * opacity; if (sa <= 0) continue;
+        float da = d[3] / 255.f, oa = sa + da * (1 - sa); if (oa <= 0) { d[0] = d[1] = d[2] = d[3] = 0; continue; }
+        for (int c = 0; c < 3; c++) d[c] = (uint8_t)std::clamp((((s[c] / 255.f) * sa + (d[c] / 255.f) * da * (1 - sa)) / oa) * 255.f + .5f, 0.f, 255.f);
+        d[3] = (uint8_t)std::clamp(oa * 255.f + .5f, 0.f, 255.f);
+    }
+}
+static Img rotate90ccw(const Img& a) { // undo a 90-degree clockwise store (TexturePacker "rotated")
+    Img r; r.w = a.h; r.h = a.w; r.px.assign((size_t)r.w * r.h * 4, 0);
+    for (int y = 0; y < a.h; y++) for (int x = 0; x < a.w; x++)
+        memcpy(&r.px[((size_t)x * r.w + (a.h - 1 - y)) * 4], &a.px[((size_t)y * a.w + x) * 4], 4);
+    return r;
+}
+static int cookAsepriteJson(const string& in, const string& outp, int pad, int fixedSize, bool wantNormals, float nrmStrength) {
+    vector<uint8_t> b; if (!readBytes(in, b)) { printf("aseprite: cannot read %s\n", in.c_str()); return 1; }
+    using OJ = nlohmann::ordered_json;
+    OJ j = OJ::parse(b.begin(), b.end(), nullptr, false);
+    if (j.is_discarded() || !j.is_object()) { printf("aseprite: %s is not a valid JSON export\n", in.c_str()); return 1; }
+    OJ meta = j.contains("meta") && j["meta"].is_object() ? j["meta"] : OJ::object();
+    string imageName = meta.contains("image") && meta["image"].is_string() ? meta["image"].get<string>() : "";
+    if (imageName.empty()) { printf("aseprite: JSON export has no meta.image sheet (export as a sprite sheet, not individual files)\n"); return 1; }
+    fs::path sheetPath = fs::path(in).parent_path() / imageName;
+    vector<uint8_t> sb; if (!readBytes(sheetPath.string(), sb)) { printf("aseprite: cannot read sheet image %s\n", sheetPath.string().c_str()); return 1; }
+    Img sheet = decode(sb.data(), sb.size()); if (!sheet.w) { printf("aseprite: cannot decode sheet %s\n", sheetPath.string().c_str()); return 1; }
+    struct RawF { string name; OJ f; };
+    vector<RawF> raw;
+    if (j.contains("frames") && j["frames"].is_object()) for (auto& [k, val] : j["frames"].items()) raw.push_back({k, val});
+    else if (j.contains("frames") && j["frames"].is_array()) for (auto& val : j["frames"]) {
+        string nm = val.contains("filename") && val["filename"].is_string() ? val["filename"].get<string>() : (val.contains("name") && val["name"].is_string() ? val["name"].get<string>() : "");
+        raw.push_back({nm, val}); }
+    if (raw.empty()) { printf("aseprite: JSON export has no frames\n"); return 1; }
+    auto getI = [](const OJ& o, const char* k, int dflt) { return o.is_object() && o.contains(k) && o[k].is_number() ? o[k].get<int>() : dflt; };
+    vector<AseFrame> frames; std::set<string> usedNames;
+    for (size_t fi = 0; fi < raw.size(); fi++) {
+        OJ f = raw[fi].f; OJ fr = f.contains("frame") && f["frame"].is_object() ? f["frame"] : OJ::object();
+        int fx = getI(fr, "x", 0), fy = getI(fr, "y", 0), fw = std::max(1, getI(fr, "w", 1)), fh = std::max(1, getI(fr, "h", 1));
+        Img sub; sub.w = fw; sub.h = fh; sub.px.assign((size_t)fw * fh * 4, 0);
+        for (int y = 0; y < fh; y++) for (int x = 0; x < fw; x++) {
+            int sx = fx + x, sy = fy + y; if (sx < 0 || sy < 0 || sx >= sheet.w || sy >= sheet.h) continue;
+            memcpy(&sub.px[((size_t)y * fw + x) * 4], &sheet.px[((size_t)sy * sheet.w + sx) * 4], 4); }
+        if (f.contains("rotated") && f["rotated"].is_boolean() && f["rotated"].get<bool>()) sub = rotate90ccw(sub);
+        OJ ss = f.contains("sourceSize") && f["sourceSize"].is_object() ? f["sourceSize"] : OJ::object();
+        OJ sss = f.contains("spriteSourceSize") && f["spriteSourceSize"].is_object() ? f["spriteSourceSize"] : OJ::object();
+        int cw = std::max(sub.w, getI(ss, "w", sub.w)), ch = std::max(sub.h, getI(ss, "h", sub.h));
+        Img canvas; canvas.w = cw; canvas.h = ch; canvas.px.assign((size_t)cw * ch * 4, 0);
+        blitOver(canvas, sub, getI(sss, "x", 0), getI(sss, "y", 0), 1.f);
+        string nm = raw[fi].name;
+        { fs::path p(nm); nm = p.stem().string(); }
+        nm = aseSanitize(nm);
+        if (usedNames.count(nm)) nm = nm + "_" + std::to_string(fi);
+        usedNames.insert(nm);
+        frames.push_back({nm, canvas, getI(f, "duration", 0), 0, 0});
+    }
+    vector<AseClip> clips;
+    if (meta.contains("frameTags") && meta["frameTags"].is_array()) for (auto& t : meta["frameTags"]) {
+        string nm = t.contains("name") && t["name"].is_string() ? t["name"].get<string>() : "";
+        string dir = t.contains("direction") && t["direction"].is_string() ? t["direction"].get<string>() : "forward";
+        int d = dir == "reverse" ? 1 : dir == "pingpong" ? 2 : (dir == "pingpong_reverse" || dir == "pingpong reverse") ? 3 : 0;
+        clips.push_back({nm.empty() ? string("clip") + std::to_string(clips.size()) : nm, getI(t, "from", 0), getI(t, "to", (int)frames.size() - 1), d, 0});
+    }
+    return writeSpriteAtlas(outp, in, frames, clips, pad, fixedSize, wantNormals, nrmStrength);
+}
+struct BR { const uint8_t* p = nullptr; const uint8_t* e = nullptr; bool ok = true;
+    uint16_t u16() { if (p + 2 > e) { ok = false; return 0; } uint16_t v = (uint16_t)(p[0] | (p[1] << 8)); p += 2; return v; }
+    int16_t i16() { return (int16_t)u16(); }
+    uint32_t u32() { if (p + 4 > e) { ok = false; return 0; } uint32_t v = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); p += 4; return v; }
+    uint8_t u8() { if (p + 1 > e) { ok = false; return 0; } return *p++; }
+    string str() { uint16_t n = u16(); if (p + n > e) { ok = false; p = e; return ""; } string s((const char*)p, n); p += n; return s; }
+    void skip(size_t n) { if (p + n > e) { ok = false; p = e; } else p += n; }
+};
+static int cookAsepriteBinary(const string& in, const string& outp, int pad, int fixedSize, bool wantNormals, float nrmStrength) {
+    vector<uint8_t> b; if (!readBytes(in, b) || b.size() < 128) { printf("aseprite: cannot read %s\n", in.c_str()); return 1; }
+    BR r{b.data(), b.data() + b.size(), true};
+    r.u32(); uint16_t magic = r.u16(), nframes = r.u16(), W = r.u16(), H = r.u16(), depth = r.u16();
+    uint32_t hdrFlags = r.u32(); r.skip(2 + 4 + 4);
+    uint8_t transparentIdx = r.u8(); r.skip(3); r.u16(); r.skip(1 + 1 + 2 + 2 + 2 + 2); r.skip(84);
+    if (magic != 0xA5E0 || !W || !H || !nframes || !r.ok) { printf("aseprite: %s is not an .aseprite file\n", in.c_str()); return 1; }
+    int bpp = depth == 32 ? 4 : depth == 16 ? 2 : depth == 8 ? 1 : 0;
+    if (!bpp) { printf("aseprite: unsupported color depth %u\n", depth); return 1; }
+    struct Layer { int flags = 0, type = 0, child = 0, blend = 0, opacity = 255; string name; bool visEff = true; };
+    struct Cel { int layer = 0, x = 0, y = 0, opacity = 255, type = 0, z = 0, link = -1, seq = 0; Img im; };
+    vector<Layer> layers; vector<vector<Cel>> frameCels; vector<int> durations;
+    vector<AseClip> clips;
+    vector<std::array<uint8_t, 4>> palette(256, {0, 0, 0, 0});
+    auto palEnsure = [&](size_t idx) { if (palette.size() <= idx) palette.resize(idx + 1, {0, 0, 0, 0}); };
+    auto pixelsToImg = [&](const uint8_t* px, int w, int h) -> Img {
+        Img im; im.w = w; im.h = h; im.px.assign((size_t)w * h * 4, 0);
+        for (size_t i = 0; i < (size_t)w * h; i++) {
+            uint8_t* d = &im.px[i * 4];
+            if (bpp == 4) memcpy(d, px + i * 4, 4);
+            else if (bpp == 2) { uint8_t v = px[i * 2]; d[0] = d[1] = d[2] = v; d[3] = px[i * 2 + 1]; }
+            else { uint8_t idx = px[i]; if (idx == transparentIdx) { d[3] = 0; } else if (idx < palette.size()) memcpy(d, palette[idx].data(), 4); }
+        } return im; };
+    bool tilemapWarned = false, blendWarned = false;
+    for (int fi = 0; fi < nframes; fi++) {
+        const uint8_t* frameStart = r.p;
+        if (r.p + 16 > r.e) { printf("aseprite: truncated at frame %d\n", fi); return 1; }
+        uint32_t fsize = r.u32(); uint16_t fmagic = r.u16(), oldChunks = r.u16(), fdur = r.u16(); r.skip(2);
+        uint32_t newChunks = r.u32();
+        if (fmagic != 0xF1FA || fsize < 16) { printf("aseprite: bad frame header at frame %d\n", fi); return 1; }
+        int nchunks = newChunks ? (int)newChunks : (oldChunks == 0xFFFF ? 0 : oldChunks);
+        durations.push_back(oldChunks == 0xFFFF || fdur ? (int)fdur : 0);
+        const uint8_t* frameEnd = std::min(r.e, frameStart + fsize);
+        vector<Cel> cels; int seq = 0;
+        for (int ci = 0; ci < nchunks && r.p + 6 <= frameEnd; ci++) {
+            const uint8_t* chunkStart = r.p;
+            uint32_t csize = r.u32(); uint16_t ctype = r.u16();
+            const uint8_t* chunkEnd = std::min(frameEnd, chunkStart + csize);
+            if (csize < 6) break;
+            BR cr{r.p, chunkEnd, true};
+            if (ctype == 0x2004) { // layer
+                Layer L; L.flags = cr.u16(); L.type = cr.u16(); L.child = cr.u16(); cr.u16(); cr.u16(); L.blend = cr.u16(); L.opacity = cr.u8(); cr.skip(3); L.name = cr.str();
+                if (L.type == 2) cr.u32();
+                if (hdrFlags & 4) cr.skip(16);
+                layers.push_back(L);
+            } else if (ctype == 0x2018) { // tags
+                int nt = cr.u16(); cr.skip(8);
+                for (int ti = 0; ti < nt; ti++) {
+                    int from = cr.u16(), to = cr.u16(); uint8_t dir = cr.u8(); uint16_t rep = cr.u16(); cr.skip(6); cr.skip(3); cr.skip(1); string nm = cr.str();
+                    clips.push_back({nm, from, to, (int)dir, (int)rep});
+                }
+            } else if (ctype == 0x2019) { // palette
+                cr.u32(); uint32_t first = cr.u32(), last = cr.u32(); cr.skip(8);
+                if (last >= first && last < 1u << 24) { palEnsure(last); for (uint32_t pi = first; pi <= last && cr.ok; pi++) {
+                    uint16_t fl = cr.u16(); uint8_t R = cr.u8(), G = cr.u8(), Bl = cr.u8(), A = cr.u8();
+                    palette[pi] = {R, G, Bl, A}; if (fl & 1) cr.str(); } }
+            } else if (ctype == 0x0004 || ctype == 0x0011) { // old palettes
+                int npk = cr.u16(); size_t idx = 0;
+                for (int pk = 0; pk < npk && cr.ok; pk++) { idx += cr.u8(); int cnt = cr.u8(); if (!cnt) cnt = 256;
+                    for (int k = 0; k < cnt && cr.ok; k++) { palEnsure(idx); uint32_t R = cr.u8(), G = cr.u8(), Bl = cr.u8();
+                        if (ctype == 0x0011) { R = R * 255 / 63; G = G * 255 / 63; Bl = Bl * 255 / 63; }
+                        palette[idx++] = {(uint8_t)R, (uint8_t)G, (uint8_t)Bl, 255}; } }
+            } else if (ctype == 0x2005) { // cel
+                Cel cel; cel.layer = cr.u16(); cel.x = cr.i16(); cel.y = cr.i16(); cel.opacity = cr.u8(); cel.type = cr.u16(); cel.z = cr.i16(); cr.skip(5); cel.seq = seq++;
+                if (cel.type == 0) { int w = cr.u16(), h = cr.u16();
+                    if (w > 0 && h > 0 && (size_t)w * h * bpp <= (size_t)(cr.e - cr.p)) cel.im = pixelsToImg(cr.p, w, h);
+                } else if (cel.type == 1) { cel.link = cr.u16(); }
+                else if (cel.type == 2) { int w = cr.u16(), h = cr.u16(); size_t expect = (size_t)w * h * bpp;
+#ifdef BLACK_HAS_ZLIB
+                    vector<uint8_t> raw(expect);
+                    uLongf dlen = (uLongf)expect;
+                    int zrc = (w > 0 && h > 0) ? uncompress(raw.data(), &dlen, cr.p, (uLong)(cr.e - cr.p)) : Z_DATA_ERROR;
+                    if (zrc == Z_OK && dlen == expect) cel.im = pixelsToImg(raw.data(), w, h);
+                    else printf("aseprite: ! cel decompress failed (frame %d layer %d)\n", fi, cel.layer);
+#else
+                    printf("aseprite: compressed cels need zlib - this build was compiled without it; export JSON instead\n");
+                    return 1;
+#endif
+                } else if (cel.type == 3) { if (!tilemapWarned) { printf("aseprite: ! tilemap cels are skipped until the tilemap batch\n"); tilemapWarned = true; } }
+                cels.push_back(std::move(cel));
+            }
+            r.p = chunkEnd;
+        }
+        (void)blendWarned;
+        frameCels.push_back(std::move(cels));
+        r.p = frameEnd;
+    }
+    if (!layers.empty()) { // effective visibility through group hierarchy
+        vector<char> grp;
+        for (auto& L : layers) {
+            bool pv = true; for (int l = 0; l < L.child && l < (int)grp.size(); l++) pv = pv && grp[l];
+            L.visEff = (L.flags & 1) && pv;
+            if (L.type == 1) { grp.resize(L.child + 1); grp[L.child] = L.visEff ? 1 : 0; }
+            else if (L.child < (int)grp.size()) grp.resize(L.child);
+        }
+    }
+    // resolve linked cels (by layer, recursively with a depth guard)
+    std::function<Img(int, int, int)> resolveImg = [&](int fi, int layer, int depth) -> Img {
+        if (fi < 0 || fi >= (int)frameCels.size() || depth > 16) return Img{};
+        for (auto& c : frameCels[fi]) if (c.layer == layer && c.type != 3) {
+            if (c.type == 1) return resolveImg(c.link, layer, depth + 1);
+            return c.im;
+        }
+        return Img{};
+    };
+    string stem = aseSanitize(fs::path(in).stem().string());
+    vector<AseFrame> frames;
+    for (int fi = 0; fi < (int)frameCels.size(); fi++) {
+        Img canvas; canvas.w = W; canvas.h = H; canvas.px.assign((size_t)W * H * 4, 0);
+        struct Pend { const Cel* cel; Img im; };
+        vector<Pend> pend;
+        for (auto& c : frameCels[fi]) {
+            if (c.type == 3 || c.layer < 0 || c.layer >= (int)layers.size()) continue;
+            const Layer& L = layers[c.layer];
+            if (L.type == 1 || L.type == 2 || !L.visEff) continue;
+            Img im = (c.type == 1) ? resolveImg(c.link, c.layer, 0) : c.im;
+            if (!im.w) continue;
+            pend.push_back({&c, im});
+        }
+        std::sort(pend.begin(), pend.end(), [](const Pend& A, const Pend& Bp) {
+            int oa = A.cel->layer + A.cel->z, ob = Bp.cel->layer + Bp.cel->z;
+            if (oa != ob) return oa < ob;
+            if (A.cel->z != Bp.cel->z) return A.cel->z < Bp.cel->z;
+            return A.cel->seq < Bp.cel->seq; });
+        for (auto& pd : pend) {
+            const Cel& c = *pd.cel; const Layer& L = layers[c.layer];
+            float op = (c.opacity / 255.f) * ((hdrFlags & 1) ? L.opacity / 255.f : 1.f);
+            const Img& src = pd.im;
+            for (int sy = 0; sy < src.h; sy++) for (int sx = 0; sx < src.w; sx++) {
+                int dx = c.x + sx, dy = c.y + sy; if (dx < 0 || dy < 0 || dx >= canvas.w || dy >= canvas.h) continue;
+                const uint8_t* s = &src.px[((size_t)sy * src.w + sx) * 4]; uint8_t* d = &canvas.px[((size_t)dy * canvas.w + dx) * 4];
+                float sa = (s[3] / 255.f) * op; if (sa <= 0) continue;
+                float da = d[3] / 255.f;
+                float sr = s[0] / 255.f, sg = s[1] / 255.f, sb = s[2] / 255.f;
+                float dr = d[0] / 255.f, dg = d[1] / 255.f, db = d[2] / 255.f, br = sr, bg = sg, bb = sb;
+                if (L.blend == 1) { br = sr * dr; bg = sg * dg; bb = sb * db; }
+                else if (L.blend == 2) { br = 1 - (1 - sr) * (1 - dr); bg = 1 - (1 - sg) * (1 - dg); bb = 1 - (1 - sb) * (1 - db); }
+                else if (L.blend == 16) { br = std::min(sr + dr, 1.f); bg = std::min(sg + dg, 1.f); bb = std::min(sb + db, 1.f); }
+                else if (L.blend != 0) { br = sr; bg = sg; bb = sb; }
+                float oa = sa + da * (1 - sa); if (oa <= 0) continue;
+                float outc[3] = {(br * sa + dr * da * (1 - sa)) / oa, (bg * sa + dg * da * (1 - sa)) / oa, (bb * sa + db * da * (1 - sa)) / oa};
+                for (int ch = 0; ch < 3; ch++) d[ch] = (uint8_t)std::clamp(outc[ch] * 255.f + .5f, 0.f, 255.f);
+                d[3] = (uint8_t)std::clamp(oa * 255.f + .5f, 0.f, 255.f);
+            }
+        }
+        frames.push_back({stem + "_" + std::to_string(fi), canvas, fi < (int)durations.size() ? durations[fi] : 0, 0, 0});
+    }
+    return writeSpriteAtlas(outp, in, frames, clips, pad, fixedSize, wantNormals, nrmStrength);
+}
+static int cookAseprite(int c, char** v) {
+    if (c < 4) { printf("usage: blackcook aseprite in.json|in.aseprite out.btex [--pad N] [--size N] [--normals] [--nrm-strength F]\n"); return 1; }
+    string in = v[2], outp = v[3]; int pad = 2, fixedSize = 0; bool wantNormals = false; float nrmStrength = 2.f;
+    for (int i = 4; i < c; i++) { string a = v[i];
+        if (a == "--pad" && i + 1 < c) pad = atoi(v[++i]);
+        else if (a == "--size" && i + 1 < c) fixedSize = atoi(v[++i]);
+        else if (a == "--normals") wantNormals = true;
+        else if (a == "--nrm-strength" && i + 1 < c) nrmStrength = (float)atof(v[++i]);
+        else if (a.rfind("--normals=", 0) == 0) { wantNormals = true; nrmStrength = (float)atof(a.c_str() + 10); }
+        else { printf("aseprite: unknown option %s\n", a.c_str()); return 1; } }
+    string low = in; for (char& ch : low) ch = (char)tolower((unsigned char)ch);
+    auto endsSuf = [&](const char* suf) { size_t n = strlen(suf); return low.size() >= n && low.compare(low.size() - n, n, suf) == 0; };
+    vector<uint8_t> head; bool isBinary = endsSuf(".aseprite") || endsSuf(".ase");
+    if (!isBinary && readBytes(in, head) && head.size() >= 6) isBinary = (head[4] | (head[5] << 8)) == 0xA5E0;
+    if (isBinary) return cookAsepriteBinary(in, outp, pad, fixedSize, wantNormals, nrmStrength);
+    return cookAsepriteJson(in, outp, pad, fixedSize, wantNormals, nrmStrength);
+}
+
 static int cookAtlas(int c, char** v) {
     string outp = v[2]; int pad = 2, fixedSize = 0;
     struct Fr { string name; Img im; int x = 0, y = 0; };
@@ -663,7 +1078,9 @@ static int cookAtlas(int c, char** v) {
 int main(int c, char** v) {
     if (c >= 4 && string(v[1]) == "model") { string low = v[2]; for (char& ch : low) ch = (char)tolower((unsigned char)ch); auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; }; if (ends(".fbx") || ends(".usda") || ends(".usd") || ends(".usdc")) { int rc = cookFbxUsd(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; } int rc = cookModel(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; }
     if (c >= 3 && string(v[1]) == "atlas") { int rc = cookAtlas(c, v); return rc; }
+    if (c >= 4 && string(v[1]) == "aseprite") { int rc = cookAseprite(c, v); return rc; }
+    if (c >= 3 && string(v[1]) == "check") { return cookCheck(c, v); }
     if (c >= 4 && string(v[1]) == "video") { int rc = cookVideo(c, v); if (!rc) writeMeta(v[2], v[3], "video"); return rc; }
-    if (c >= 5 && string(v[1]) == "texture") { FILE* f = fopen(v[2], "rb"); if (!f) return 1; vector<uint8_t> b(fs::file_size(v[2])); fread(b.data(), 1, b.size(), f); fclose(f); string k = v[4]; string outp = v[3]; Img im = decode(b.data(), b.size()); if (outp.size() > 5 && outp.substr(outp.size() - 5) == ".ktx2") writeKtx2(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); else writeTex(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); writeMeta(v[2], v[3], "texture"); printf("%s -> %s (%.0f KB)\n", v[2], v[3], fs::file_size(v[3]) / 1e3); return 0; }
-    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\nblackcook atlas out.btex in.png... [--pad N] [--size N]  (packs a sprite atlas + .bspr manifest: frames + auto clips by name prefix)\n"); return 1;
+    if (c >= 5 && string(v[1]) == "texture") { FILE* f = fopen(v[2], "rb"); if (!f) return 1; vector<uint8_t> b(fs::file_size(v[2])); fread(b.data(), 1, b.size(), f); fclose(f); string k = v[4]; string outp = v[3]; Img im = decode(b.data(), b.size()); if (outp.size() > 5 && outp.substr(outp.size() - 5) == ".ktx2") writeKtx2(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); else if (k == "sprnrm") { float st = c > 5 ? (float)atof(v[5]) : 2.f; writeTex(v[3], spriteNormals(im, st), false, true, c > 6 ? atoi(v[6]) : 4096); } else writeTex(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); writeMeta(v[2], v[3], "texture"); printf("%s -> %s (%.0f KB)\n", v[2], v[3], fs::file_size(v[3]) / 1e3); return 0; }
+    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\nblackcook atlas out.btex in.png... [--pad N] [--size N]  (packs a sprite atlas + .bspr manifest: frames + auto clips by name prefix)\nblackcook aseprite in.json|in.aseprite out.btex [--pad N] [--size N]  (Aseprite export -> atlas + tag clips; binary needs zlib)\nblackcook texture in.png out.btex sprnrm [strength] [maxDim]  (sprite normal map from luminance*alpha height)\nblackcook check [--normals] file.png|file.btex\n"); return 1;
 }

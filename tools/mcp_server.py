@@ -27,6 +27,8 @@ Tools:
   blackengine_cook_model        blackcook model (glTF/FBX/USD -> .bmdl)
   blackengine_cook_texture      blackcook texture (-> .btex/.ktx2)
   blackengine_cook_video        blackcook video (MP4/WebM/GIF/frames -> .bvid + wav)
+  blackengine_cook_aseprite     blackcook aseprite (JSON/binary Aseprite -> atlas + tag clips)
+  blackengine_check_normals     blackcook check --normals (validate tangent-space normal maps)
   blackengine_validate_level    player --validate smoke load of a level
   blackengine_bake_gi           headless indirect-light bake -> <level>.blevel.gi
   blackengine_build             cmake --build the engine (optional target)
@@ -748,6 +750,58 @@ def tool_cook_atlas(args):
             "manifest": str(man) if man.is_file() else None}
 
 
+def tool_cook_aseprite(args):
+    if not args.get("input") or not args.get("output"):
+        raise ValueError("input (.json/.aseprite) and output (.btex) are required")
+    proj = _project_path(args["project"]) if args.get("project") else None
+    if proj:
+        cmd = [_cook_bin(), "aseprite", str(args["input"]), str(args["output"])]
+        cwd = str(proj / "content")
+        op = proj / "content" / str(args["output"])
+    else:
+        cmd = [_cook_bin(), "aseprite", str(_abs_path(args["input"])), str(_abs_path(args["output"]))]
+        cwd = str(ROOT)
+        op = _abs_path(args["output"])
+    if args.get("pad") is not None:
+        cmd += ["--pad", str(args["pad"])]
+    if args.get("size") is not None:
+        cmd += ["--size", str(args["size"])]
+    if args.get("normals"):
+        cmd += ["--normals"]
+    if args.get("nrmStrength") is not None:
+        cmd += ["--nrm-strength", str(args["nrmStrength"])]
+    rc, out, secs = run(cmd, cwd=cwd, timeout=int(args.get("timeout", 300)))
+    man = op.with_suffix(".bspr") if op.suffix == ".btex" else Path(str(op) + ".bspr")
+    nrm = op.with_name(op.stem + "_n.btex") if op.suffix == ".btex" else Path(str(op) + "_n.btex")
+    return {"exitCode": rc, "seconds": round(secs, 1), "command": " ".join(cmd), "outputTail": tail(out, 2000),
+            "outputExists": op.is_file(), "outputSize": op.stat().st_size if op.is_file() else None,
+            "manifest": str(man) if man.is_file() else None,
+            "normals": str(nrm) if nrm.is_file() else None}
+
+
+def tool_check_normals(args):
+    files = args.get("files") or args.get("file")
+    if isinstance(files, str):
+        files = [files]
+    if not files:
+        raise ValueError("files (list of .png/.btex paths) is required")
+    proj = _project_path(args["project"]) if args.get("project") else None
+    def resolve(p):
+        q = Path(str(p))
+        if q.is_absolute():
+            return str(q)
+        if proj:
+            for base in (proj / "content" / q, proj / q):
+                if base.is_file():
+                    return str(base)
+            return str(proj / "content" / q)
+        return str(_abs_path(str(p)))
+    cmd = [_cook_bin(), "check", "--normals"] + [resolve(p) for p in files]
+    rc, out, secs = run(cmd, cwd=str(ROOT), timeout=int(args.get("timeout", 120)))
+    return {"exitCode": rc, "seconds": round(secs, 1), "command": " ".join(cmd),
+            "outputTail": tail(out, 2000), "files": [str(p) for p in files], "ok": rc == 0}
+
+
 def tool_cook_video(args):
     if not args.get("input") or not args.get("output"):
         raise ValueError("input and output are required")
@@ -988,6 +1042,12 @@ TOOLS = {
     "blackengine_cook_atlas": (
         "Run blackcook atlas: pack PNG frames into one texture plus a .bspr manifest (frames + auto clips by name prefix suffix). With project set, paths are content-relative and cook runs in the project dir.",
         _schema(["inputs", "output"], inputs=_ARR, input=_ARR, output=_STR, project=_STR, pad=_NUM, size=_NUM, timeout=_NUM), tool_cook_atlas),
+    "blackengine_cook_aseprite": (
+        "Run blackcook aseprite: Aseprite JSON export or binary .aseprite -> atlas .btex + .bspr manifest with tag clips (forward/reverse/ping-pong expanded); normals=true also writes a Sobel <name>_n.btex sibling. With project set, paths are content-relative.",
+        _schema(["input", "output"], input=_STR, output=_STR, project=_STR, pad=_NUM, size=_NUM, normals=_BOOL, nrmStrength=_NUM, timeout=_NUM), tool_cook_aseprite),
+    "blackengine_check_normals": (
+        "Run blackcook check --normals on PNG/.btex files: validates tangent-space normal maps (unit length, +Z hemisphere, linear .btex); exitCode 0 = all pass.",
+        _schema(["files"], files=_ARR, file=_STR, project=_STR, timeout=_NUM), tool_check_normals),
     "blackengine_validate_level": (
         "Smoke-load a level in the player (--validate --frames 3); ok when the process exits 0.",
         _schema(["level"], project=_STR, level=_STR, timeout=_NUM), tool_validate_level),
@@ -1098,7 +1158,7 @@ def self_test():
         assert r.get("error", {}).get("code") == -32601, r
         # Batch R: new tools present + level ops on a scratch project
         need2 = {"blackengine_level_info", "blackengine_level_add_entity", "blackengine_level_validate",
-                 "blackengine_bake_gi", "blackengine_cook_video", "blackengine_build", "blackengine_git_info", "blackengine_cook_atlas"}
+                 "blackengine_bake_gi", "blackengine_cook_video", "blackengine_build", "blackengine_git_info", "blackengine_cook_atlas", "blackengine_cook_aseprite", "blackengine_check_normals"}
         assert need2 <= names, f"missing Batch R tools: {need2 - names}"
         scratch = ROOT / "projects" / "_mcp_selftest"
         try:
