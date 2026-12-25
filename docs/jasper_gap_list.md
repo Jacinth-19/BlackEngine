@@ -127,7 +127,8 @@ those).
 - ❌ **Edit-time physics placement** (see §1)
 - ◐ **Ragdolls** — character physics exists; a ragdoll authoring/setup workflow
   is missing
-- ◐ **2D physics joint set** — N/A (Box2D); 3D Jolt joint coverage is partial
+- ◐ **2D physics** — Box2D bodies shipped (Batch W); 2D *joint set* N/A,
+  3D Jolt joint coverage is partial
   vs Unity's full Rigidbody field set (per-body interpolation, centre of mass
   editing in the Inspector)
 - (Present: Jolt 3D rigidbodies/colliders/joints, `C_VOLUME` gameplay volumes,
@@ -237,11 +238,12 @@ sprite atlases + sheet animation + editor preview thumbnails, Aseprite import
 (JSON export and binary `.aseprite`), sprite normal-map generation
 (Sobel height→normal + `check --normals` validation), tilemaps
 (rect/iso/hex/staggered rendering, cardinal-16 + blob-47 autotiling,
-Tile Rules, Tiled JSON import, editor grid painter).
+Tile Rules, Tiled JSON import, editor grid painter), Box2D 2D physics
+(`CBody2D` component + Lua `phys2d` queries).
 
 Still planned (Batches W–Z): 2D lights/normal maps/shadow casters, pixel-perfect camera,
-pixel-art suite (cleanup, pixel FX, pixel fonts, palettes), Box2D 2D
-physics, HTML/CSS UI (flex/grid, `env(safe-area-inset-*)`).
+pixel-art suite (cleanup, pixel FX, pixel fonts, palettes),
+HTML/CSS UI (flex/grid, `env(safe-area-inset-*)`).
 
 ## 13. Ported in the Dec 2026 tranche (no longer missing)
 
@@ -255,7 +257,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -307,6 +309,12 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   X/Y/Z channel radios, playhead line; per-key segment ease (shared
   `timelineEase` incl. new `Step`/`Smooth`) stored as optional 3rd key
   element, runtime evaluates destination-key ease.
+- **W** (`509a384`) — Box2D 2D physics (§12): vendored Box2D v2.4.1,
+  `CBody2D` "Rigid Body 2D" component (static/dynamic/kinematic, box or
+  circle, sensor/bullet/fixed-rotation, gravity scale, damping), 120 Hz
+  substepped world separate from Jolt, entity sync both ways, live
+  contact pairs, Lua `phys2d` module (velocity/impulse/force/wake/mass/
+  touching/ray/overlap/gravity).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
