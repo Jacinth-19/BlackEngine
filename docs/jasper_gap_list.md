@@ -90,7 +90,10 @@ those).
 
 ## 3. Rendering, materials & post
 
-- ❌ **SSAO** (Classic/CORTAO) and **baked AO** vertex/texture variants
+- ✅ **SSAO** — dedicated half-res slice-gather pass + bilateral blur,
+  composited in postprocess, strength = Sky > Ambient occlusion
+  (Batch AE; supersedes the outline-pass GTAO). Baked AO vertex/texture
+  variants ❌
 - ❌ **Volumetric fog and volumetric clouds** (height fog exists; volumetric
   smoke is a known backlog item)
 - ❌ **SSR (screen-space reflections)** — we have ray-traced reflections
@@ -261,7 +264,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded).
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -332,6 +335,9 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
 - **AD** (`9d51fb4`) — hardened HTTP client: runtime-dlopen libcurl,
   sync/async Lua `http` module (thread-pool, script-thread callback
   drain, per-entity cancel), `http.texture` remote-image registration.
+- **AE** (`52495bd`) — dedicated SSAO: half-res slice gather from the
+  ND target + depth-aware bilateral blur, composited in postprocess;
+  Sky > Ambient occlusion drives strength (outline GTAO disabled).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
