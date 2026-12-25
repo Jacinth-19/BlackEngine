@@ -82,7 +82,7 @@ float calculateGTAO(vec2 uv, vec3 normal, float linearDepth) {
 // =========================================================================
 // UNITY 7 FEATURE 2: VOLUMETRIC FOG & ATMOSPHERIC LIGHT SHAFTS (GOD RAYS)
 // =========================================================================
-vec3 calculateVolumetricFog(vec3 worldPos, vec3 cameraPos, float linearDepth) {
+vec4 calculateVolumetricFog(vec3 worldPos, vec3 cameraPos, float linearDepth) { // Batch AG: rgb = inscatter, a = optical depth
     vec3 rayDir = worldPos - cameraPos;
     float maxDist = (linearDepth > 45.0) ? 22.0 : min(length(rayDir), 22.0);
     rayDir = normalize(rayDir);
@@ -90,6 +90,8 @@ vec3 calculateVolumetricFog(vec3 worldPos, vec3 cameraPos, float linearDepth) {
     int steps = 16;
     float stepSize = maxDist / float(steps);
     vec3 fogAccum = vec3(0.0);
+    float transmittance = 1.0;
+    float opticalDepth = 0.0;
     
     vec3 L = normalize(pc.lightDir);
     float cosTheta = dot(rayDir, L);
@@ -110,10 +112,13 @@ vec3 calculateVolumetricFog(vec3 worldPos, vec3 cameraPos, float linearDepth) {
             inLight = (proj.z - 0.0035 <= depth) ? 1.0 : 0.0;
         }
         
-        fogAccum += pc.lightColor * inLight * heightFactor * phase * stepSize * pc.fogDensity * 0.25;
+        float d = pc.fogDensity * 0.035 * heightFactor * stepSize;
+        opticalDepth += d;
+        fogAccum += transmittance * pc.lightColor * inLight * phase * d * 7.0;
+        transmittance *= exp(-d);
     }
     
-    return fogAccum;
+    return vec4(fogAccum, opticalDepth);
 }
 
 // =========================================================================
@@ -181,8 +186,8 @@ void main() {
     color += ssr;
     
     // 3. Unity 7 Volumetric Fog & Atmospheric Light Shafts
-    vec3 volFog = calculateVolumetricFog(worldPos, pc.cameraPos, linearDepth);
-    color += volFog;
+    vec4 volFog = calculateVolumetricFog(worldPos, pc.cameraPos, linearDepth);
+    color = color * exp(-volFog.a) + volFog.rgb; // front-to-back: extinct attenuated scene + inscatter
     
     // 4. Sobel Depth & Normal Line Art Outline (Tuned for Clean Anime Characters)
     vec2 offset = pc.texelSize * (pc.outlineThickness * 0.90);
