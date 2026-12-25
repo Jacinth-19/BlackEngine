@@ -149,7 +149,9 @@ those).
 - ✅ **DontDestroyOnLoad / persistSingleton** — persistent entities +
   subtrees survive scene loads with id remapping (Batch AB);
   move-to-scene via `loadAdd` streaming
-- ❌ **HTTP(S) client** at Jasper's parity (per-platform stacks, resume,
+- ✅ **HTTP(S) client** — libcurl dlopen'd at runtime (no link dep),
+  timeouts + size cap + redirects; Lua `http.get/request/async/poll/
+  texture` (Batch AD). Per-platform stacks/resume still ❌
   textures-from-URL, offline simulation) — `net.cpp` exists but is hardening-
   pending and desktop-only
 - ❌ **Native bridge** — Lua→Java/Kotlin/Swift/ObjC/JS + C++ plugins with
@@ -259,7 +261,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -327,6 +329,9 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
 - **AC** (`7bd80df`) — off-screen indicators: `CIndicator` component (target,
   label, color, margin, distance readout), edge-clamped arrow + label
   HUD commands from `World::indicatorUpdate`, Lua `indicator` module.
+- **AD** (`9d51fb4`) — hardened HTTP client: runtime-dlopen libcurl,
+  sync/async Lua `http` module (thread-pool, script-thread callback
+  drain, per-entity cancel), `http.texture` remote-image registration.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
