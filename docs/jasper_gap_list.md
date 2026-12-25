@@ -231,13 +231,14 @@ skin/decal detail, face graph, weather states, MCP server (small).
 
 ## 12. N/A by design (Jasper 2D / pixel / HTML-UI surface)
 
-Implemented so far (Batches S–U): sprites + 2D sorting/batching,
+Implemented so far (Batches S–V): sprites + 2D sorting/batching,
 sprite atlases + sheet animation + editor preview thumbnails, Aseprite import
 (JSON export and binary `.aseprite`), sprite normal-map generation
-(Sobel height→normal + `check --normals` validation).
+(Sobel height→normal + `check --normals` validation), tilemaps
+(rect/iso/hex/staggered rendering, cardinal-16 + blob-47 autotiling,
+Tile Rules, Tiled JSON import, editor grid painter).
 
-Still planned (Batches V–Z): tilemaps (rect/iso/hex/autotiling + Tile
-Rules), 2D lights/normal maps/shadow casters, pixel-perfect camera,
+Still planned (Batches W–Z): 2D lights/normal maps/shadow casters, pixel-perfect camera,
 pixel-art suite (cleanup, pixel FX, pixel fonts, palettes), Box2D 2D
 physics, HTML/CSS UI (flex/grid, `env(safe-area-inset-*)`).
 
@@ -250,10 +251,10 @@ Localization Tables · Test Runner · Device Profiles · Crash Reports ·
 Post Presets · Systems window · code-editor external-change bar · Statistics
 jobs/threads rows · Assets scroll-wheel item sizing.
 
-## 14. Partials closed (Batches A–U, Dec 2026)
+## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -293,6 +294,13 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS.
   (`texture … sprnrm`, aseprite `--normals` → `<name>_n.btex`),
   `blackcook check --normals` validation, editor `.bspr` thumbnails
   (Assets type registered), MCP `cook_aseprite` + `check_normals` (35 tools).
+- **V** (`cf21ff8`) — Tilemaps (§12): `CTilemap` component (orthogonal/
+  isometric/hex pointy+flat/staggered, Tiled flip bits incl. diagonal
+  transpose), `blackcook tileset` (`.btset`) + `blackcook tilemap`
+  (Tiled JSON → `.btile`), cardinal-16/blob-47 autotiling + Tile Rules
+  (cook-time and runtime Lua), solid queries via tileset solid list,
+  editor Inspector tile-grid painter, Lua `tilemap` module, MCP
+  `cook_tileset`/`cook_tilemap` (37 tools).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 timeline/curve UI, terrain sculpting + foliage painting, particle/VFX
