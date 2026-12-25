@@ -94,7 +94,10 @@ those).
   composited in postprocess, strength = Sky > Ambient occlusion
   (Batch AE; supersedes the outline-pass GTAO). Baked AO vertex/texture
   variants ❌
-- ❌ **Volumetric fog and volumetric clouds** (height fog exists; volumetric
+- ✅ **Volumetric fog and volumetric clouds** — raymarched fog with
+  shadow marching, HG phase, height falloff and front-to-back
+  extinction (Batch AG); fbm cloud layer in the sky shader driven
+  by Sky > Cloud cover (wired in AG; default 0 = legacy look)
   smoke is a known backlog item)
 - ✅ **SSR (screen-space reflections)** — dedicated half-res pass:
   view-space reflected-ray march vs ND + bisection refinement,
@@ -266,7 +269,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded).
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -344,6 +347,10 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   (growing steps + bisection) vs ND, fresnel-weighted additive
   composite in postprocess (binding 3, dedicated postL layout);
   Sky > Reflections strength (outline SSR disabled).
+- **AG** (`39f2cae`) — volumetric fog upgraded in the outline pass to
+  front-to-back compositing (transmittance/optical depth, scene
+  attenuated + inscatter); CSky "Cloud cover" wired to env.cloud
+  (previously dead) enabling the sky-shader fbm cloud layer.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
