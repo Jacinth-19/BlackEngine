@@ -599,9 +599,71 @@ static void writeMeta(const string& src, const string& out, const char* kind) {
     fprintf(m, "{\n  \"tool\": \"blackcook\",\n  \"version\": 1,\n  \"kind\": \"%s\",\n  \"source\": \"%s\",\n  \"sourceSize\": %zu,\n  \"sourceFnv1a\": \"%s\",\n  \"output\": \"%s\"\n}\n", kind, esc(src).c_str(), b.size(), hb, esc(fs::path(out).filename().string()).c_str());
     fclose(m);
 }
+static int cookAtlas(int c, char** v) {
+    string outp = v[2]; int pad = 2, fixedSize = 0;
+    struct Fr { string name; Img im; int x = 0, y = 0; };
+    vector<Fr> fr;
+    for (int i = 3; i < c; i++) { string a = v[i];
+        if (a == "--pad" && i + 1 < c) { pad = atoi(v[++i]); continue; }
+        if (a == "--size" && i + 1 < c) { fixedSize = atoi(v[++i]); continue; }
+        FILE* f = fopen(a.c_str(), "rb"); if (!f) { printf("atlas: cannot open %s\n", a.c_str()); return 1; }
+        vector<uint8_t> b(fs::file_size(a)); fread(b.data(), 1, b.size(), f); fclose(f);
+        Img im = decode(b.data(), b.size()); if (!im.w) { printf("atlas: cannot decode %s\n", a.c_str()); return 1; }
+        fr.push_back({fs::path(a).stem().string(), im, 0, 0}); }
+    if (fr.empty()) { printf("atlas: no input images\n"); return 1; }
+    vector<int> order(fr.size()); for (size_t i = 0; i < order.size(); i++) order[i] = (int)i;
+    std::sort(order.begin(), order.end(), [&](int a, int b) { return fr[a].im.h > fr[b].im.h; });
+    auto pow2 = [](int n) { int p = 1; while (p < n) p <<= 1; return p; };
+    long long area = 0; int maxW = 0;
+    for (auto& f : fr) { area += (long long)(f.im.w + pad) * (f.im.h + pad); maxW = std::max(maxW, f.im.w + pad); }
+    int W = fixedSize ? fixedSize : pow2(std::max((int)ceil(sqrt((double)area)), maxW));
+    auto esc = [](const string& t) { string o; for (char ch : t) { if (ch == '"' || ch == '\\') o += '\\'; o += ch; } return o; };
+    while (true) {
+        int x = 0, y = 0, rowH = 0;
+        for (int id : order) { auto& f = fr[id]; int fw = f.im.w + pad, fh = f.im.h + pad;
+            if (x + fw > W) { x = 0; y += rowH; rowH = 0; }
+            f.x = x; f.y = y; x += fw; rowH = std::max(rowH, fh); }
+        int Hused = y + rowH;
+        if (Hused > W && !fixedSize) { W <<= 1; if (W > 16384) { printf("atlas: too large\n"); return 1; } continue; }
+        if (fixedSize && Hused > fixedSize) { printf("atlas: frames overflow fixed size %d\n", fixedSize); return 1; }
+        int H = fixedSize ? fixedSize : pow2(std::max(Hused, 1));
+        Img out; out.w = W; out.h = H; out.px.assign((size_t)W * H * 4, 0);
+        for (auto& f : fr) for (int dy = -pad; dy < f.im.h + pad; dy++) for (int dx = -pad; dx < f.im.w + pad; dx++) {
+            int sx = std::min(std::max(dx, 0), f.im.w - 1), sy = std::min(std::max(dy, 0), f.im.h - 1);
+            int tx = f.x + dx, ty = f.y + dy;
+            if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
+            const uint8_t* s = &f.im.px[((size_t)sy * f.im.w + sx) * 4]; uint8_t* d = &out.px[((size_t)ty * W + tx) * 4];
+            memcpy(d, s, 4); }
+        if (!fs::path(outp).parent_path().empty()) fs::create_directories(fs::path(outp).parent_path());
+        writeTex(outp, out, true, false, 32768);
+        string man = outp; if (man.size() > 5 && man.substr(man.size() - 5) == ".btex") man = man.substr(0, man.size() - 5) + ".bspr"; else man += ".bspr";
+        std::map<string, std::vector<std::pair<int, string>>> groups;
+        for (auto& f : fr) { string base = f.name; size_t u = base.find_last_of("_-");
+            bool grouped = false;
+            if (u != string::npos && u + 1 < base.size()) { bool digits = true; for (size_t k2 = u + 1; k2 < base.size(); k2++) digits = digits && isdigit((unsigned char)base[k2]);
+                if (digits) { groups[base.substr(0, u)].push_back({atoi(base.substr(u + 1).c_str()), f.name}); grouped = true; } }
+            if (!grouped) groups[base].push_back({0, f.name}); }
+        int nclips = 0; for (auto& [gn, mem] : groups) { std::sort(mem.begin(), mem.end()); if (!mem.empty()) nclips++; }
+        FILE* m = fopen(man.c_str(), "wb"); if (!m) { printf("atlas: cannot write %s\n", man.c_str()); return 1; }
+        fprintf(m, "{\n  \"version\": 1,\n  \"texture\": \"%s\",\n  \"width\": %d,\n  \"height\": %d,\n  \"frames\": [", esc(outp).c_str(), W, H);
+        for (size_t i = 0; i < fr.size(); i++) { auto& f = fr[i];
+            fprintf(m, "%s\n    {\"name\": \"%s\", \"x\": %d, \"y\": %d, \"w\": %d, \"h\": %d}", i ? "," : "", esc(f.name).c_str(), f.x, f.y, f.im.w, f.im.h); }
+        fprintf(m, "\n  ],\n  \"clips\": {");
+        bool firstClip = true;
+        for (auto& [gname, members] : groups) { if (members.empty()) continue;
+            if (!firstClip) fprintf(m, ","); firstClip = false;
+            fprintf(m, "\n    \"%s\": [", esc(gname).c_str());
+            for (size_t k2 = 0; k2 < members.size(); k2++) fprintf(m, "%s\"%s\"", k2 ? ", " : "", esc(members[k2].second).c_str());
+            fprintf(m, "]"); }
+        fprintf(m, "\n  }\n}\n"); fclose(m);
+        printf("atlas -> %s (%dx%d, %zu frames, %d clips) + %s\n", outp.c_str(), W, H, fr.size(), nclips, man.c_str());
+        return 0;
+    }
+}
 int main(int c, char** v) {
     if (c >= 4 && string(v[1]) == "model") { string low = v[2]; for (char& ch : low) ch = (char)tolower((unsigned char)ch); auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; }; if (ends(".fbx") || ends(".usda") || ends(".usd") || ends(".usdc")) { int rc = cookFbxUsd(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; } int rc = cookModel(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; }
+    if (c >= 3 && string(v[1]) == "atlas") { int rc = cookAtlas(c, v); return rc; }
     if (c >= 4 && string(v[1]) == "video") { int rc = cookVideo(c, v); if (!rc) writeMeta(v[2], v[3], "video"); return rc; }
     if (c >= 5 && string(v[1]) == "texture") { FILE* f = fopen(v[2], "rb"); if (!f) return 1; vector<uint8_t> b(fs::file_size(v[2])); fread(b.data(), 1, b.size(), f); fclose(f); string k = v[4]; string outp = v[3]; Img im = decode(b.data(), b.size()); if (outp.size() > 5 && outp.substr(outp.size() - 5) == ".ktx2") writeKtx2(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); else writeTex(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); writeMeta(v[2], v[3], "texture"); printf("%s -> %s (%.0f KB)\n", v[2], v[3], fs::file_size(v[3]) / 1e3); return 0; }
-    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\n"); return 1;
+    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\nblackcook atlas out.btex in.png... [--pad N] [--size N]  (packs a sprite atlas + .bspr manifest: frames + auto clips by name prefix)\n"); return 1;
 }

@@ -302,7 +302,7 @@ COMPONENT_NAMES = ["Mesh", "Model Instance", "Animator", "Foot IK", "Attach to b
                    "Breakable Glass", "Script", "Cloth", "PCG Building", "VFX Emitter",
                    "Video Screen", "Terrain", "Decal", "Spring Bones", "Hair Strands",
                    "NPC Brain", "Spline Path", "Fog Volume", "Ocean", "Post Volume",
-                   "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite"]  # mirror componentName() in src/runtime/world.cpp
+                   "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite", "Sprite Animator"]  # mirror componentName() in src/runtime/world.cpp
 
 
 def _project_path(project):
@@ -723,6 +723,31 @@ def tool_cook_texture(args):
             "outputSize": op.stat().st_size if op.is_file() else None}
 
 
+def tool_cook_atlas(args):
+    inputs = args.get("inputs") or args.get("input")
+    if isinstance(inputs, str):
+        inputs = [inputs]
+    if not inputs or not args.get("output"):
+        raise ValueError("inputs (list of png paths) and output (.btex) are required")
+    proj = _project_path(args["project"]) if args.get("project") else None
+    if proj:
+        cmd = [_cook_bin(), "atlas", str(args["output"])] + [str(p) for p in inputs]
+        cwd = str(proj / "content")
+    else:
+        cmd = [_cook_bin(), "atlas", str(_abs_path(args["output"]))] + [str(_abs_path(p)) for p in inputs]
+        cwd = str(ROOT)
+    if args.get("pad") is not None:
+        cmd += ["--pad", str(args["pad"])]
+    if args.get("size") is not None:
+        cmd += ["--size", str(args["size"])]
+    rc, out, secs = run(cmd, cwd=cwd, timeout=int(args.get("timeout", 300)))
+    op = _abs_path(args["output"]) if not proj else proj / "content" / str(args["output"])
+    man = op.with_suffix(".bspr") if op.suffix == ".btex" else Path(str(op) + ".bspr")
+    return {"exitCode": rc, "seconds": round(secs, 1), "command": " ".join(cmd), "outputTail": tail(out, 2000),
+            "outputExists": op.is_file(), "outputSize": op.stat().st_size if op.is_file() else None,
+            "manifest": str(man) if man.is_file() else None}
+
+
 def tool_cook_video(args):
     if not args.get("input") or not args.get("output"):
         raise ValueError("input and output are required")
@@ -960,6 +985,9 @@ TOOLS = {
     "blackengine_cook_video": (
         "Run blackcook video (frames dir/GIF/MP4/WebM/... -> portable .bvid, wav sidecar for audio); video files need ffmpeg on PATH.",
         _schema(["input", "output"], input=_STR, output=_STR, fps=_NUM, maxWidth=_NUM, timeout=_NUM), tool_cook_video),
+    "blackengine_cook_atlas": (
+        "Run blackcook atlas: pack PNG frames into one texture plus a .bspr manifest (frames + auto clips by name prefix suffix). With project set, paths are content-relative and cook runs in the project dir.",
+        _schema(["inputs", "output"], inputs=_ARR, input=_ARR, output=_STR, project=_STR, pad=_NUM, size=_NUM, timeout=_NUM), tool_cook_atlas),
     "blackengine_validate_level": (
         "Smoke-load a level in the player (--validate --frames 3); ok when the process exits 0.",
         _schema(["level"], project=_STR, level=_STR, timeout=_NUM), tool_validate_level),
@@ -1070,7 +1098,7 @@ def self_test():
         assert r.get("error", {}).get("code") == -32601, r
         # Batch R: new tools present + level ops on a scratch project
         need2 = {"blackengine_level_info", "blackengine_level_add_entity", "blackengine_level_validate",
-                 "blackengine_bake_gi", "blackengine_cook_video", "blackengine_build", "blackengine_git_info"}
+                 "blackengine_bake_gi", "blackengine_cook_video", "blackengine_build", "blackengine_git_info", "blackengine_cook_atlas"}
         assert need2 <= names, f"missing Batch R tools: {need2 - names}"
         scratch = ROOT / "projects" / "_mcp_selftest"
         try:
