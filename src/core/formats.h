@@ -4,7 +4,7 @@
 #include "core/math.h"
 namespace blk {
 enum Shading : uint32_t { SH_STANDARD = 0, SH_SKIN = 1, SH_HAIR = 2, SH_EYE = 3, SH_GLASS = 4, SH_UNLIT = 5, SH_FABRIC = 6, SH_MIRROR = 7 };
-enum MatFlags : uint32_t { MF_BLEND = 1, MF_CUTOUT = 2, MF_DOUBLE = 4, MF_GRAPH = 8 };
+enum MatFlags : uint32_t { MF_BLEND = 1, MF_CUTOUT = 2, MF_DOUBLE = 4, MF_GRAPH = 8, MF_STOCHASTIC = 16 };
 struct Vertex {              // 48 bytes
     float p[3]; int8_t n[4]; int8_t t[4]; float uv[2];
     uint8_t c[4];            // sqrt(linear rgb), alpha

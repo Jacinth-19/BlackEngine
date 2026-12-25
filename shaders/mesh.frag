@@ -24,6 +24,32 @@ float D_Charlie(float nh, float r) { float i = 1.0 / max(r, 0.07), s2 = max(1.0 
 // Light that reached this place by way of other surfaces, and how much sky it sees. d is the direction it is wanted from; f widens or narrows the lobe.
 vec4 grid(vec3 p, vec3 d, float f) { vec4 l = vec4(1.0, d * f), g; vec4 r = texture(tGiR, p), q = texture(tGiG, p), b = texture(tGiB, p), v = texture(tGiV, p); g = vec4(dot(r, l), dot(q, l), dot(b, l), dot(v, l)); return max(g, vec4(r.x, q.x, b.x, 0.0) * 0.12); }
 vec3 envBRDF(vec3 f0, float r, float nv) { const vec4 c0 = vec4(-1, -0.0275, -0.572, 0.022), c1 = vec4(1, 0.0425, 1.04, -0.04); vec4 q = r * c0 + c1; float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; vec2 ab = vec2(-1.04, 1.04) * a + q.zw; return f0 * ab.x + ab.y; }
+
+// Batch AH: stochastic tiling - per-cell random rotation+offset, 4-corner bilinear blend
+float shash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+vec2 srot(vec2 v, float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c) * v; }
+struct StochSample { vec4 alb; vec3 nrm; vec3 orm; };
+StochSample sampleStochastic(vec2 uv) {
+    StochSample r;
+    vec2 g = floor(uv); vec2 f = fract(uv);
+    vec2 cells[4] = vec2[](g, g + vec2(1.0, 0.0), g + vec2(0.0, 1.0), g + vec2(1.0, 1.0));
+    float wts[4] = float[]((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
+    r.alb = vec4(0.0); r.nrm = vec3(0.0); r.orm = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        vec2 cell = cells[i];
+        float ang = shash(cell) * 6.2831853;
+        vec2 off = vec2(shash(cell + 19.19), shash(cell + 47.73));
+        vec2 suv = srot(uv, ang) + off;
+        float w = wts[i];
+        r.alb += texture(tAlbedo, suv) * w;
+        vec3 tn = texture(tNormal, suv).rgb * 2.0 - 1.0;
+        tn.xy = srot(tn.xy, -ang);
+        r.nrm += tn * w;
+        r.orm += texture(tORM, suv).rgb * w;
+    }
+    r.nrm = normalize(r.nrm);
+    return r;
+}
 vec3 lightBRDF(vec3 N, vec3 V, vec3 L, vec3 T, vec3 alb, vec3 f0, float rough, float metal, vec3 rad, float sh) {
     float nlr = dot(N, L), nl = clamp(nlr, 0.0, 1.0); vec3 H = normalize(V + L); float nv = max(dot(N, V), 1e-3), nh = clamp(dot(N, H), 0.0, 1.0), vh = clamp(dot(V, H), 0.0, 1.0); vec3 fr = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
     if (M.mode.x == 2u) { // hair: Kajiya-Kay/Marschner-style shifted lobes over a wrapped diffuse
@@ -47,12 +73,14 @@ void main() {
 #ifndef SHADOW
     if (vFade < 0.999) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ign > vFade) discard; } // LOD cross-fade screen-door (IGN dither)
 #endif
-    vec4 tex = texture(tAlbedo, vUV); vec4 base = tex * vCol * vec4(M.base.rgb, M.base.a); vec4 graphPx = texture(tGraph, vUV); bool isG = (M.mode.y & 8u) != 0u; float gamt = isG && M.fx.x <= 0.001 ? clamp(graphPx.a, 0.0, 1.0) : 0.0; if (gamt > 0.0) base.rgb = mix(base.rgb, graphPx.rgb * vCol.rgb * M.base.rgb, gamt);
+    vec4 tex = texture(tAlbedo, vUV); vec3 ormS = texture(tORM, vUV).rgb; vec3 nS = texture(tNormal, vUV).xyz * 2.0 - 1.0;
+    if ((M.mode.y & 16u) != 0u) { StochSample ss = sampleStochastic(vUV); tex = ss.alb; ormS = ss.orm; nS = ss.nrm; }
+    vec4 base = tex * vCol * vec4(M.base.rgb, M.base.a); vec4 graphPx = texture(tGraph, vUV); bool isG = (M.mode.y & 8u) != 0u; float gamt = isG && M.fx.x <= 0.001 ? clamp(graphPx.a, 0.0, 1.0) : 0.0; if (gamt > 0.0) base.rgb = mix(base.rgb, graphPx.rgb * vCol.rgb * M.base.rgb, gamt);
     float dissEdge = 0.0; if (M.fx.x > 0.001) { float dn = graphPx.a; if (dn < M.fx.x) discard; dissEdge = 1.0 - smoothstep(M.fx.x, M.fx.x + 0.07, dn); } /* custom dissolve: noise in graph alpha eats the surface, hot edge at the front */
     if (CUT && base.a < M.mr.w) discard; // specialised, so opaque pipelines keep early-Z / hidden surface removal
-    vec3 orm = texture(tORM, vUV).rgb; float rough = clamp(orm.g * vMR.x * M.mr.x, 0.045, 1.0), metal = clamp(orm.b * vMR.y * M.mr.y, 0.0, 1.0), ao = orm.r; if (F.mood.x > 0.001) { rough = clamp(rough * (1.0 - F.mood.x * 0.5), 0.045, 1.0); base.rgb *= (1.0 - F.mood.x * 0.10); } /* rain-wet world: darker, glossier */
+    vec3 orm = ormS; float rough = clamp(orm.g * vMR.x * M.mr.x, 0.045, 1.0), metal = clamp(orm.b * vMR.y * M.mr.y, 0.0, 1.0), ao = orm.r; if (F.mood.x > 0.001) { rough = clamp(rough * (1.0 - F.mood.x * 0.5), 0.045, 1.0); base.rgb *= (1.0 - F.mood.x * 0.10); } /* rain-wet world: darker, glossier */
     vec3 V = normalize(F.camPos.xyz - vPos), Ng = normalize(vNrm); if (((M.mode.y & 4u) != 0u || M.mode.x == 4u) && !gl_FrontFacing) Ng = -Ng; vec3 T = normalize(vTan.xyz - Ng * dot(Ng, vTan.xyz) + vec3(1e-5)), N = Ng;
-    if (M.mode.z != 0u) { vec3 n = texture(tNormal, vUV).xyz * 2.0 - 1.0; n.xy *= M.emissive.w; N = normalize(T * n.x + cross(Ng, T) * vTan.w * n.y * 1.0 + Ng * max(n.z, 0.05)); }
+    if (M.mode.z != 0u) { vec3 n = nS; n.xy *= M.emissive.w; N = normalize(T * n.x + cross(Ng, T) * vTan.w * n.y * 1.0 + Ng * max(n.z, 0.05)); }
     if (M.mr.z > 0.0 && tex.a > 0.99 && M.mode.x == 0u) { // large, faint patches hide the repeat of tiled textures
         float a = dot(textureLod(tAlbedo, vUV * 0.137 + 0.31, 3.0).rgb, vec3(0.333)), b = dot(textureLod(tAlbedo, vUV * 0.137 + 0.31, 7.0).rgb, vec3(0.333)); float q = clamp(a / max(b, 0.02), 0.6, 1.5); base.rgb *= mix(1.0, q, 0.55); rough = clamp(rough * mix(1.0, 2.0 - q, 0.35), 0.045, 1.0); }
     if (M.mode.x == 6u) { // woven threads, faded out before they get smaller than a pixel
