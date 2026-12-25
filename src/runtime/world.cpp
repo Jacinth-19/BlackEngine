@@ -306,7 +306,9 @@ void World::burst(vec3 p, vec3 d, int n, vec3 c, float sp, float life, float siz
 void World::tracer(vec3 a, vec3 b, vec3 c, float l, float w) { tracers.push_back({a, b, c, l, l, w}); } void World::flashLight(vec3 p, vec3 c, float r, float l) { flashes.push_back({p, c, r, l, l}); }
 RayHit World::pick(vec3 o, vec3 d) { RayHit best; best.t = 1e9f; std::function<void(Entity&)> rec = [&](Entity& e) { if (!e.visible || e.isTemplate) return; if (e.get<CMesh>() || e.get<CModel>() || e.get<CCloth>() || e.get<CLight>() || e.get<CCamera>()) { vec3 lo, hi; bounds(e, lo, hi); mat4 inv = inverse(e.world); vec3 a = xfPoint(inv, o), b = xfDir(inv, d); float t0 = 0, t1 = 1e9f; bool ok = true; for (int i = 0; i < 3 && ok; i++) { if (hi[i] - lo[i] < .01f) { lo[i] -= .01f; hi[i] += .01f; } if (std::fabs(b[i]) < 1e-8f) ok = a[i] >= lo[i] && a[i] <= hi[i]; else { float x = (lo[i] - a[i]) / b[i], y = (hi[i] - a[i]) / b[i]; if (x > y) std::swap(x, y); t0 = std::max(t0, x); t1 = std::min(t1, y); ok = t0 <= t1; } } if (ok && t0 > 0 && t0 < best.t) { best.hit = true; best.t = t0; best.ent = e.id; best.p = o + d * t0; } } for (int k : e.kids) if (auto c = get(k)) rec(*c); }; for (auto& e : ents) if (!get(e->parent)) rec(*e); return best; }
 // ---------------------------------------------------------------- timelines (tween/track authoring playback)
-static float tlEase(const std::string& n, float t) { t = std::clamp(t, 0.f, 1.f);
+float timelineEase(const std::string& n, float t) { t = std::clamp(t, 0.f, 1.f);
+    if (n == "Step") return t < 1.f ? 0.f : 1.f;
+    if (n == "Smooth") return t * t * (3 - 2 * t);
     if (n == "InQuad") return t * t; if (n == "OutQuad") return 1 - (1 - t) * (1 - t);
     if (n == "InOutQuad") return t < .5f ? 2 * t * t : 1 - std::pow(-2 * t + 2, 2) / 2;
     if (n == "OutCubic") return 1 - std::pow(1 - t, 3);
@@ -321,8 +323,8 @@ void World::applyTimelines(float dt) {
         uint64_t h = tlHash(tl->tracksJson);
         if (h != tl->jhash) { tl->jhash = h; tl->tracks.clear(); json d = json::parse(tl->tracksJson, nullptr, false);
             if (d.is_array()) for (auto& tr : d) { if (!tr.is_object()) continue; CTimeline::Track rt; rt.target = tr.value("target", ""); rt.comp = tr.value("component", ""); rt.prop = tr.value("property", ""); rt.ease = tr.value("ease", "Linear");
-                if (tr.contains("keys") && tr["keys"].is_array()) for (auto& k : tr["keys"]) if (k.is_array() && k.size() >= 2 && k[0].is_number()) rt.keys.push_back({k[0].get<float>(), k[1]});
-                std::sort(rt.keys.begin(), rt.keys.end(), [](const std::pair<float, json>& a, const std::pair<float, json>& b) { return a.first < b.first; });
+                if (tr.contains("keys") && tr["keys"].is_array()) for (auto& k : tr["keys"]) if (k.is_array() && k.size() >= 2 && k[0].is_number()) { rt.keys.push_back({k[0].get<float>(), k[1]}); rt.keyEase.push_back(k.size() >= 3 && k[2].is_string() ? k[2].get<std::string>() : ""); }
+                { std::vector<int> o2; for (int i2 = 0; i2 < (int)rt.keys.size(); i2++) o2.push_back(i2); std::sort(o2.begin(), o2.end(), [&](int a2, int b2) { return rt.keys[a2].first < rt.keys[b2].first; }); decltype(rt.keys) sk; std::vector<std::string> se; for (int i2 : o2) { sk.push_back(rt.keys[i2]); se.push_back(i2 < (int)rt.keyEase.size() ? rt.keyEase[i2] : ""); } rt.keys = sk; rt.keyEase = se; }
                 if (!rt.target.empty() && !rt.prop.empty() && !rt.keys.empty()) tl->tracks.push_back(std::move(rt)); } }
         float tt;
         if (tl->scrub >= 0) tt = tl->scrub;
@@ -331,7 +333,7 @@ void World::applyTimelines(float dt) {
         for (auto& tr : tl->tracks) { Entity* te = find(tr.target); if (!te || te->dead) continue;
             const auto& ks = tr.keys; json val = ks.back().second;
             if (tt <= ks.front().first) val = ks.front().second;
-            else if (tt < ks.back().first) { for (size_t i = 1; i < ks.size(); i++) if (tt <= ks[i].first) { float span = ks[i].first - ks[i - 1].first; float u = span > 1e-6f ? tlEase(tr.ease, (tt - ks[i - 1].first) / span) : 0; const json& a = ks[i - 1].second; const json& b = ks[i].second;
+            else if (tt < ks.back().first) { for (size_t i = 1; i < ks.size(); i++) if (tt <= ks[i].first) { float span = ks[i].first - ks[i - 1].first; std::string en = (i < tr.keyEase.size() && !tr.keyEase[i].empty()) ? tr.keyEase[i] : tr.ease; float u = span > 1e-6f ? timelineEase(en, (tt - ks[i - 1].first) / span) : 0; const json& a = ks[i - 1].second; const json& b = ks[i].second;
                 if (a.is_number() && b.is_number()) val = a.get<float>() + (b.get<float>() - a.get<float>()) * u;
                 else if (a.is_array() && b.is_array() && a.size() >= 3 && b.size() >= 3) val = {a[0].get<float>() + (b[0].get<float>() - a[0].get<float>()) * u, a[1].get<float>() + (b[1].get<float>() - a[1].get<float>()) * u, a[2].get<float>() + (b[2].get<float>() - a[2].get<float>()) * u};
                 else val = u < 1 ? a : b; break; } }

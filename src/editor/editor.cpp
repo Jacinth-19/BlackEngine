@@ -902,7 +902,7 @@ static void lightingWin() { if (!ed.showLighting) return; ImGui::SetNextWindowSi
     if (ImGui::Button("Delete saved probes", {-1, 30})) { std::error_code ec; fs::remove(path, ec); LOGI("lighting: deleted %s", path.c_str()); }
     ImGui::Separator(); textC(DIM, "Probes auto-place around the camera and rebake when the static scene, sun or sky changes. Orange = brighter bounce.");
 } ImGui::End(); }
-static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSize({580, 560}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FILM_STRIP "  Timeline (Tweens & Tracks)###timeline", &ed.showTimeline)) {
+static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSize({620, 740}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FILM_STRIP "  Timeline (Tweens & Tracks)###timeline", &ed.showTimeline)) {
     CTimeline* tl = nullptr; Entity* tle = nullptr;
     if (auto* c0 = cur(); c0 && c0->get<CTimeline>()) { tle = c0; tl = c0->get<CTimeline>(); }
     else for (auto& e : world.ents) if (auto* t2 = e->get<CTimeline>()) { tle = e.get(); tl = t2; break; }
@@ -923,7 +923,7 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
     ImGui::BeginChild("tlk", {0, 120});
     for (int i = 0; i < (int)doc.size(); i++) { auto& tr = doc[i]; ImGui::PushID(i); std::string lab = tr.value("target", "?") + " . " + (tr.value("component", "").empty() ? tr.value("property", "?") : tr.value("component", "") + "." + tr.value("property", "?"));
         if (ImGui::Selectable(lab.c_str(), selTrack == i)) selTrack = i; ImGui::SameLine(320); std::string ez = tr.value("ease", "Linear"); ImGui::SetNextItemWidth(120);
-        if (ImGui::BeginCombo("##ez", ez.c_str())) { for (auto* en : {"Linear", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack"}) if (ImGui::Selectable(en, ez == en)) { tr["ease"] = en; dump(); commit(); } ImGui::EndCombo(); }
+        if (ImGui::BeginCombo("##ez", ez.c_str())) { for (auto* en : {"Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack"}) if (ImGui::Selectable(en, ez == en)) { tr["ease"] = en; dump(); commit(); } ImGui::EndCombo(); }
         ImGui::SameLine(); if (ImGui::SmallButton("Delete")) { doc.erase(doc.begin() + i); dump(); commit(); selTrack = -1; ImGui::PopID(); break; } ImGui::PopID(); }
     ImGui::EndChild();
     if (ImGui::Button("+ Add track (targets selection)")) { Entity* te = cur(); std::string tn = te ? te->name : tle->name; vec3 p0 = te ? te->pos : vec3{};
@@ -937,6 +937,84 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
         if (textField("Component (blank = transform)", "##tcp", cp)) { if (cp.empty()) tr.erase("component"); else tr["component"] = cp; edited = true; }
         if (cp.empty()) { ImGui::Text("Property"); ImGui::SameLine(110); ImGui::SetNextItemWidth(200); if (ImGui::BeginCombo("##tpr", pr.c_str())) { for (auto* pn : {"Position", "Rotation", "Scale"}) if (ImGui::Selectable(pn, pr == pn)) { tr["property"] = pn; dump(); commit(); } ImGui::EndCombo(); } }
         else if (textField("Field", "##tpr2", pr)) { tr["property"] = pr; edited = true; }
+        // ---- Curve editor (animation curve UI) ----
+        {
+            static bool showCurve = true; static int curveCh = 0; static int selKey = -1; static int lastSel = -999; static int dragKey = -1;
+            if (lastSel != selTrack) { lastSel = selTrack; selKey = -1; dragKey = -1; }
+            ImGui::Checkbox("Curve editor", &showCurve);
+            bool hasKeys = tr.contains("keys") && tr["keys"].is_array() && !tr["keys"].empty();
+            bool isNum = false, isVec = false;
+            if (hasKeys) { const json& v0 = tr["keys"][0][1]; isNum = v0.is_number(); isVec = v0.is_array(); }
+            if (showCurve && (isNum || isVec)) {
+                if (isVec) { const char* chn[3] = {"X", "Y", "Z"}; for (int c2 = 0; c2 < 3; c2++) { if (c2) ImGui::SameLine(); if (ImGui::RadioButton(chn[c2], curveCh == c2)) curveCh = c2; } ImGui::SameLine(); textC(DIM, "channel"); }
+                auto& ka = tr["keys"];
+                auto keyVal = [&](int idx, int chn) -> float { const json& v = ka[idx][1]; if (v.is_array()) return chn < (int)v.size() && v[chn].is_number() ? v[chn].get<float>() : 0.f; return v.is_number() ? v.get<float>() : 0.f; };
+                if (dragKey >= 0 && !ImGui::GetIO().MouseDown[0]) { float ft = ka[dragKey][0].get<float>(); std::sort(ka.begin(), ka.end(), [](const json& a, const json& b) { return a[0].get<float>() < b[0].get<float>(); }); dump(); commit(); selKey = -1; for (int i2 = 0; i2 < (int)ka.size(); i2++) if (std::fabs(ka[i2][0].get<float>() - ft) < 1e-4f) selKey = i2; dragKey = -1; }
+                if (selKey >= (int)ka.size()) selKey = -1;
+                std::vector<int> ord2; for (int i2 = 0; i2 < (int)ka.size(); i2++) ord2.push_back(i2);
+                std::sort(ord2.begin(), ord2.end(), [&](int a2, int b2) { return ka[a2][0].get<float>() < ka[b2][0].get<float>(); });
+                std::string trackEaseS = tr.value("ease", "Linear");
+                auto segEase = [&](int docIdx) -> std::string { const json& k = ka[docIdx]; return k.size() >= 3 && k[2].is_string() ? k[2].get<std::string>() : trackEaseS; };
+                auto evalCh = [&](float t, int chn) -> float {
+                    if (ord2.empty()) return 0;
+                    int f0 = ord2.front(), fN = ord2.back();
+                    if (t <= ka[f0][0].get<float>()) return keyVal(f0, chn);
+                    if (t >= ka[fN][0].get<float>()) return keyVal(fN, chn);
+                    for (size_t si = 1; si < ord2.size(); si++) { int a2 = ord2[si - 1], b2 = ord2[si]; float ta = ka[a2][0].get<float>(), tb = ka[b2][0].get<float>(); if (t <= tb) { float u = tb - ta > 1e-6f ? timelineEase(segEase(b2), (t - ta) / (tb - ta)) : 0.f; float va = keyVal(a2, chn), vb = keyVal(b2, chn); return va + (vb - va) * u; } }
+                    return keyVal(fN, chn); };
+                float mn = 1e30f, mx = -1e30f; for (int id2 : ord2) { float v = keyVal(id2, curveCh); mn = std::min(mn, v); mx = std::max(mx, v); }
+                if (mx - mn < 1e-3f) { mx += .5f; mn -= .5f; } float padv = (mx - mn) * .12f; mn -= padv; mx += padv;
+                ImVec2 gp = ImGui::GetCursorScreenPos(); float gw = std::max(ImGui::GetContentRegionAvail().x, 50.f), gh = 170.f;
+                ImGui::Dummy({gw, gh});
+                auto* dl = ImGui::GetWindowDrawList();
+                dl->AddRectFilled(gp, {gp.x + gw, gp.y + gh}, C(0x1a1d24), 4);
+                for (int gi = 1; gi < 10; gi++) { float fx = gp.x + gw * gi / 10.f; dl->AddLine({fx, gp.y}, {fx, gp.y + gh}, C(0xffffff, .05f), 1); float fy = gp.y + gh * gi / 10.f; dl->AddLine({gp.x, fy}, {gp.x + gw, fy}, C(0xffffff, .05f), 1); }
+                auto X = [&](float t) { return gp.x + gw * (dur > 0 ? std::clamp(t / dur, 0.f, 1.f) : 0); };
+                auto Y = [&](float v) { return gp.y + gh - gh * (v - mn) / (mx - mn); };
+                { ImVec2 prv{X(0), Y(evalCh(0, curveCh))}; for (int si = 1; si <= 120; si++) { float t = dur * si / 120.f; ImVec2 p{X(t), Y(evalCh(t, curveCh))}; dl->AddLine(prv, p, C(0x6ee7c8), 1.8f); prv = p; } }
+                float phx = X(scrubT); dl->AddLine({phx, gp.y}, {phx, gp.y + gh}, C(0xe8c84a), 1.4f);
+                auto& io2 = ImGui::GetIO();
+                bool anyKeyHov = false;
+                for (int id2 : ord2) {
+                    float kt = ka[id2][0].get<float>(), kv = keyVal(id2, curveCh);
+                    ImVec2 kp{X(kt), Y(kv)};
+                    ImGui::SetCursorScreenPos({kp.x - 8, kp.y - 8}); ImGui::PushID(7000 + id2);
+                    ImGui::InvisibleButton("##ck", {16, 16});
+                    bool hov = ImGui::IsItemHovered(); anyKeyHov = anyKeyHov || hov;
+                    if (hov && ImGui::IsMouseClicked(0)) { selKey = id2; if (io2.KeyAlt) { ka.erase(ka.begin() + id2); dump(); commit(); selKey = -1; ImGui::PopID(); break; } }
+                    if (ImGui::IsItemActive()) { dragKey = id2; selKey = id2;
+                        float nt = std::clamp((io2.MousePos.x - gp.x) / gw, 0.f, 1.f) * dur;
+                        float nv = mn + (1.f - (io2.MousePos.y - gp.y) / gh) * (mx - mn);
+                        ka[id2][0] = nt;
+                        if (isVec) { json& vv = ka[id2][1]; while (vv.size() < 3) vv.push_back(0.f); vv[curveCh] = nv; } else ka[id2][1] = nv;
+                        edited = true; }
+                    dl->AddCircleFilled(kp, (selKey == id2 || hov) ? 6.f : 4.5f, selKey == id2 ? C(0xe8c84a) : C(0xffffff));
+                    dl->AddCircle(kp, (selKey == id2 || hov) ? 6.f : 4.5f, C(0x22242a), 1.4f);
+                    ImGui::PopID();
+                }
+                ImGui::SetCursorScreenPos({gp.x, gp.y + gh});
+                if (!anyKeyHov && ImGui::IsMouseDoubleClicked(0) && io2.MousePos.x >= gp.x && io2.MousePos.x <= gp.x + gw && io2.MousePos.y >= gp.y && io2.MousePos.y <= gp.y + gh) {
+                    float t = std::clamp((io2.MousePos.x - gp.x) / gw, 0.f, 1.f) * dur;
+                    float v = mn + (1.f - (io2.MousePos.y - gp.y) / gh) * (mx - mn);
+                    json nv;
+                    if (isVec) { nv = json::array({evalCh(t, 0), evalCh(t, 1), evalCh(t, 2)}); nv[curveCh] = v; } else nv = v;
+                    ka.push_back(json::array({t, nv}));
+                    std::sort(ka.begin(), ka.end(), [](const json& a, const json& b) { return a[0].get<float>() < b[0].get<float>(); });
+                    dump(); commit();
+                    selKey = -1; for (int i2 = 0; i2 < (int)ka.size(); i2++) if (std::fabs(ka[i2][0].get<float>() - t) < 1e-6f) selKey = i2;
+                }
+                if (selKey >= 0 && selKey < (int)ka.size()) {
+                    auto& kk = ka[selKey];
+                    char kb[160]; snprintf(kb, sizeof kb, "Key @ %.2f s = %.4g - segment ease to this key:", kk[0].get<float>(), keyVal(selKey, curveCh)); ImGui::Text("%s", kb); ImGui::SameLine();
+                    const char* eopts[13] = {"(track default)", "Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack", ""};
+                    std::string curEz = kk.size() >= 3 && kk[2].is_string() ? kk[2].get<std::string>() : "";
+                    const char* curlab = "(track default)"; int curIdx = 0; for (int ei = 1; eopts[ei][0]; ei++) if (curEz == eopts[ei]) { curlab = eopts[ei]; curIdx = ei; }
+                    ImGui::SetNextItemWidth(150);
+                    if (ImGui::BeginCombo("##kease", curlab)) { for (int ei = 0; eopts[ei][0]; ei++) if (ImGui::Selectable(eopts[ei], ei == curIdx)) { if (ei == 0) { if (kk.size() >= 3) kk.erase(kk.begin() + 2); } else { if (kk.size() < 3) kk.push_back(nullptr); kk[2] = eopts[ei]; } dump(); commit(); } ImGui::EndCombo(); }
+                    ImGui::SameLine(); if (ImGui::SmallButton("Delete key")) { ka.erase(ka.begin() + selKey); dump(); commit(); selKey = -1; }
+                } else textC(DIM, "Click a key to select - drag to move - alt-click deletes - double-click graph adds a key");
+            } else if (showCurve) textC(DIM, "Curve view needs numeric or vector keys (bool/string tracks edit in the key list below).");
+        }
         textC(TXT, "Keys");
         if (tr.contains("keys") && tr["keys"].is_array()) for (int ki = 0; ki < (int)tr["keys"].size(); ki++) { auto& k = tr["keys"][ki]; ImGui::PushID(1000 + ki); float kt = k[0].get<float>(); ImGui::SetNextItemWidth(70);
             if (ImGui::DragFloat("##kt", &kt, .05f, 0, tl->duration)) { k[0] = kt; dump(); edited = edited || ImGui::IsItemDeactivatedAfterEdit(); }
