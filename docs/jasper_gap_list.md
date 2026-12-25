@@ -18,9 +18,10 @@ those).
 
 ## 1. Editor windows & tools
 
-- ❌ **Animation window** — timeline/dopesheet/curve editing with key tangents,
-  recording Scene/Inspector edits to keys, Reduce Keys dialog (biggest
-  animation-editor gap; we have an Animator *graph* editor, no clip editor)
+- ❌ **Animation window** — dopesheet editing with key tangents, recording
+  Scene/Inspector edits to keys, Reduce Keys dialog (timeline window +
+  curve graph shipped — Batch N + animation curve UI `bbdd786`; we have an
+  Animator *graph* editor, no clip editor)
 - ❌ **Pose editor** — pose-to-pose humanoid authoring (drag hands/feet with IK,
   onion skin, feel presets); pose *runtime* exists, editor does not
 - ❌ **Avatar window / Humanoid Convert dialog** (cook-time retarget exists)
@@ -254,7 +255,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -301,8 +302,13 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   (cook-time and runtime Lua), solid queries via tileset solid list,
   editor Inspector tile-grid painter, Lua `tilemap` module, MCP
   `cook_tileset`/`cook_tilemap` (37 tools).
+- **Animation curve UI** (`bbdd786`) — curve graph pane in the Timeline
+  window: draggable keys, double-click to add, alt-click to delete,
+  X/Y/Z channel radios, playhead line; per-key segment ease (shared
+  `timelineEase` incl. new `Step`/`Smooth`) stored as optional 3rd key
+  element, runtime evaluates destination-key ease.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
-timeline/curve UI, terrain sculpting + foliage painting, particle/VFX
+dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
 graph designers, skinning-weight painting, import-settings UI, prefab
 instance editing, multi-scene editing) — start only on request.
