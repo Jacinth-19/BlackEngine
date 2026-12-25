@@ -100,7 +100,8 @@ those).
 - ❌ **Animated static-light effects** (14 effects: candle, fire, strobe,
   fluorescent…) for baked lights
 - ❌ **Stochastic (hex) tiling** on Lit materials/terrain
-- ❌ **Global shader values** (`Shader.SetGlobal*`-style runtime uniforms)
+- ✅ **Global shader values** — `F.globals[32]` named UBO slots + Lua
+  `globals`/`shader.setGlobal`, Mesh Global slot emissive (Batch AA)
 - ❌ **Async shader compilation** (`docs/rendering/async-shaders.md`)
 - ◐ **Post-processing Volumes** — we have Sky-entity post params + presets,
   not blended Unity-style volumes with priorities
@@ -145,8 +146,9 @@ those).
 
 ## 7. Scripting & runtime services
 
-- ❌ **DontDestroyOnLoad / persistSingleton / moveGameObjectToScene**
-  (persistent-object scene management)
+- ✅ **DontDestroyOnLoad / persistSingleton** — persistent entities +
+  subtrees survive scene loads with id remapping (Batch AB);
+  move-to-scene via `loadAdd` streaming
 - ❌ **HTTP(S) client** at Jasper's parity (per-platform stacks, resume,
   textures-from-URL, offline simulation) — `net.cpp` exists but is hardening-
   pending and desktop-only
@@ -178,7 +180,7 @@ those).
 - ❌ **Runtime UI toolkit** — Rect Transforms, layout groups, widgets
   (buttons/inputs/scrollbars), Canvas Groups, Canvas Scaler, text
   outlines/shadows (our in-game UI is code-drawn ImGui menus; no component UI)
-- ❌ **Off-screen indicators**
+- ✅ **Off-screen indicators** — `CIndicator` edge arrows + labels (Batch AC)
 - ◐ **Multi-touch UI** — touch controls exist in the player; a UI-layer
   multi-touch system doesn't
 - ❌ **Thick lines and trails** component (`docs/mcp/guide/lines-trails.md`)
@@ -257,7 +259,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -315,6 +317,16 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   substepped world separate from Jolt, entity sync both ways, live
   contact pairs, Lua `phys2d` module (velocity/impulse/force/wake/mass/
   touching/ray/overlap/gravity).
+- **AA+AB** (`811d9c1`) — global shader values (`F.globals[32]` named
+  registry in the Frame UBO, Lua `globals.set/get/list` +
+  `shader.setGlobal`, Mesh Global slot/amount emissive, Shader Library
+  Global Values editor) and DontDestroyOnLoad persistence (entity
+  `persist` flag, stash/restore across `load()` with subtree + id
+  remap, singleton registry, Lua `game.dontDestroyOnLoad/singleton/
+  registerSingleton/loadLevel`).
+- **AC** (`7bd80df`) — off-screen indicators: `CIndicator` component (target,
+  label, color, margin, distance readout), edge-clamped arrow + label
+  HUD commands from `World::indicatorUpdate`, Lua `indicator` module.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
