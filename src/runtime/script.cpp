@@ -15,6 +15,7 @@
 #include "runtime/navmesh.h"
 #include <DetourCrowd.h> // crowd agent state constants for nav.agentState
 #include "runtime/video.h"
+#include <cctype>
 #include "runtime/rtrace.h"
 extern "C" {
 #include "lua.h"
@@ -22,6 +23,16 @@ extern "C" {
 #include "lauxlib.h"
 }
 #include <unordered_map>
+#include <atomic>
+#include <thread>
+#include <mutex>
+#include <queue>
+#include <condition_variable>
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 namespace blk {
 static float N(lua_State* L, int i, float d = 0) { return (float)luaL_optnumber(L, i, d); } static int I(lua_State* L, int i) { return (int)luaL_optinteger(L, i, 0); } static vec3 V(lua_State* L, int i) { return {N(L, i), N(L, i + 1), N(L, i + 2)}; } static Entity* E(lua_State* L, int i = 1) { return world.get((int)luaL_optinteger(L, i, 0)); } static int P3(lua_State* L, vec3 v) { lua_pushnumber(L, v.x); lua_pushnumber(L, v.y); lua_pushnumber(L, v.z); return 3; } static int B(lua_State* L, bool b) { lua_pushboolean(L, b); return 1; }
 #define F(name) static int name(lua_State* L)
@@ -131,6 +142,240 @@ F(p2_grav) { float x = 0, y = -9.8f; if (world.phys2d) world.phys2d->gravity(x, 
 F(gb_set) { vec4 v{(float)N(L, 2, 0), (float)N(L, 3, 0), (float)N(L, 4, 0), (float)N(L, 5, 1)}; renderer.setGlobal(luaL_checkstring(L, 1), v); return 0; }
 F(gb_get) { vec4 v = renderer.getGlobal(luaL_checkstring(L, 1)); lua_pushnumber(L, v.x); lua_pushnumber(L, v.y); lua_pushnumber(L, v.z); lua_pushnumber(L, v.w); return 4; }
 F(gb_list) { lua_newtable(L); int n = 0; for (auto& g : renderer.globalList) { lua_pushstring(L, g.name.c_str()); lua_rawseti(L, -2, ++n); } return 1; }
+// --- Batch AD: HTTP client (hardened) ---
+// libcurl is dlopen'd at runtime (libcurl.so.4 / curl.dll / libcurl.dylib) so
+// no link-time dependency is needed; the client degrades to a clear error
+// when the library is absent. Async requests run on a worker thread pool and
+// deliver results through Script::httpPoll on the script thread; the
+// synchronous form blocks but with timeouts and a size cap.
+#ifndef CURL_GLOBAL_NOTHING
+#define CURL_GLOBAL_NOTHING 0L
+#define CURL_GLOBAL_ALL 3L
+#define CURLE_OK 0
+#define CURLE_COULDNT_CONNECT 7
+#define CURLE_OPERATION_TIMEDOUT 28
+#define CURLINFO_RESPONSE_CODE 0x200002
+#define CURLINFO_TOTAL_TIME 0x30000A
+#define CURLOPT_URL 10002
+#define CURLOPT_POSTFIELDS 10015
+#define CURLOPT_WRITEFUNCTION 20011
+#define CURLOPT_WRITEDATA 10001
+#define CURLOPT_FOLLOWLOCATION 52
+#define CURLOPT_TIMEOUT 13
+#define CURLOPT_CONNECTTIMEOUT 78
+#define CURLOPT_NOSIGNAL 172
+#define CURLOPT_HTTPHEADER 10023
+#define CURLOPT_HTTPGET 80
+#define CURLOPT_POST 47
+#define CURLOPT_CUSTOMREQUEST 10036
+#endif
+typedef void blk_CURL;
+struct blk_slist { char* data; blk_slist* next; };
+typedef blk_CURL* (*blk_easy_init_t)();
+typedef int (*blk_easy_setopt_t)(blk_CURL*, int, ...);
+typedef int (*blk_easy_perform_t)(blk_CURL*);
+typedef long (*blk_easy_getinfo_t)(blk_CURL*, int, ...);
+typedef void (*blk_easy_cleanup_t)(blk_CURL*);
+typedef blk_slist* (*blk_slist_append_t)(blk_slist*, const char*);
+typedef void (*blk_slist_free_t)(blk_slist*);
+typedef int (*blk_global_init_t)(long);
+typedef const char* (*blk_easy_strerror_t)(int);
+struct blk_curl_api {
+    blk_easy_init_t easy_init = nullptr; blk_easy_setopt_t easy_setopt = nullptr;
+    blk_easy_perform_t easy_perform = nullptr; blk_easy_cleanup_t easy_cleanup = nullptr;
+    blk_easy_getinfo_t easy_getinfo = nullptr; blk_slist_append_t slist_append = nullptr;
+    blk_slist_free_t slist_free_all = nullptr; blk_global_init_t global_init = nullptr;
+    blk_easy_strerror_t easy_strerror = nullptr;
+    bool ok() const { return easy_init && easy_setopt && easy_perform && easy_cleanup; }
+};
+static const blk_curl_api& blkCurlApi() {
+    static blk_curl_api api;
+    static std::once_flag once;
+    std::call_once(once, [&]() {
+#if defined(_WIN32)
+        const char* names[] = {"libcurl.dll", "curllib.dll", nullptr};
+        for (int i = 0; names[i]; i++) {
+            HMODULE m = LoadLibraryA(names[i]);
+            if (!m) continue;
+            api.easy_init = (blk_easy_init_t)GetProcAddress(m, "curl_easy_init");
+            api.easy_setopt = (blk_easy_setopt_t)GetProcAddress(m, "curl_easy_setopt");
+            api.easy_perform = (blk_easy_perform_t)GetProcAddress(m, "curl_easy_perform");
+            api.easy_cleanup = (blk_easy_cleanup_t)GetProcAddress(m, "curl_easy_cleanup");
+            api.easy_getinfo = (blk_easy_getinfo_t)GetProcAddress(m, "curl_easy_getinfo");
+            api.slist_append = (blk_slist_append_t)GetProcAddress(m, "curl_slist_append");
+            api.slist_free_all = (blk_slist_free_t)GetProcAddress(m, "curl_slist_free_all");
+            api.global_init = (blk_global_init_t)GetProcAddress(m, "curl_global_init");
+            api.easy_strerror = (blk_easy_strerror_t)GetProcAddress(m, "curl_easy_strerror");
+            if (api.ok()) break;
+        }
+#else
+        const char* names[] = {"libcurl.so.4", "libcurl.so", "libcurl-gnutls.so.4", "/usr/lib/x86_64-linux-gnu/libcurl.so.4", nullptr};
+        for (int i = 0; names[i]; i++) {
+            void* m = dlopen(names[i], RTLD_LAZY);
+            if (!m) continue;
+            api.easy_init = (blk_easy_init_t)dlsym(m, "curl_easy_init");
+            api.easy_setopt = (blk_easy_setopt_t)dlsym(m, "curl_easy_setopt");
+            api.easy_perform = (blk_easy_perform_t)dlsym(m, "curl_easy_perform");
+            api.easy_cleanup = (blk_easy_cleanup_t)dlsym(m, "curl_easy_cleanup");
+            api.easy_getinfo = (blk_easy_getinfo_t)dlsym(m, "curl_easy_getinfo");
+            api.slist_append = (blk_slist_append_t)dlsym(m, "curl_slist_append");
+            api.slist_free_all = (blk_slist_free_t)dlsym(m, "curl_slist_free_all");
+            api.global_init = (blk_global_init_t)dlsym(m, "curl_global_init");
+            api.easy_strerror = (blk_easy_strerror_t)dlsym(m, "curl_easy_strerror");
+            if (api.ok()) break;
+        }
+#endif
+        if (api.global_init) api.global_init(CURL_GLOBAL_ALL);
+    });
+    return api;
+}
+struct blk_http_job {
+    std::string method, url, body;
+    std::vector<std::pair<std::string, std::string>> hdr;
+    std::shared_ptr<std::string> sink; // body (shared with the request slot)
+    std::shared_ptr<std::string> err;  // error text ("" on success)
+    std::shared_ptr<std::atomic<long long>> code;
+    std::shared_ptr<std::atomic<int>> done;
+    int timeoutSec = 10;
+};
+static size_t blk_http_write(void* ptr, size_t sz, size_t nm, void* ud) {
+    auto* s = (std::string*)ud;
+    size_t n = sz * nm;
+    if (s->size() + n > 16ull * 1024 * 1024) return 0; // hard cap: abort the transfer
+    s->append((const char*)ptr, n);
+    return n;
+}
+static void blk_http_run(const blk_http_job& j) {
+    const blk_curl_api& api = blkCurlApi();
+    if (!api.ok()) { *j.err = "libcurl not available on this system"; *j.done = 1; return; }
+    blk_CURL* c = api.easy_init();
+    if (!c) { *j.err = "curl_easy_init failed"; *j.done = 1; return; }
+    api.easy_setopt(c, CURLOPT_URL, j.url.c_str());
+    std::string m = j.method;
+    for (auto& ch : m) ch = (char)toupper((unsigned char)ch);
+    if (m == "GET" || m.empty()) api.easy_setopt(c, CURLOPT_HTTPGET, 1L);
+    else if (m == "POST") { api.easy_setopt(c, CURLOPT_POST, 1L); api.easy_setopt(c, CURLOPT_POSTFIELDS, j.body.c_str()); }
+    else { api.easy_setopt(c, CURLOPT_CUSTOMREQUEST, m.c_str()); if (!j.body.empty()) api.easy_setopt(c, CURLOPT_POSTFIELDS, j.body.c_str()); }
+    api.easy_setopt(c, CURLOPT_WRITEFUNCTION, (void*)&blk_http_write);
+    api.easy_setopt(c, CURLOPT_WRITEDATA, (void*)j.sink.get());
+    api.easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+    api.easy_setopt(c, CURLOPT_TIMEOUT, (long)std::max(1, j.timeoutSec));
+    api.easy_setopt(c, CURLOPT_CONNECTTIMEOUT, (long)std::min(5, std::max(1, j.timeoutSec)));
+    api.easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    blk_slist* hdrs = nullptr;
+    if (api.slist_append) for (auto& [k, v] : j.hdr) { std::string line = k + ": " + v; hdrs = api.slist_append(hdrs, line.c_str()); }
+    if (hdrs) api.easy_setopt(c, CURLOPT_HTTPHEADER, hdrs);
+    int rc = api.easy_perform(c);
+    long code = 0;
+    if (api.easy_getinfo) api.easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
+    *j.code = code;
+    if (rc != 0) {
+        const char* e = api.easy_strerror ? api.easy_strerror(rc) : "?";
+        *j.err = std::string("curl error ") + std::to_string(rc) + ": " + e;
+    }
+    if (hdrs && api.slist_free_all) api.slist_free_all(hdrs);
+    api.easy_cleanup(c);
+    *j.done = 1;
+}
+struct blk_http_pool {
+    std::mutex m; std::condition_variable cv;
+    std::queue<blk_http_job> q; bool stop = false;
+    std::vector<std::thread> th;
+    blk_http_pool() { for (int i = 0; i < 3; i++) th.emplace_back([this]() {
+        for (;;) {
+            blk_http_job j;
+            { std::unique_lock<std::mutex> lk(m); cv.wait(lk, [&]() { return stop || !q.empty(); }); if (stop && q.empty()) return; if (q.empty()) continue; j = std::move(q.front()); q.pop(); }
+            blk_http_run(j);
+        }
+    }); }
+    ~blk_http_pool() { { std::lock_guard<std::mutex> lk(m); stop = true; } cv.notify_all(); for (auto& t : th) if (t.joinable()) t.join(); }
+    void push(blk_http_job&& j) { { std::lock_guard<std::mutex> lk(m); q.push(std::move(j)); } cv.notify_one(); }
+};
+static blk_http_pool& blkHttpPool() { static blk_http_pool p; return p; }
+// Script-side request slots: Lua `http` module.
+int Script::httpStart(const std::string& method, const std::string& url, const std::string& body, const std::vector<std::pair<std::string, std::string>>& hdr, int owner, int fnRef, int timeoutSec) {
+    blk_http_job j;
+    j.method = method; j.url = url; j.body = body; j.hdr = hdr; j.timeoutSec = timeoutSec;
+    j.sink = std::make_shared<std::string>(); j.err = std::make_shared<std::string>();
+    j.code = std::make_shared<std::atomic<long long>>(0); j.done = std::make_shared<std::atomic<int>>(0);
+    HttpReq r; r.id = httpNext++; r.owner = owner; r.fnRef = fnRef; r.sink = j.sink;
+    // copy the shared handles into a hidden side table via lambda capture is
+    // not possible; instead store them in the job and a lookup map below.
+    httpReqs.push_back(r);
+    // stash full job state in a registry keyed by id (file-static)
+    extern std::unordered_map<int, blk_http_job> g_httpJobs;
+    blk_http_job jj = j;
+    g_httpJobs[r.id] = std::move(jj);
+    blkHttpPool().push(std::move(j)); // NOTE: shares sink/err/code/done with the registry copy
+    return r.id;
+}
+bool Script::httpTake(int id, std::string& out, long long& code, std::string& err) {
+    extern std::unordered_map<int, blk_http_job> g_httpJobs;
+    auto it = g_httpJobs.find(id);
+    if (it == g_httpJobs.end() || !it->second.done || !(*it->second.done)) return false;
+    out = *it->second.sink; code = *it->second.code; err = *it->second.err;
+    g_httpJobs.erase(it);
+    for (auto i = httpReqs.begin(); i != httpReqs.end(); ++i) if (i->id == id) { if (i->fnRef) luaL_unref(L, LUA_REGISTRYINDEX, i->fnRef); httpReqs.erase(i); break; }
+    return true;
+}
+void Script::httpPoll() {
+    if (httpReqs.empty()) return;
+    extern std::unordered_map<int, blk_http_job> g_httpJobs;
+    for (auto it = httpReqs.begin(); it != httpReqs.end();) {
+        if (!it->fnRef) { ++it; continue; } // poll-style requests are consumed by httpTake, not here
+        auto jit = g_httpJobs.find(it->id);
+        if (jit == g_httpJobs.end() || !jit->second.done || !(*jit->second.done)) { ++it; continue; }
+        std::string body = *jit->second.sink, err = *jit->second.err;
+        long long code = *jit->second.code;
+        int fn = it->fnRef; int id = it->id;
+        g_httpJobs.erase(jit);
+        it = httpReqs.erase(it);
+        if (fn) {
+            lua_rawgeti(L, LUA_REGISTRYINDEX, fn);
+            lua_pushstring(L, body.c_str());
+            lua_pushinteger(L, (lua_Integer)code);
+            lua_pushstring(L, err.c_str());
+            lua_pushinteger(L, id);
+            if (lua_pcall(L, 4, 0, 0)) lua_pop(L, 1);
+            luaL_unref(L, LUA_REGISTRYINDEX, fn);
+        }
+    }
+}
+std::unordered_map<int, blk_http_job> g_httpJobs;
+
+
+
+// --- http Lua API (Batch AD) ---
+static int selfEnt(lua_State* L, int idx); // defined below (script self table -> entity id)
+static blk_http_job blkHttpJob(const std::string& method, const std::string& url, const std::string& body, const std::vector<std::pair<std::string, std::string>>& hdr) {
+    blk_http_job j; j.method = method; j.url = url; j.body = body; j.hdr = hdr; j.timeoutSec = 10;
+    j.sink = std::make_shared<std::string>(); j.err = std::make_shared<std::string>();
+    j.code = std::make_shared<std::atomic<long long>>(0); j.done = std::make_shared<std::atomic<int>>(0);
+    return j;
+}
+static std::vector<std::pair<std::string, std::string>> ht_headers(lua_State* L, int idx) {
+    std::vector<std::pair<std::string, std::string>> hdr;
+    if (lua_istable(L, idx)) { lua_pushnil(L); while (lua_next(L, idx)) { const char* k = lua_tostring(L, -2); const char* v = lua_tostring(L, -1); if (k && v) hdr.push_back({k, v}); lua_pop(L, 1); } }
+    return hdr;
+}
+static void ht_push3(lua_State* L, blk_http_job& j) { lua_pushstring(L, j.sink->c_str()); lua_pushinteger(L, (lua_Integer)*j.code); lua_pushstring(L, j.err->c_str()); }
+F(ht_get) { blk_http_job j = blkHttpJob("GET", luaL_optstring(L, 1, ""), "", {}); blk_http_run(j); ht_push3(L, j); return 3; }
+F(ht_request) { blk_http_job j = blkHttpJob(luaL_optstring(L, 1, "GET"), luaL_optstring(L, 2, ""), luaL_optstring(L, 3, ""), ht_headers(L, 4)); blk_http_run(j); ht_push3(L, j); return 3; }
+F(ht_async) { int fnRef = 0; if (lua_isfunction(L, 5)) fnRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    int owner = lua_isnumber(L, 6) ? I(L, 6) : lua_istable(L, 6) ? selfEnt(L, 6) : 0;
+    if (!world.script) { lua_pushinteger(L, 0); return 1; }
+    int id = world.script->httpStart(luaL_optstring(L, 1, "GET"), luaL_optstring(L, 2, ""), luaL_optstring(L, 3, ""), ht_headers(L, 4), owner, fnRef, 10);
+    lua_pushinteger(L, id); return 1; }
+F(ht_poll) { std::string body, err; long long code = 0; int id = I(L, 1);
+    if (!world.script || !world.script->httpTake(id, body, code, err)) { lua_pushnil(L); return 1; }
+    lua_pushstring(L, body.c_str()); lua_pushinteger(L, (lua_Integer)code); lua_pushstring(L, err.c_str()); return 3; }
+F(ht_texture) { std::string url = luaL_optstring(L, 1, ""); std::string key = luaL_optstring(L, 2, ""); bool force = lua_toboolean(L, 3);
+    if (key.empty()) { size_t p = url.find_last_of('/'); key = p != std::string::npos ? url.substr(p + 1) : url; if (key.empty()) key = "http-tex"; }
+    std::string full = "http:" + key;
+    if (!force && renderer.texCached(full)) { lua_pushboolean(L, true); return 1; }
+    blk_http_job j = blkHttpJob("GET", url, "", {}); blk_http_run(j);
+    if (!j.err->empty() || *j.code < 200 || *j.code >= 400 || j.sink->empty()) { fprintf(stderr, "[http] texture %s failed code=%lld err=%s\n", url.c_str(), (long long)*j.code, j.err->c_str()); lua_pushboolean(L, false); return 1; }
+    lua_pushboolean(L, renderer.registerTextureBytes(full, *j.sink)); return 1; }
 
 F(ind_add) { auto* e = E(L); if (e) e->add<CIndicator>(); return 0; }
 F(ind_set) { auto* e = E(L); if (!e) return B(L, false); json v; int t = lua_type(L, 3); if (t == LUA_TBOOLEAN) v = (bool)lua_toboolean(L, 3); else if (t == LUA_TSTRING) v = luaL_checkstring(L, 3); else if (lua_gettop(L) >= 6) v = {lua_tonumber(L, 3), lua_tonumber(L, 4), lua_tonumber(L, 5)}; else v = lua_tonumber(L, 3); return B(L, setProperty(*e, "Off-Screen Indicator", luaL_checkstring(L, 2), v)); }
@@ -401,7 +646,7 @@ lib("cloth", {{"hit", l_hit}, {"blast", l_blast}, {"cut", l_cut}, {"release", l_
     lib("weather", {{"set", w_set}, {"get", w_get}, {"wet", w_wet}, {"cloud", w_cloud}, {"hour", w_hour}, {"time", w_time}});
     lib("nav", {{"bake", n_bake}, {"ready", n_ready}, {"clear", n_clear}, {"nearest", n_nearest}, {"path", n_path}, {"agentAdd", n_agent_add}, {"agentTarget", n_agent_target}, {"agentPos", n_agent_pos}, {"agentRemove", n_agent_remove}, {"agentState", n_agent_state}, {"agentParams", n_agent_params}, {"debug", n_debug}}); lib("rt", {{"build", rt_build}, {"triCount", rt_count}, {"raycast", rt_ray}, {"shadow", rt_shadow}, {"ao", rt_ao}, {"hardware", rt_hw}}); lib("plat", {{"available", p_available}, {"backend", p_backend}, {"userName", p_user}, {"setAchievement", p_achSet}, {"achievement", p_achGet}, {"setStat", p_statSet}, {"stat", p_statGet}, {"richPresence", p_rich}, {"overlayEnabled", p_overlayOn}, {"overlay", p_overlay}, {"cloudWrite", p_cloudWrite}, {"cloudRead", p_cloudRead}, {"cloudExists", p_cloudExists}, {"quitRequested", p_quit}, {"defineAchievement", p_achDef}, {"achievementProgress", p_achProg}, {"achievementProgressGet", p_achProgGet}, {"addStat", p_addStat}, {"cloudList", p_cloudList}, {"cloudDelete", p_cloudDelete}, {"cloudQuota", p_cloudQuota}, {"leaderboardSet", p_boardSet}, {"leaderboardGet", p_boardGet}});
     lib("json", {{"decode", j_decode}, {"encode", j_encode}, {"load", j_load}});
-lib("ent", {{"find", e_find}, {"all", e_all}, {"child", e_child}, {"parent", e_parent}, {"alive", e_alive}, {"name", e_name}, {"pos", e_pos}, {"local_pos", e_local}, {"rot", e_rot}, {"scale", e_scale}, {"set_pos", e_setpos}, {"set_rot", e_setrot}, {"set_scale", e_setscale}, {"show", e_visible}, {"shown", e_shown}, {"destroy", e_destroy}, {"flash", e_flash}, {"spawn", e_spawn}, {"set", e_set}, {"get", e_getp}, {"call", e_call}, {"ofType", go_ofType}, {"enabled", e_enabled}, {"socket", e_socket}, {"point", e_point}, {"morph", e_morph}, {"jointBroken", e_jointbroken}, {"jointReset", e_jointreset}, {"jointBreak", e_jointbreak}}); lib("phys", {{"ray", p_ray}, {"impulse", p_impulse}, {"shatter", p_breakg}, {"is_glass", p_isglass}}); lib("phys2d", {{"velocity", p2_vel}, {"setVelocity", p2_setvel}, {"angVel", p2_angvel}, {"setAngVel", p2_setangvel}, {"impulse", p2_impulse}, {"force", p2_force}, {"wake", p2_wake}, {"sleeping", p2_sleeping}, {"mass", p2_mass}, {"touching", p2_touching}, {"ray", p2_ray}, {"overlap", p2_overlap}, {"setGravity", p2_setgrav}, {"gravity", p2_grav}}); lib("globals", {{"set", gb_set}, {"get", gb_get}, {"list", gb_list}}); lib("shader", {{"setGlobal", gb_set}, {"getGlobal", gb_get}}); lib("indicator", {{"add", ind_add}, {"set", ind_set}, {"get", ind_get}});
+lib("ent", {{"find", e_find}, {"all", e_all}, {"child", e_child}, {"parent", e_parent}, {"alive", e_alive}, {"name", e_name}, {"pos", e_pos}, {"local_pos", e_local}, {"rot", e_rot}, {"scale", e_scale}, {"set_pos", e_setpos}, {"set_rot", e_setrot}, {"set_scale", e_setscale}, {"show", e_visible}, {"shown", e_shown}, {"destroy", e_destroy}, {"flash", e_flash}, {"spawn", e_spawn}, {"set", e_set}, {"get", e_getp}, {"call", e_call}, {"ofType", go_ofType}, {"enabled", e_enabled}, {"socket", e_socket}, {"point", e_point}, {"morph", e_morph}, {"jointBroken", e_jointbroken}, {"jointReset", e_jointreset}, {"jointBreak", e_jointbreak}}); lib("phys", {{"ray", p_ray}, {"impulse", p_impulse}, {"shatter", p_breakg}, {"is_glass", p_isglass}}); lib("phys2d", {{"velocity", p2_vel}, {"setVelocity", p2_setvel}, {"angVel", p2_angvel}, {"setAngVel", p2_setangvel}, {"impulse", p2_impulse}, {"force", p2_force}, {"wake", p2_wake}, {"sleeping", p2_sleeping}, {"mass", p2_mass}, {"touching", p2_touching}, {"ray", p2_ray}, {"overlap", p2_overlap}, {"setGravity", p2_setgrav}, {"gravity", p2_grav}}); lib("globals", {{"set", gb_set}, {"get", gb_get}, {"list", gb_list}}); lib("shader", {{"setGlobal", gb_set}, {"getGlobal", gb_get}}); lib("indicator", {{"add", ind_add}, {"set", ind_set}, {"get", ind_get}}); lib("http", {{"get", ht_get}, {"request", ht_request}, {"async", ht_async}, {"poll", ht_poll}, {"texture", ht_texture}});
 lib("video", {{"play", vd_play}, {"pause", vd_pause}, {"stop", vd_stop}, {"seek", vd_seek}, {"step", vd_step}, {"time", vd_time}, {"duration", vd_duration}, {"frame", vd_frame}, {"frames", vd_frames}, {"playing", vd_playing}, {"ready", vd_ready}, {"speed", vd_speed}, {"size", vd_size}}); lib("sprite", {{"get", sp_get}, {"texture", sp_texture}, {"color", sp_color}, {"size", sp_size}, {"pivot", sp_pivot}, {"flip", sp_flip}, {"rect", sp_rect}, {"layer", sp_layer}, {"filter", sp_filter}}); lib("spriteanim", {{"play", san_play}, {"pause", san_pause}, {"resume", san_resume}, {"frame", san_frame}, {"setFrame", san_setframe}, {"speed", san_speed}, {"clip", san_clip}, {"loop", san_loop}, {"count", san_count}}); lib("tilemap", {{"get", tm_get}, {"set", tm_set}, {"size", tm_size}, {"orientation", tm_orientation}, {"cell", tm_cell}, {"worldPos", tm_worldpos}, {"tileAtWorld", tm_tileat}, {"solid", tm_solid}, {"autotile", tm_autotile}, {"applyRules", tm_rules}, {"fill", tm_fill}}); lib("char", {{"move", c_move}, {"grounded", c_ground}, {"velocity", c_vel}, {"push", c_push}, {"warp", c_warp}}); lib("anim", {{"move", a_move}, {"aim", a_aim}, {"kick", a_kick}, {"hold", a_hold}, {"play", a_play}, {"phase", a_phase}, {"aim_weight", a_weight}, {"retarget", a_retarget}, {"retargetFrom", a_retargetFrom}, {"ikHand", a_ikhand}, {"ikFoot", a_ikfoot}, {"springs", a_springs}, {"hair", a_hair}, {"face", a_face}, {"faceState", a_face}, {"faceAudio", a_faceAudio}, {"faceStop", a_faceStop}, {"faceGraph", a_faceGraph}, {"faceStream", a_faceStream}, {"match", a_match}, {"emotion", a_emotion}, {"param", a_param}, {"state", a_state}, {"graph", a_graph}}); lib("input", {{"move", i_move}, {"look", i_look}, {"down", i_down}, {"pressed", i_pressed}, {"touch", i_touch}, {"touches", i_touches}, {"touchCount", i_touchcount}, {"rumble", i_rumble}, {"released", i_released}, {"axis", i_axis}, {"actions", i_actions}, {"bind", i_bind}, {"press", i_press}, {"release", i_release}});
     lib("cam", {{"set", cam_set}, {"project", cam_project}}); lib("fx", {{"burst", fx_burst}, {"tracer", fx_tracer}, {"light", fx_light}}); lib("sound", {{"play", s_play}, {"playAt", s_playAt}, {"handle", s_handle}, {"set", s_setPos}, {"vol", s_vol}, {"busVol", s_busVol}, {"master", s_master}, {"verb", s_verb}, {"eq", s_eq}, {"setVolume", s_setVolume}, {"pitch", s_pitch}, {"pan", s_pan}, {"fade", s_fade}, {"stop", s_stop}, {"param", s_param}, {"bindParam", s_bindParam}, {"duck", s_duck}, {"snapshot", s_snapshot}, {"applySnapshot", s_applySnap}, {"snapshots", s_snapshots}, {"music", s_music}, {"musicStop", s_musicStop}, {"musicPlaying", s_musicPlaying}, {"define", s_define}, {"post", s_post}, {"postAt", s_postAt}, {"listener", s_listener}}); lib("gfx", {{"fsr", g_fsr}, {"fsrMode", g_fsrMode}, {"fsrSharpness", g_fsrSharp}, {"texBudget", g_texbudget}, {"texStats", g_texstats}, {"giSave", g_gi_save}, {"giLoad", g_gi_load}, {"giStats", g_gi_stats}, {"texPrefetch", g_texprefetch}, {"glitch", g_glitch}}); lib("hud", {{"text", h_text}, {"rect", h_rect}, {"ring", h_ring}, {"icon", h_icon}, {"size", h_size}}); lib("terrain", {{"height", t_height}, {"raise", t_raise}}); lib("save", {{"write", sv_write}, {"read", sv_read}, {"exists", sv_exists}, {"delete", sv_delete}, {"slots", sv_slots}, {"meta", sv_meta}, {"set", sv_set}, {"get", sv_get}, {"clear", sv_clear}, {"playtime", sv_playtime}, {"version", sv_version}, {"loadedVersion", sv_loadedversion}}); lib("game", {{"time", g_time}, {"time_scale", g_scale}, {"restart", g_restart}, {"loadLevel", g_restart}, {"dontDestroyOnLoad", g_dontdestroy}, {"dontDestroy", g_dontdestroy}, {"persist", g_setpersist}, {"isPersistent", g_ispersist}, {"singleton", g_singleton}, {"registerSingleton", g_regsingleton}, {"daylight", g_day}, {"outfit", g_outfit}, {"store", g_store}, {"stream", g_stream}, {"unstream", g_unstream}, {"preset", g_preset}, {"define", g_define}, {"defines", g_defines}, {"quit", g_quit}}); lib("net", {{"host", n_host}, {"join", n_join}, {"leave", n_leave}, {"role", n_role}, {"peers", n_peers}, {"ping", n_ping}, {"track", n_track}, {"me", n_me}, {"send", n_send}, {"poll", n_poll}, {"input", n_input}});
     lib("loc", {{"t", l_t}, {"set", l_set}, {"lang", l_lang}, {"keys", l_keys}});
@@ -418,7 +663,7 @@ lib("video", {{"play", vd_play}, {"pause", vd_pause}, {"stop", vd_stop}, {"seek"
     lib("Tween", {{"to", tw_to}, {"number", tw_number}});
     lib("GameObject", {{"find", e_find}, {"findAll", e_all}, {"ofType", go_ofType}, {"destroy", e_destroy}, {"spawn", e_spawn}});
     pluginLuaBind(L); }
-Script::~Script() { if (L) lua_close(L); } void Script::reset() { if (L) { for (auto& t : timers) if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); for (auto& t : tweens) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); } for (auto& c : cos) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } } timers.clear(); tweens.clear(); cos.clear(); unscaledTime = 0; frameCount = 0; }
+Script::~Script() { if (L) lua_close(L); } void Script::reset() { if (L) { for (auto& t : timers) if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); for (auto& t : tweens) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); } for (auto& c : cos) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } } timers.clear(); tweens.clear(); { extern std::unordered_map<int, blk_http_job> g_httpJobs; for (auto& r : httpReqs) { if (r.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, r.fnRef); g_httpJobs.erase(r.id); } httpReqs.clear(); } cos.clear(); unscaledTime = 0; frameCount = 0; }
 static int tb(lua_State* L) { luaL_traceback(L, L, lua_tostring(L, 1), 1); return 1; }
 static bool invoke(lua_State* L, CScript& s, const char* fn, const std::vector<float>& args); // fwd (defined below with loadClass)
 static int selfEnt(lua_State* L, int idx) { lua_getfield(L, idx, "entity"); int id = (int)lua_tointeger(L, -1); lua_pop(L, 1); return id; }
@@ -541,12 +786,12 @@ void Script::start(Entity& e) { auto s = e.get<CScript>(); if (!s || s->path.emp
     if (!invoke(L, *s, "init", {})) { s->ref = -1; return; }
     if (!invoke(L, *s, "start", {})) { s->ref = -1; return; }
     if (s->enabled) { invoke(L, *s, "onEnable", {}); s->wasOn = true; } }
-void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) { if (s->wasOn) { invoke(L, *s, "onDisable", {}); s->wasOn = false; } invoke(L, *s, "onDestroy", {}); for (auto& t : timers) if (t.owner == e.id) { if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); t.ref = 0; t.dead = true; } for (auto& t : tweens) if (t.owner == e.id) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); t.fnRef = t.doneRef = t.handleRef = 0; t.dead = true; } for (auto& c : cos) if (c.owner == e.id) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); c.ref = c.auxRef = 0; c.dead = true; } luaL_unref(L, LUA_REGISTRYINDEX, s->ref); } s->wasOn = false; s->ref = -2; } }
+void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) { if (s->wasOn) { invoke(L, *s, "onDisable", {}); s->wasOn = false; } invoke(L, *s, "onDestroy", {}); for (auto& t : timers) if (t.owner == e.id) { if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); t.ref = 0; t.dead = true; } for (auto& t : tweens) if (t.owner == e.id) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); t.fnRef = t.doneRef = t.handleRef = 0; t.dead = true; } for (auto& c : cos) if (c.owner == e.id) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); c.ref = c.auxRef = 0; c.dead = true; } { extern std::unordered_map<int, blk_http_job> g_httpJobs; for (auto i = httpReqs.begin(); i != httpReqs.end();) { if (i->owner == e.id) { if (i->fnRef) luaL_unref(L, LUA_REGISTRYINDEX, i->fnRef); g_httpJobs.erase(i->id); i = httpReqs.erase(i); } else ++i; } } luaL_unref(L, LUA_REGISTRYINDEX, s->ref); } s->wasOn = false; s->ref = -2; } }
 bool Script::call(Entity& e, const char* fn, const std::vector<float>& a) { auto s = e.get<CScript>(); return s && s->ref >= 0 && invoke(L, *s, fn, a); }
 std::map<std::string, std::pair<double, int>>& luaGcStatsMap() { static std::map<std::string, std::pair<double, int>> m; return m; }
 void luaGcReset() { luaGcStatsMap().clear(); }
 static void all(Script& S, const char* fn, float dt) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->ref >= 0 && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i); e && !e->dead) if (auto s = e->get<CScript>(); s->ref >= 0) { if (!syncEnabled(S.L, *s)) continue; int gc0 = lua_gc(S.L, LUA_GCCOUNT, 0); bool okk = invoke(S.L, *s, fn, {dt}); { auto& ge = luaGcStatsMap()[s->path]; ge.first += double(lua_gc(S.L, LUA_GCCOUNT, 0) - gc0); ge.second++; } if (!okk) { LOGE("script disabled on '%s'", e->name.c_str()); s->ref = -1; } } }
-void Script::update(float dt, float rawDt) { updateTime(*this, dt, rawDt); all(*this, "update", dt); tickTimers(*this, dt, rawDt); tickTweens(*this, dt, rawDt); tickCos(*this, 0, dt, rawDt); }
+void Script::update(float dt, float rawDt) { httpPoll(); updateTime(*this, dt, rawDt); all(*this, "update", dt); tickTimers(*this, dt, rawDt); tickTweens(*this, dt, rawDt); tickCos(*this, 0, dt, rawDt); }
 void Script::late(float dt) { all(*this, "late_update", dt); tickCos(*this, 4, dt, dt); }
 void Script::fixedTick() { tickCos(*this, 3, 0, 0); }
 void Script::broadcast(const char* fn) { std::vector<int> ids; for (auto& e : world.ents) if (auto s = e->get<CScript>(); s && s->ref >= 0 && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = world.get(i); e && !e->dead) if (auto s = e->get<CScript>(); s->ref >= 0) invoke(L, *s, fn, {}); }

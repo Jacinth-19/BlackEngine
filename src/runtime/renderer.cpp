@@ -9,6 +9,7 @@
 #endif
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
+#include "stb_image.h" // declarations only; implementation is in video.cpp
 #include <cstring>
 #include <numeric>
 namespace blk {
@@ -154,6 +155,23 @@ VkImageView Renderer::texture(const std::string& p, const Image& fb) {
 }
 VkImageView Renderer::textureView(const std::string& rel) { return texture(rel, white); }
 void Renderer::textureBust(const std::string& rel) { auto i = textures.find(rel); if (i != textures.end()) { auto bi = texBytes.find(rel); if (bi != texBytes.end()) { texBytesTotal -= std::min(texBytesTotal, bi->second); texBytes.erase(bi); } graveyard.push_back({std::move(i->second), frameNo}); textures.erase(i); texUse.erase(rel); } }
+bool Renderer::texCached(const std::string& key) { auto i = textures.find(key); return i != textures.end() && i->second.view != nullptr; }
+bool Renderer::registerTextureBytes(const std::string& key, const std::string& bytes) {
+    int w = 0, h = 0, comp = 0;
+    uint8_t* px = stbi_load_from_memory((const uint8_t*)bytes.data(), (int)bytes.size(), &w, &h, &comp, 4);
+    if (!px || !w || !h) { if (px) stbi_image_free(px); LOGW("registerTextureBytes: cannot decode %s (%zu bytes)", key.c_str(), bytes.size()); return false; }
+    auto old = textures.find(key);
+    if (auto bo = texBytes.find(key); bo != texBytes.end()) { texBytesTotal -= std::min(texBytesTotal, bo->second); texBytes.erase(bo); }
+    if (old != textures.end() && old->second.h) { vkDeviceWaitIdle(gpu.dev); gpu.destroy(old->second); }
+    auto U = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    Image im = gpu.image((uint32_t)w, (uint32_t)h, VK_FORMAT_R8G8B8A8_SRGB, U, 1);
+    std::vector<size_t> off{0};
+    gpu.uploadImage(im, px, (size_t)w * (size_t)h * 4, off);
+    stbi_image_free(px);
+    textures[key] = im;
+    texBytes[key] = bytes.size(); texBytesTotal += bytes.size(); texUse[key] = frameNo;
+    return im.view != nullptr;
+}
 int Renderer::globalSlotFor(const std::string& name, bool create) {
     for (auto& g : globalList) if (g.name == name) return g.slot;
     if (!create) return -1;

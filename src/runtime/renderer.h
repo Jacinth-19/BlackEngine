@@ -39,7 +39,7 @@ struct Renderer {
     void setMobile(bool m, int pcf);                                     // live desktop/mobile switch (rebuilds spec-baked pipelines)
     void buildMeshPipelines(); void buildOutlinePipeline();
     VkDescriptorSet output() const { return outTex; } uint32_t outW = 0, outH = 0, rw = 0, rh = 0;
-    Mesh* shape(int kind); VkImageView textureView(const std::string& rel); void textureBust(const std::string& rel);
+    Mesh* shape(int kind); VkImageView textureView(const std::string& rel); void textureBust(const std::string& rel); bool texCached(const std::string& key); bool registerTextureBytes(const std::string& key, const std::string& bytes);
     void prefetchTexture(const std::string& p); int texPoolCount();
     float texBudget() const { return texBudgetMB; } void setTexBudget(float mb) { texBudgetMB = mb; }
     size_t texBytesUsed() const { return texBytesTotal; } int texCachedCount() const { return (int)textures.size(); } int texEvictedCount() const { return (int)texEvicted; } Model* model(const std::string& path); MaterialGpu material(const std::string& alb, const std::string& nrm, const std::string& orm, const MaterialPush& p);
