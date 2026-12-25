@@ -96,8 +96,10 @@ those).
   variants ❌
 - ❌ **Volumetric fog and volumetric clouds** (height fog exists; volumetric
   smoke is a known backlog item)
-- ❌ **SSR (screen-space reflections)** — we have ray-traced reflections
-  (`rtrace`), not SSR
+- ✅ **SSR (screen-space reflections)** — dedicated half-res pass:
+  view-space reflected-ray march vs ND + bisection refinement,
+  fresnel-weighted, Sky > Reflections strength (Batch AF). Ray-traced
+  reflections (`rtrace`) also exist
 - ◐ **Baked indirect light + auto-placed/pruned light probes** — our baked GI
   is a voxel grid; Jasper-style probe placement/pruning UI missing
 - ❌ **Animated static-light effects** (14 effects: candle, fire, strobe,
@@ -264,7 +266,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded).
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded).
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -338,6 +340,10 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
 - **AE** (`52495bd`) — dedicated SSAO: half-res slice gather from the
   ND target + depth-aware bilateral blur, composited in postprocess;
   Sky > Ambient occlusion drives strength (outline GTAO disabled).
+- **AF** (`6a37094`) — dedicated SSR: half-res view-space ray march
+  (growing steps + bisection) vs ND, fresnel-weighted additive
+  composite in postprocess (binding 3, dedicated postL layout);
+  Sky > Reflections strength (outline SSR disabled).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
