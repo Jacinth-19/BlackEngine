@@ -15,13 +15,13 @@
 #include <cstdlib>
 #include <functional>
 namespace blk {
-World world; const char* SHAPES[7] = {"Box", "Sphere", "Cylinder", "Torus", "Plane", "Shard", "Cone"}; const char* SHADINGS[8] = {"Standard", "Skin", "Hair", "Eye", "Glass", "Unlit", "Fabric", "Mirror"}; const char* BODYTYPES[3] = {"Static", "Dynamic", "Kinematic"}; const char* LIGHTTYPES[3] = {"Point", "Spot", "Area"}; const char* SPRFILTERS[2] = {"Linear", "Nearest"}; const char* SPRLOOP[3] = {"Loop", "Once", "Ping Pong"}; const char* JOINTTYPES[6] = {"Fixed", "Hinge", "Slider", "Spring", "Ball Socket", "Configurable"}; const char* JOINTAXES[3] = {"Free", "Limited", "Locked"};
+World world; const char* SHAPES[7] = {"Box", "Sphere", "Cylinder", "Torus", "Plane", "Shard", "Cone"}; const char* SHADINGS[8] = {"Standard", "Skin", "Hair", "Eye", "Glass", "Unlit", "Fabric", "Mirror"}; const char* BODYTYPES[3] = {"Static", "Dynamic", "Kinematic"}; const char* LIGHTTYPES[3] = {"Point", "Spot", "Area"}; const char* SPRFILTERS[2] = {"Linear", "Nearest"}; const char* SPRLOOP[3] = {"Loop", "Once", "Ping Pong"}; const char* TILEORIENT[5] = {"Orthogonal", "Isometric", "Hex Pointy", "Hex Flat", "Staggered"}; const char* JOINTTYPES[6] = {"Fixed", "Hinge", "Slider", "Spring", "Ball Socket", "Configurable"}; const char* JOINTAXES[3] = {"Free", "Limited", "Locked"};
 void CMesh::visit(Visitor& v) { v.f("Shape", shape, SHAPES, 7); v.f("Shading", shading, SHADINGS, 8); v.f("Texture", texture, "tex"); v.f("Shader graph", graph, "graph"); v.f("Graph fresnel", graphFresnel, 0, 1, .01f); v.f("Color", color, true); v.f("Roughness", roughness, 0, 1); v.f("Metallic", metallic, 0, 1); v.f("Tiling (m)", tiling, 0, 20); v.f("Normal strength", normalStrength, 0, 3); v.f("Emissive", emissive, true); v.f("Glow", glow, 0, 40, .05f); v.f("Opacity", opacity, 0, 1); v.f("Dissolve", dissolve, 0, 1, .01f); v.f("Cast shadows", shadows); }
-std::unique_ptr<Component> makeComponent(int id) { switch (id) { case C_MESH: return std::make_unique<CMesh>(); case C_MODEL: return std::make_unique<CModel>(); case C_ANIMATOR: return std::make_unique<CAnimator>(); case C_FOOTIK: return std::make_unique<CFootIK>(); case C_ATTACH: return std::make_unique<CAttach>(); case C_LIGHT: return std::make_unique<CLight>(); case C_SKY: return std::make_unique<CSky>(); case C_CAMERA: return std::make_unique<CCamera>(); case C_BODY: return std::make_unique<CBody>(); case C_CHARACTER: return std::make_unique<CCharacter>(); case C_GLASS: return std::make_unique<CGlass>(); case C_SCRIPT: return std::make_unique<CScript>(); case C_CLOTH: return std::make_unique<CCloth>(); case C_PCG: return std::make_unique<CPCG>(); case C_VFX: return std::make_unique<CVfx>(); case C_VIDEO: return std::make_unique<CVideo>(); case C_TERRAIN: return std::make_unique<CTerrain>(); case C_DECAL: return std::make_unique<CDecal>(); case C_SPRINGS: return std::make_unique<CSprings>(); case C_HAIR: return std::make_unique<CHair>(); case C_NPC: return std::make_unique<CNpc>(); case C_PATH: return std::make_unique<CPath>(); case C_VOLUME: return std::make_unique<CVolume>(); case C_OCEAN: return std::make_unique<COcean>(); case C_POSTVOL: return std::make_unique<CPostVol>(); case C_NAVAGENT: return std::make_unique<CNavAgent>(); case C_RAGDOLL: return std::make_unique<CRagdoll>(); case C_MORPH: return std::make_unique<CMorph>(); case C_TIMELINE: return std::make_unique<CTimeline>(); case C_JOINT: return std::make_unique<CJoint>(); case C_SPRITE: return std::make_unique<CSprite>(); case C_SPRANIM: return std::make_unique<CSpriteAnimator>(); } return nullptr; }
-const char* componentName(int i) { static const char* n[] = {"Mesh", "Model Instance", "Animator", "Foot IK", "Attach to bone", "Light", "Sky and sun", "Camera", "Rigid Body", "Character", "Breakable Glass", "Script", "Cloth", "PCG Building", "VFX Emitter", "Video Screen", "Terrain", "Decal", "Spring Bones", "Hair Strands", "NPC Brain", "Spline Path", "Fog Volume", "Ocean", "Post Volume", "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite", "Sprite Animator"}; return n[i]; }
-const char* componentIcon(int i) { static const char* n[] = {PH_SHAPES, PH_CUBE, PH_FILM_STRIP, PH_FOOTPRINTS, PH_LINK, PH_LIGHTBULB, PH_SUN, PH_VIDEO_CAMERA, PH_BOWLING_BALL, PH_PERSON, PH_APP_WINDOW, PH_CODE, PH_T_SHIRT, PH_BUILDINGS, PH_SPARKLE, PH_FILM_STRIP, PH_MOUNTAINS, PH_IMAGE, PH_CIRCLE_DASHED, PH_CIRCLE_NOTCH, PH_PERSON, PH_BEZIER_CURVE, PH_CLOUD_FOG, PH_WAVES, PH_CUBE, PH_PERSON, PH_PERSON, PH_PERSON, PH_FILM_STRIP, PH_LINK_SIMPLE_HORIZONTAL, PH_IMAGE_SQUARE, PH_FILM_SLATE}; return n[i]; }
-struct SaveV : Visitor { json j = json::object(); void f(const char* k, bool& v) override { j[k] = v; } void f(const char* k, float& v, float, float, float) override { j[k] = std::round(v * 10000.) / 10000.; } void f(const char* k, int& v, const char* const* n, int c) override { j[k] = n[std::clamp(v, 0, c - 1)]; } void f(const char* k, int& v) override { j[k] = v; } void f(const char* k, vec3& v, bool) override { auto r = [](float x) { return std::round(x * 10000.) / 10000.; }; j[k] = {r(v.x), r(v.y), r(v.z)}; } void f(const char* k, std::string& v, const char*) override { j[k] = v; } };
-struct LoadV : Visitor { const json& j; explicit LoadV(const json& x) : j(x) {} const json* g(const char* k) { auto i = j.find(k); return i == j.end() ? nullptr : &*i; } void f(const char* k, bool& v) override { if (auto x = g(k); x && x->is_boolean()) v = *x; } void f(const char* k, float& v, float, float, float) override { if (auto x = g(k); x && x->is_number()) v = *x; } void f(const char* k, int& v, const char* const* n, int c) override { if (auto x = g(k); x && x->is_string()) for (int i = 0; i < c; i++) if (*x == n[i]) v = i; } void f(const char* k, int& v) override { if (auto x = g(k); x && x->is_number()) v = (int)*x; } void f(const char* k, vec3& v, bool) override { if (auto x = g(k); x && x->is_array() && x->size() == 3) v = {(*x)[0], (*x)[1], (*x)[2]}; } void f(const char* k, std::string& v, const char*) override { if (auto x = g(k); x && x->is_string()) v = *x; } };
+std::unique_ptr<Component> makeComponent(int id) { switch (id) { case C_MESH: return std::make_unique<CMesh>(); case C_MODEL: return std::make_unique<CModel>(); case C_ANIMATOR: return std::make_unique<CAnimator>(); case C_FOOTIK: return std::make_unique<CFootIK>(); case C_ATTACH: return std::make_unique<CAttach>(); case C_LIGHT: return std::make_unique<CLight>(); case C_SKY: return std::make_unique<CSky>(); case C_CAMERA: return std::make_unique<CCamera>(); case C_BODY: return std::make_unique<CBody>(); case C_CHARACTER: return std::make_unique<CCharacter>(); case C_GLASS: return std::make_unique<CGlass>(); case C_SCRIPT: return std::make_unique<CScript>(); case C_CLOTH: return std::make_unique<CCloth>(); case C_PCG: return std::make_unique<CPCG>(); case C_VFX: return std::make_unique<CVfx>(); case C_VIDEO: return std::make_unique<CVideo>(); case C_TERRAIN: return std::make_unique<CTerrain>(); case C_DECAL: return std::make_unique<CDecal>(); case C_SPRINGS: return std::make_unique<CSprings>(); case C_HAIR: return std::make_unique<CHair>(); case C_NPC: return std::make_unique<CNpc>(); case C_PATH: return std::make_unique<CPath>(); case C_VOLUME: return std::make_unique<CVolume>(); case C_OCEAN: return std::make_unique<COcean>(); case C_POSTVOL: return std::make_unique<CPostVol>(); case C_NAVAGENT: return std::make_unique<CNavAgent>(); case C_RAGDOLL: return std::make_unique<CRagdoll>(); case C_MORPH: return std::make_unique<CMorph>(); case C_TIMELINE: return std::make_unique<CTimeline>(); case C_JOINT: return std::make_unique<CJoint>(); case C_SPRITE: return std::make_unique<CSprite>(); case C_SPRANIM: return std::make_unique<CSpriteAnimator>(); case C_TILEMAP: return std::make_unique<CTilemap>(); } return nullptr; }
+const char* componentName(int i) { static const char* n[] = {"Mesh", "Model Instance", "Animator", "Foot IK", "Attach to bone", "Light", "Sky and sun", "Camera", "Rigid Body", "Character", "Breakable Glass", "Script", "Cloth", "PCG Building", "VFX Emitter", "Video Screen", "Terrain", "Decal", "Spring Bones", "Hair Strands", "NPC Brain", "Spline Path", "Fog Volume", "Ocean", "Post Volume", "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite", "Sprite Animator", "Tilemap"}; return n[i]; }
+const char* componentIcon(int i) { static const char* n[] = {PH_SHAPES, PH_CUBE, PH_FILM_STRIP, PH_FOOTPRINTS, PH_LINK, PH_LIGHTBULB, PH_SUN, PH_VIDEO_CAMERA, PH_BOWLING_BALL, PH_PERSON, PH_APP_WINDOW, PH_CODE, PH_T_SHIRT, PH_BUILDINGS, PH_SPARKLE, PH_FILM_STRIP, PH_MOUNTAINS, PH_IMAGE, PH_CIRCLE_DASHED, PH_CIRCLE_NOTCH, PH_PERSON, PH_BEZIER_CURVE, PH_CLOUD_FOG, PH_WAVES, PH_CUBE, PH_PERSON, PH_PERSON, PH_PERSON, PH_FILM_STRIP, PH_LINK_SIMPLE_HORIZONTAL, PH_IMAGE_SQUARE, PH_FILM_SLATE, PH_GRID_FOUR}; return n[i]; }
+struct SaveV : Visitor { json j = json::object(); void f(const char* k, bool& v) override { j[k] = v; } void f(const char* k, float& v, float, float, float) override { j[k] = std::round(v * 10000.) / 10000.; } void f(const char* k, int& v, const char* const* n, int c) override { j[k] = n[std::clamp(v, 0, c - 1)]; } void f(const char* k, int& v) override { j[k] = v; } void f(const char* k, vec3& v, bool) override { auto r = [](float x) { return std::round(x * 10000.) / 10000.; }; j[k] = {r(v.x), r(v.y), r(v.z)}; } void f(const char* k, std::string& v, const char*) override { j[k] = v; } void f(const char* k, std::vector<int>& v, const char*) override { j[k] = v; } };
+struct LoadV : Visitor { const json& j; explicit LoadV(const json& x) : j(x) {} const json* g(const char* k) { auto i = j.find(k); return i == j.end() ? nullptr : &*i; } void f(const char* k, bool& v) override { if (auto x = g(k); x && x->is_boolean()) v = *x; } void f(const char* k, float& v, float, float, float) override { if (auto x = g(k); x && x->is_number()) v = *x; } void f(const char* k, int& v, const char* const* n, int c) override { if (auto x = g(k); x && x->is_string()) for (int i = 0; i < c; i++) if (*x == n[i]) v = i; } void f(const char* k, int& v) override { if (auto x = g(k); x && x->is_number()) v = (int)*x; } void f(const char* k, vec3& v, bool) override { if (auto x = g(k); x && x->is_array() && x->size() == 3) v = {(*x)[0], (*x)[1], (*x)[2]}; } void f(const char* k, std::string& v, const char*) override { if (auto x = g(k); x && x->is_string()) v = *x; } void f(const char* k, std::vector<int>& v, const char*) override { if (auto x = g(k); x && x->is_array()) { v.clear(); for (auto& e2 : *x) if (e2.is_number()) v.push_back((int)(int32_t)e2.get<int64_t>()); } } };
 static Component* compByName(Entity& e, const std::string& n) { for (int i = 0; i < C_COUNT; i++) if (e.c[i] && n == componentName(i)) return e.c[i].get(); return nullptr; }
 bool setProperty(Entity& e, const std::string& c, const std::string& k, const json& v) { auto p = compByName(e, c); if (!p) return false; LoadV l(json{{k, v}}); json keep{{k, v}}; LoadV l2(keep); p->visit(l2); return true; }
 json getProperty(Entity& e, const std::string& c, const std::string& k) { auto p = compByName(e, c); if (!p) return nullptr; SaveV s; p->visit(s); return s.j.value(k, json()); }
@@ -89,6 +89,140 @@ const SpriteSheet* spriteSheet(const std::string& path) {
     }
     return &cache.emplace(path, std::move(sh)).first->second;
 }
+
+// ------------------------------------------------------------------ Batch V: tilemaps
+const TileSet* tileSet(const std::string& path) {
+    static std::map<std::string, TileSet> cache;
+    auto it = cache.find(path); if (it != cache.end()) return &it->second;
+    TileSet ts;
+    json j = json::parse(readText(path), nullptr, false);
+    if (j.is_object()) {
+        ts.tex = j.value("texture", "");
+        ts.w = j.value("w", 0); ts.h = j.value("h", 0);
+        ts.tileW = j.value("tileW", 16); ts.tileH = j.value("tileH", 16);
+        ts.margin = j.value("margin", 0); ts.spacing = j.value("spacing", 0);
+        ts.cols = j.value("cols", 0); ts.rows = j.value("rows", 0); ts.count = j.value("count", 0);
+        ts.firstgid = j.value("firstgid", 1);
+        if (j.contains("solid") && j["solid"].is_array()) for (auto& e2 : j["solid"]) if (e2.is_number()) ts.solid.insert((int)(int32_t)e2.get<int64_t>());
+        if (!ts.cols && ts.tileW > 0 && ts.w) ts.cols = std::max(0, (ts.w - ts.margin + ts.spacing) / (ts.tileW + ts.spacing));
+        if (!ts.count) ts.count = ts.cols * ts.rows;
+    }
+    return &cache.emplace(path, std::move(ts)).first->second;
+}
+const TileMapFile* tileMapFile(const std::string& path) {
+    static std::map<std::string, TileMapFile> cache;
+    auto it = cache.find(path); if (it != cache.end()) return &it->second;
+    TileMapFile f;
+    json j = json::parse(readText(path), nullptr, false);
+    if (j.is_object()) {
+        f.tileset = j.value("tileset", "");
+        std::string o = j.value("orientation", "orthogonal");
+        f.orientation = o == "isometric" ? 1 : (o == "hexagonal-flat" || o == "hex_flat") ? 3 : (o == "hexagonal" || o == "hexagonal-pointy" || o == "hex_pointy") ? 2 : o == "staggered" ? 4 : 0;
+        f.gridW = j.value("gridW", 0); f.gridH = j.value("gridH", 0);
+        f.cellW = j.value("cellW", .25f); f.cellH = j.value("cellH", .25f);
+        if (j.contains("data") && j["data"].is_array()) for (auto& e2 : j["data"]) {
+            if (!e2.is_number()) { f.data.push_back(0); continue; }
+            uint32_t uv = e2.is_number_unsigned() ? (uint32_t)e2.get<uint64_t>() : (uint32_t)(int32_t)e2.get<int64_t>();
+            int32_t sv; memcpy(&sv, &uv, 4); f.data.push_back((int)sv); }
+        if (!f.tileset.empty() && f.tileset.find('/') == std::string::npos) { auto slash = path.rfind('/'); if (slash != std::string::npos) f.tileset = path.substr(0, slash + 1) + f.tileset; }
+    }
+    return &cache.emplace(path, std::move(f)).first->second;
+}
+void tilemapEnsure(CTilemap& t) {
+    if (t.mapFile.empty() || t.loadedMap == t.mapFile) return;
+    const TileMapFile* f = tileMapFile(t.mapFile);
+    t.loadedMap = t.mapFile;
+    if (!f || (!f->gridW && f->data.empty())) return;
+    t.orientation = f->orientation; t.gridW = f->gridW; t.gridH = f->gridH; t.cellW = f->cellW; t.cellH = f->cellH;
+    t.tiles = f->data;
+    if (!f->tileset.empty()) t.tileset = f->tileset;
+    if (t.gridW > 0 && t.gridH > 0 && (int)t.tiles.size() != t.gridW * t.gridH) t.tiles.resize((size_t)t.gridW * t.gridH, 0);
+}
+static uint32_t tileMaskedGid(int raw) { return (uint32_t)raw & 0x1FFFFFFFu; }
+static bool tileFilledAt(const std::vector<int>& tiles, int W, int H, int cx, int cy) {
+    if (cx < 0 || cy < 0 || cx >= W || cy >= H) return false;
+    size_t i = (size_t)cy * (size_t)W + (size_t)cx;
+    return i < tiles.size() && tileMaskedGid(tiles[i]) != 0;
+}
+vec2 tileLocalCenter(const CTilemap& t, int cx, int cy) {
+    float cw = t.cellW, ch = t.cellH;
+    switch (t.orientation) {
+        case 1: return {(cx - cy) * cw * .5f, -(cx + cy) * ch * .5f};
+        case 2: return {cx * cw + (cy & 1) * cw * .5f, -cy * ch * .75f};
+        case 3: return {cx * cw * .75f, -cy * ch + (cx & 1) * ch * .5f};
+        case 4: return {cx * cw + (cy & 1) * cw * .5f, -cy * ch};
+        default: return {cx * cw, -cy * ch};
+    }
+}
+bool tileFromLocal(const CTilemap& t, float x, float y, int& cx, int& cy) {
+    float cw = std::max(t.cellW, 1e-4f), ch = std::max(t.cellH, 1e-4f);
+    if (t.orientation == 2 || t.orientation == 3) {
+        float best = 1e30f; int bx = -1, by = -1;
+        for (int yy = 0; yy < t.gridH; yy++) for (int xx = 0; xx < t.gridW; xx++) { vec2 c = tileLocalCenter(t, xx, yy); float d = (c.x - x) * (c.x - x) + (c.y - y) * (c.y - y); if (d < best) { best = d; bx = xx; by = yy; } }
+        if (bx < 0) return false; cx = bx; cy = by; return true;
+    }
+    float fx = 0, fy = 0;
+    switch (t.orientation) {
+        case 1: { float a = 2 * x / cw, b = -2 * y / ch; fx = (a + b) * .5f; fy = (b - a) * .5f; break; }
+        case 4: fy = -y / ch; fx = (x - ((int)std::lround(fy) & 1) * cw * .5f) / cw; break;
+        default: fx = x / cw; fy = -y / ch; break;
+    }
+    cx = (int)std::lround(fx); cy = (int)std::lround(fy);
+    return cx >= 0 && cy >= 0 && cx < t.gridW && cy < t.gridH;
+}
+bool tileGidSolid(const CTilemap& t, int raw) {
+    uint32_t m = tileMaskedGid(raw); if (!m) return false;
+    if (!t.tileset.empty()) if (auto* ts = tileSet(t.tileset)) { int local = (int)m - ts->firstgid; if (local >= 0) return ts->solid.count(local) != 0; }
+    return t.collide;
+}
+int tileAutotile(const CTilemap& t, int cx, int cy, int baseGid, int mode) {
+    static int blobRank[256]; static bool blobInit = false;
+    if (!blobInit) { blobInit = true; int rank = 0;
+        for (int m = 0; m < 256; m++) { bool N = m & 1, E = m & 2, S = m & 4, W = m & 8, NE = m & 16, NW = m & 32, SE = m & 64, SW = m & 128;
+            bool valid = (!NE || (N && E)) && (!NW || (N && W)) && (!SE || (S && E)) && (!SW || (S && W));
+            blobRank[m] = valid ? rank++ : -1; } }
+    auto F = [&](int dx, int dy) { return tileFilledAt(t.tiles, t.gridW, t.gridH, cx + dx, cy + dy); };
+    bool N = F(0, -1), E = F(1, 0), S = F(0, 1), W = F(-1, 0);
+    if (mode == 1) {
+        int m = (N ? 1 : 0) | (E ? 2 : 0) | (S ? 4 : 0) | (W ? 8 : 0);
+        if (N && E && F(1, -1)) m |= 16;
+        if (N && W && F(-1, -1)) m |= 32;
+        if (S && E && F(1, 1)) m |= 64;
+        if (S && W && F(-1, 1)) m |= 128;
+        int r = blobRank[m];
+        return r >= 0 ? baseGid + r : baseGid;
+    }
+    int m = (N ? 1 : 0) | (E ? 2 : 0) | (S ? 4 : 0) | (W ? 8 : 0);
+    return baseGid + m;
+}
+int tileApplyRules(CTilemap& t, const json& rules) {
+    json arr = rules.is_array() ? rules : (rules.contains("rules") && rules["rules"].is_array() ? rules["rules"] : json::array());
+    std::vector<int> solidSet;
+    if (rules.is_object() && rules.contains("solid") && rules["solid"].is_array()) for (auto& e2 : rules["solid"]) if (e2.is_number()) solidSet.push_back((int)(int32_t)e2.get<int64_t>());
+    auto filled = [&](const std::vector<int>& g, int cx, int cy) -> bool {
+        if (cx < 0 || cy < 0 || cx >= t.gridW || cy >= t.gridH) return false;
+        size_t i = (size_t)cy * (size_t)t.gridW + (size_t)cx; if (i >= g.size()) return false;
+        uint32_t m = tileMaskedGid(g[i]); if (!m) return false;
+        if (!solidSet.empty()) return std::find(solidSet.begin(), solidSet.end(), (int)m) != solidSet.end();
+        return true; };
+    std::vector<int> src = t.tiles; int changed = 0;
+    static const char* KEYS[8] = {"N", "E", "S", "W", "NE", "NW", "SE", "SW"};
+    static const int DX[8] = {0, 1, 0, -1, 1, -1, 1, -1}, DY[8] = {-1, 0, 1, 0, -1, -1, 1, 1};
+    for (int cy = 0; cy < t.gridH; cy++) for (int cx = 0; cx < t.gridW; cx++) {
+        size_t idx = (size_t)cy * (size_t)t.gridW + (size_t)cx; if (idx >= src.size()) continue;
+        uint32_t cur = tileMaskedGid(src[idx]);
+        for (auto& r : arr) {
+            if (!r.is_object()) continue;
+            if (r.contains("base") && r["base"].is_number() && cur != (uint32_t)(int32_t)r["base"].get<int64_t>()) continue;
+            if (!(r.contains("tile") && r["tile"].is_number())) continue;
+            const json& when = r.contains("when") ? r["when"] : json::object();
+            bool ok = true;
+            if (when.is_object()) for (int k = 0; k < 8; k++) { auto it2 = when.find(KEYS[k]); if (it2 == when.end()) continue; bool want; if (it2->is_boolean()) want = *it2; else if (it2->is_number()) want = it2->get<int64_t>() != 0; else continue; if (filled(src, cx + DX[k], cy + DY[k]) != want) { ok = false; break; } }
+            if (ok) { int nv = (int)(int32_t)r["tile"].get<int64_t>(); if (t.tiles[idx] != nv) { t.tiles[idx] = nv; changed++; } break; }
+        }
+    }
+    return changed;
+}
 static void spriteAnimUpdate(World& w, float dt) {
     for (auto& e : w.ents) { auto* a = e->get<CSpriteAnimator>(); if (!a || e->dead || !e->visible) continue;
         const SpriteSheet* sh = a->sheet.empty() ? nullptr : spriteSheet(a->sheet);
@@ -152,6 +286,7 @@ void World::submit(bool editor) {
             InstanceData i; vec3 off = e.world.col(1) * d->offset; i.model = e.world; i.model.m[12] += off.x; i.model.m[13] += off.y; i.model.m[14] += off.z; i.tint = vec4(d->color * d->color, 1); i.misc = {-1, 0, e.flash, 0}; auto* g = renderer.shape(4); renderer.draw(g, 0, &d->gpu, i, d->shadows, xfPoint(e.world, g->center), g->radius * ms); }
         if (auto v = e.get<CVideo>(); v && !cl) { videoEnsure(*v); if (v->vp && v->vp->view()) { if (!v->gpu.set) { MaterialPush p; p.base = {1, 1, 1, 1}; p.mr = {1, 0, 0, 0}; p.shading = SH_UNLIT; v->gpu = renderer.material("video:" + std::to_string(e.id), "", "", p); } if (v->boundView != (uint64_t)v->vp->view()) { gpu.bindImage(v->gpu.set, 0, v->vp->view(), gpu.sampLinear); v->boundView = (uint64_t)v->vp->view(); } InstanceData i; i.model = e.world; i.tint = {1, 1, 1, 1}; i.misc = {-1, 0, e.flash, 0}; auto* g = renderer.shape(0); renderer.draw(g, 0, &v->gpu, i, false, xfPoint(e.world, g->center), g->radius * ms); } }
         if (auto s = e.get<CSprite>(); s && !cl && !s->path.empty()) { SpriteQuad q; q.model = e.world; q.size = {s->width, s->height}; q.pivot = {s->pivotX, s->pivotY}; q.rect = {s->rectX + (s->flipX ? s->rectW : 0.f), s->rectY + (s->flipY ? s->rectH : 0.f), s->flipX ? -s->rectW : s->rectW, s->flipY ? -s->rectH : s->rectH}; q.color = {s->color.x, s->color.y, s->color.z, s->opacity}; q.tex = s->path; q.nearest = s->filter == 1; q.layer = s->layer; q.order = s->order; renderer.pushSprite(q); }
+        if (auto t = e.get<CTilemap>(); t && !cl && (!t->tileset.empty() || !t->mapFile.empty())) { tilemapEnsure(*t); if (auto* ts = tileSet(t->tileset); ts && !ts->tex.empty() && ts->w && ts->h && ts->cols > 0 && ts->count > 0) for (int cy = 0; cy < t->gridH; cy++) for (int cx = 0; cx < t->gridW; cx++) { size_t ti = (size_t)cy * (size_t)t->gridW + (size_t)cx; if (ti >= t->tiles.size()) continue; uint32_t u = (uint32_t)t->tiles[ti]; uint32_t gid = u & 0x1FFFFFFFu; if (!gid) continue; int local = (int)gid - ts->firstgid; if (local < 0 || local >= ts->count) continue; vec2 ctr = tileLocalCenter(*t, cx, cy); vec3 wp = xfPoint(e.world, {ctr.x, ctr.y, 0}); SpriteQuad q; q.model = e.world; q.model.m[12] = wp.x; q.model.m[13] = wp.y; q.model.m[14] = wp.z; int tcol = local % ts->cols, trow = local / ts->cols; float px = ts->margin + tcol * (ts->tileW + ts->spacing), py = ts->margin + trow * (ts->tileH + ts->spacing); float rw = ts->tileW / (float)ts->w, rh = ts->tileH / (float)ts->h; bool fhT = (u >> 31) != 0, fvT = ((u >> 30) & 1u) != 0; q.rect = {px / ts->w + (fhT ? rw : 0.f), py / ts->h + (fvT ? rh : 0.f), fhT ? -rw : rw, fvT ? -rh : rh}; q.transpose = ((u >> 29) & 1u) != 0; q.size = {t->cellW, t->cellH}; q.pivot = {.5f, .5f}; q.color = {t->tint.x, t->tint.y, t->tint.z, t->opacity}; q.tex = ts->tex; q.nearest = t->filter == 1; q.layer = t->layer; q.order = t->order; renderer.pushSprite(q); } }
         if (auto m = e.get<CModel>(); m && !cl) if (auto g = renderer.model(m->path)) { InstanceData i; i.model = e.world; i.tint = vec4(m->tint, 1); i.misc = {-1, 0, e.flash, 0}; if (auto a = e.get<CAnimator>(); a && a->palette.size() == g->joints.size() && !a->palette.empty()) { i.misc.x = (float)renderer.joints(a->palette); i.misc.y = a->blink; } if (auto* mo = e.get<CMorph>(); mo) { for (int k = 0; k < 4 && k < (int)g->morphNames.size(); k++) mo->names[k] = g->morphNames[k]; bool any = false; for (int k = 0; k < 4; k++) any = any || mo->w[k] != 0.f; if (any) { int moff = renderer.morphs(*g); if (moff >= 0) { i.morph = {mo->w[0], mo->w[1], mo->w[2], mo->w[3]}; i.moff = {(float)moff, (float)g->mesh.cpuP.size(), 0, 0}; } } } vec3 c = xfPoint(e.world, g->mesh.center); for (size_t s = 0; s < g->mesh.subs.size(); s++) renderer.draw(&g->mesh, (int)s, &g->mats[g->mesh.subs[s].mat], i, m->shadows, c, g->mesh.radius * ms); }
         if (auto h = e.get<CHair>(); h && !h->rt.empty()) { int SG = std::clamp(h->segments, 2, 8); for (auto& st : h->rt) for (int k = 0; k < SG - 1; k++) renderer.streak(st.p[k], st.p[k + 1], .013f, h->color, 1); }
         if (auto l = e.get<CLight>()) { float k = l->nightOnly ? 1 - clamp01(day * 1.6f - .3f) : 1; if (k > .01f && !(l->baked && giStats.ready)) { vec3 lc = l->color * l->color * (l->intensity * k); if (l->type == 1) { float co = std::cos(l->angle * .5f * DEG), ci = std::cos(l->angle * .5f * (1.f - l->penumbra) * DEG); renderer.lightSpot(e.world.pos(), normalize(e.world.col(2)), l->radius, lc, co, ci); } else if (l->type == 2) { float co = std::cos(l->angle * .85f * DEG), ci = std::cos(l->angle * .25f * DEG); renderer.lightSpot(e.world.pos(), normalize(e.world.col(2)), l->radius, lc / std::max(.05f, l->width * l->height), co, ci); /* area: soft oriented cone, intensity spread over the panel */ } else renderer.light(e.world.pos(), l->radius, lc); } }

@@ -20,7 +20,7 @@ struct Model { std::string path; Mesh mesh; std::vector<MaterialGpu> mats; std::
 struct GenMesh { Mesh mesh; GiMesh col; ~GenMesh(); };
 struct InstanceData { mat4 model; vec4 tint{1, 1, 1, 1}; vec4 misc{-1, 0, 0, 0}; vec4 morph{0, 0, 0, 0}; vec4 moff{-1, 0, 0, 0}; };
 struct SpriteVertex { vec3 p; vec2 uv, nuv; vec4 c; };
-struct SpriteQuad { mat4 model; vec2 size{1, 1}, pivot{.5f, .5f}; vec4 rect{0, 0, 1, 1}, color{1, 1, 1, 1}; std::string tex; bool nearest = false; int layer = 0, order = 0; };
+struct SpriteQuad { mat4 model; vec2 size{1, 1}, pivot{.5f, .5f}; vec4 rect{0, 0, 1, 1}, color{1, 1, 1, 1}; std::string tex; bool nearest = false; bool transpose = false; int layer = 0, order = 0; };
 inline uint32_t un8(float f) { return (uint32_t)(clamp01(f) * 255 + .5f); }
 struct ColorVertex { vec3 p; vec2 uv; uint32_t c; };
 struct Environment { vec3 sunDir{0.4f, 0.7f, 0.5f}, sunColor{1, 1, 1}; float sunIntensity = 3, ambient = 1, time = 0; float fog = 1, ao = 1, ssr = 0.6f, outline = 1; vec3 outlineColor{0.03f, 0.03f, 0.05f}; float bloomThreshold = 1.0f, bloom = 0.8f, saturation = 1.08f, contrast = 1.04f, vignette = 0.12f, exposure = 1.0f, autoExposure = .7f; vec3 tint{1.0f, 0.99f, 0.97f}; float cloud = 0, wet = 0, rain = 0; float grain = 1, ca = 0; };

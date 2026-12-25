@@ -13,14 +13,14 @@ namespace blk {
 using json = nlohmann::json;
 // One visitor describes each component once; level IO, the inspector and Lua get/set all run through it.
 struct Visitor {
-    virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, int& v) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void note(const char*) {}
+    virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, int& v) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void f(const char* key, std::vector<int>&, const char* = "") {} virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
 #define COMP(T, I, N) static constexpr int ID = I; int id() const override { return I; } const char* name() const override { return N; }
-extern const char* SHAPES[7]; extern const char* SHADINGS[8]; extern const char* LIGHTTYPES[3]; extern const char* SPRFILTERS[2]; extern const char* SPRLOOP[3];
+extern const char* SHAPES[7]; extern const char* SHADINGS[8]; extern const char* LIGHTTYPES[3]; extern const char* SPRFILTERS[2]; extern const char* SPRLOOP[3]; extern const char* TILEORIENT[5];
 struct CMesh : Component { COMP(CMesh, C_MESH, "Mesh") int shape = 0; std::string texture, graph; float graphFresnel = .45f; vec3 color{.8f, .8f, .8f}; float roughness = 1, metallic = 1, tiling = 2, normalStrength = 1; vec3 emissive; float glow = 0; int shading = 0; float opacity = 1, dissolve = 0; bool shadows = true; std::shared_ptr<GenMesh> gen; MaterialGpu gpu; std::string sig; void visit(Visitor& v) override; };
 struct CModel : Component { COMP(CModel, C_MODEL, "Model Instance") std::string path; vec3 tint{1, 1, 1}; bool shadows = true; void visit(Visitor& v) override { v.f("Path", path, "bmdl"); v.f("Tint", tint, true); v.f("Cast shadows", shadows); } };
 struct AnimLayer { std::string clip; float weight = 0, time = 0; };
@@ -47,6 +47,22 @@ const SpriteSheet* spriteSheet(const std::string& path);
 struct CSpriteAnimator : Component { COMP(CSpriteAnimator, C_SPRANIM, "Sprite Animator") std::string sheet, clip; float fps = 12, speed = 1; int loop = 0; bool playOnStart = true;
     void visit(Visitor& v) override { v.f("Sheet", sheet, "bspr"); v.f("Clip", clip); v.f("FPS", fps, 1, 60, .5f); v.f("Speed", speed, 0, 4, .05f); v.f("Loop Mode", loop, SPRLOOP, 3); v.f("Play On Start", playOnStart); v.f("Frame", frame); }
     /* runtime */ int frame = 0; float time = 0; bool playing = false, started = false; int dir = 1; std::string loadedSheet, loadedClip; std::vector<int> frames; };
+
+struct TileSet { std::string tex; int w = 0, h = 0, tileW = 16, tileH = 16, margin = 0, spacing = 0, cols = 0, rows = 0, count = 0, firstgid = 1; std::set<int> solid; };
+const TileSet* tileSet(const std::string& path);
+struct TileMapFile { std::string tileset; int orientation = 0, gridW = 0, gridH = 0; float cellW = .25f, cellH = .25f; std::vector<int> data; };
+const TileMapFile* tileMapFile(const std::string& path);
+struct CTilemap : Component { COMP(CTilemap, C_TILEMAP, "Tilemap") std::string tileset, mapFile; int orientation = 0, gridW = 0, gridH = 0; float cellW = .25f, cellH = .25f, opacity = 1; vec3 tint{1, 1, 1}; bool collide = false; int layer = 0, order = 0, filter = 0;
+    std::vector<int> tiles; /* raw gids (Tiled flip bits: 31=H 30=V 29=D), row-major, row 0 = top */
+    void visit(Visitor& v) override { std::string spec = "tilegrid:" + std::to_string(gridW) + "x" + std::to_string(gridH); v.f("Tileset", tileset, "btset"); v.f("Map", mapFile, "btile"); v.f("Orientation", orientation, TILEORIENT, 5); v.f("Grid W", gridW); v.f("Grid H", gridH); v.f("Cell W (m)", cellW, .01f, 4, .01f); v.f("Cell H (m)", cellH, .01f, 4, .01f); v.f("Tint", tint, true); v.f("Opacity", opacity, 0, 1, .01f); v.f("Collide (solid queries)", collide); v.f("Filter", filter, SPRFILTERS, 2); v.f("Layer", layer); v.f("Order", order); v.f("Tiles", tiles, spec.c_str()); }
+    std::string loadedMap; /* runtime: .btile adopted into the fields above */
+};
+void tilemapEnsure(CTilemap& t);
+int tileAutotile(const CTilemap& t, int cx, int cy, int baseGid, int mode); /* mode 0 = cardinal16, 1 = blob47 */
+int tileApplyRules(CTilemap& t, const json& rules);
+vec2 tileLocalCenter(const CTilemap& t, int cx, int cy);
+bool tileFromLocal(const CTilemap& t, float x, float y, int& cx, int& cy);
+bool tileGidSolid(const CTilemap& t, int raw);
 struct CJoint : Component { COMP(CJoint, C_JOINT, "Joint") int type = 0; std::string connected; vec3 anchor{}, connAnchor{}; vec3 axis{0, 0, 1};
     bool useLimits = false; float limMin = -90, limMax = 90; bool motor = false; float motorSpeed = 90, motorForce = 1000;
     float springRest = -1, springFreq = 0, springDamp = .5f;

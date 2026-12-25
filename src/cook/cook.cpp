@@ -1075,12 +1075,184 @@ static int cookAtlas(int c, char** v) {
         return 0;
     }
 }
+
+// ------------------------------------------------------------------ Batch V: tilesets + Tiled tilemap import
+static bool cookWriteBtset(const string& btsetPath, const string& texField, int iw, int ih, int tw, int th, int margin, int spacing, int colsIn, int firstgid, const vector<int>& solid) {
+    int cols = colsIn > 0 ? colsIn : (tw > 0 ? std::max(0, (iw - margin + spacing) / (tw + spacing)) : 0);
+    int rows = th > 0 ? std::max(0, (ih - margin + spacing) / (th + spacing)) : 0;
+    if (!fs::path(btsetPath).parent_path().empty()) fs::create_directories(fs::path(btsetPath).parent_path());
+    FILE* m = fopen(btsetPath.c_str(), "wb"); if (!m) return false;
+    fprintf(m, "{\n  \"version\": 1,\n  \"texture\": \"%s\",\n  \"w\": %d,\n  \"h\": %d,\n  \"imageW\": %d,\n  \"imageH\": %d,\n  \"tileW\": %d,\n  \"tileH\": %d,\n  \"margin\": %d,\n  \"spacing\": %d,\n  \"cols\": %d,\n  \"rows\": %d,\n  \"count\": %d,\n  \"firstgid\": %d,\n  \"solid\": [", jsonEsc(texField).c_str(), iw, ih, iw, ih, tw, th, margin, spacing, cols, rows, cols * rows, firstgid);
+    for (size_t i = 0; i < solid.size(); i++) fprintf(m, "%s%d", i ? ", " : "", solid[i]);
+    fprintf(m, "]\n}\n"); fclose(m);
+    return true;
+}
+static int cookTileset(int c, char** v) {
+    if (c < 4) { printf("usage: blackcook tileset in.png out.btex --tile WxH [--margin N] [--spacing N] [--solid a,b]  (solid = 0-based local tile indices)\n"); return 1; }
+    string in = v[2], outp = v[3]; int tw = 16, th = 16, margin = 0, spacing = 0; vector<int> solid;
+    for (int i = 4; i < c; i++) { string a = v[i];
+        if (a == "--tile" && i + 1 < c) { if (sscanf(v[++i], "%dx%d", &tw, &th) < 2) th = tw; }
+        else if (a == "--margin" && i + 1 < c) margin = atoi(v[++i]);
+        else if (a == "--spacing" && i + 1 < c) spacing = atoi(v[++i]);
+        else if (a == "--solid" && i + 1 < c) { const char* p = v[++i]; while (*p) { char* nx = nullptr; long val = strtol(p, &nx, 10); if (nx == p) break; solid.push_back((int)val); p = (*nx == ',') ? nx + 1 : nx; } }
+        else { printf("tileset: unknown option %s\n", a.c_str()); return 1; } }
+    vector<uint8_t> b; if (!readBytes(in, b)) { printf("tileset: cannot read %s\n", in.c_str()); return 1; }
+    Img im = decode(b.data(), b.size()); if (!im.w) { printf("tileset: cannot decode %s\n", in.c_str()); return 1; }
+    writeTex(outp, im, true, false, 32768);
+    string man = outp; if (man.size() > 5 && man.substr(man.size() - 5) == ".btex") man = man.substr(0, man.size() - 5) + ".btset"; else man += ".btset";
+    if (!cookWriteBtset(man, outp, im.w, im.h, tw, th, margin, spacing, 0, 1, solid)) { printf("tileset: cannot write %s\n", man.c_str()); return 1; }
+    int cols = tw > 0 ? std::max(0, (im.w - margin + spacing) / (tw + spacing)) : 0;
+    printf("tileset %s -> %s + %s (%dx%d tiles of %dx%d)\n", in.c_str(), outp.c_str(), man.c_str(), cols, th > 0 ? std::max(0, (im.h - margin + spacing) / (th + spacing)) : 0, tw, th);
+    return 0;
+}
+static uint32_t tileCookMasked(int r) { return (uint32_t)r & 0x1FFFFFFFu; }
+static bool tileCookFilled(const vector<int>& g, int W, int H, int cx, int cy) {
+    if (cx < 0 || cy < 0 || cx >= W || cy >= H) return false;
+    size_t i = (size_t)cy * (size_t)W + (size_t)cx;
+    return i < g.size() && tileCookMasked(g[i]) != 0;
+}
+static int tileCookVariant(const vector<int>& g, int W, int H, int cx, int cy, int base, int mode) {
+    static int blobRank[256]; static bool blobInit = false;
+    if (!blobInit) { blobInit = true; int rank = 0;
+        for (int m = 0; m < 256; m++) { bool N = m & 1, E = m & 2, S = m & 4, Wd = m & 8, NE = m & 16, NW = m & 32, SE = m & 64, SW = m & 128;
+            bool valid = (!NE || (N && E)) && (!NW || (N && Wd)) && (!SE || (S && E)) && (!SW || (S && Wd));
+            blobRank[m] = valid ? rank++ : -1; } }
+    auto F = [&](int dx, int dy) { return tileCookFilled(g, W, H, cx + dx, cy + dy); };
+    bool N = F(0, -1), E = F(1, 0), S = F(0, 1), Wd = F(-1, 0);
+    if (mode == 1) {
+        int m = (N ? 1 : 0) | (E ? 2 : 0) | (S ? 4 : 0) | (Wd ? 8 : 0);
+        if (N && E && F(1, -1)) m |= 16;
+        if (N && Wd && F(-1, -1)) m |= 32;
+        if (S && E && F(1, 1)) m |= 64;
+        if (S && Wd && F(-1, 1)) m |= 128;
+        int r = blobRank[m];
+        return r >= 0 ? base + r : base;
+    }
+    int m = (N ? 1 : 0) | (E ? 2 : 0) | (S ? 4 : 0) | (Wd ? 8 : 0);
+    return base + m;
+}
+static int tileCookRules(vector<int>& g, int W, int H, const nlohmann::ordered_json& rules) {
+    nlohmann::ordered_json arr = rules.is_array() ? rules : (rules.contains("rules") && rules["rules"].is_array() ? rules["rules"] : nlohmann::ordered_json::array());
+    vector<int> solidSet;
+    if (rules.is_object() && rules.contains("solid") && rules["solid"].is_array()) for (auto& e2 : rules["solid"]) if (e2.is_number()) solidSet.push_back(e2.get<int>());
+    auto filled = [&](const std::vector<int>& gg, int cx, int cy) -> bool {
+        if (cx < 0 || cy < 0 || cx >= W || cy >= H) return false;
+        size_t i = (size_t)cy * (size_t)W + (size_t)cx; if (i >= gg.size()) return false;
+        uint32_t m = tileCookMasked(gg[i]); if (!m) return false;
+        if (!solidSet.empty()) return std::find(solidSet.begin(), solidSet.end(), (int)m) != solidSet.end();
+        return true; };
+    std::vector<int> src = g; int changed = 0;
+    static const char* KEYS[8] = {"N", "E", "S", "W", "NE", "NW", "SE", "SW"};
+    static const int DX[8] = {0, 1, 0, -1, 1, -1, 1, -1}, DY[8] = {-1, 0, 1, 0, -1, -1, 1, 1};
+    for (int cy = 0; cy < H; cy++) for (int cx = 0; cx < W; cx++) {
+        size_t idx = (size_t)cy * (size_t)W + (size_t)cx; if (idx >= src.size()) continue;
+        uint32_t cur = tileCookMasked(src[idx]);
+        for (auto& r : arr) {
+            if (!r.is_object()) continue;
+            if (r.contains("base") && r["base"].is_number() && cur != tileCookMasked(r["base"].get<int>())) continue;
+            if (!(r.contains("tile") && r["tile"].is_number())) continue;
+            const auto& when = r.contains("when") ? r["when"] : nlohmann::ordered_json::object();
+            bool ok = true;
+            if (when.is_object()) for (int k = 0; k < 8; k++) { auto it2 = when.find(KEYS[k]); if (it2 == when.end()) continue; bool want; if (it2->is_boolean()) want = it2->get<bool>(); else if (it2->is_number()) want = it2->get<int>() != 0; else continue; if (filled(src, cx + DX[k], cy + DY[k]) != want) { ok = false; break; } }
+            if (ok) { int nv = r["tile"].get<int>(); if (g[idx] != nv) { g[idx] = nv; changed++; } break; }
+        }
+    }
+    return changed;
+}
+static int cookTilemap(int c, char** v) {
+    if (c < 4) { printf("usage: blackcook tilemap in.json out.btile [--layer N] [--autotile cardinal16|blob47] [--base GID] [--rules rules.json]\n"); return 1; }
+    string in = v[2], outp = v[3]; int layerSel = 0, autotileMode = -1, baseGid = -1; string rulesPath;
+    for (int i = 4; i < c; i++) { string a = v[i];
+        if (a == "--layer" && i + 1 < c) layerSel = atoi(v[++i]);
+        else if (a == "--autotile" && i + 1 < c) { string m = v[++i]; autotileMode = m == "blob47" ? 1 : 0; }
+        else if (a == "--base" && i + 1 < c) baseGid = atoi(v[++i]);
+        else if (a == "--rules" && i + 1 < c) rulesPath = v[++i];
+        else { printf("tilemap: unknown option %s\n", a.c_str()); return 1; } }
+    vector<uint8_t> b; if (!readBytes(in, b)) { printf("tilemap: cannot read %s\n", in.c_str()); return 1; }
+    using OJ = nlohmann::ordered_json;
+    OJ j = OJ::parse(b.begin(), b.end(), nullptr, false);
+    if (j.is_discarded() || !j.is_object()) { printf("tilemap: %s is not a Tiled JSON map\n", in.c_str()); return 1; }
+    auto getI = [](const OJ& o, const char* k, int dflt) { return o.is_object() && o.contains(k) && o[k].is_number() ? o[k].get<int>() : dflt; };
+    auto getS = [](const OJ& o, const char* k, const char* dflt) { return o.is_object() && o.contains(k) && o[k].is_string() ? o[k].get<string>() : string(dflt); };
+    string orientTiled = getS(j, "orientation", "orthogonal");
+    string staggerAxis = getS(j, "staggeraxis", "y");
+    string orientOut = orientTiled == "isometric" ? "isometric" : orientTiled == "hexagonal" ? (staggerAxis == "x" ? "hexagonal-flat" : "hexagonal-pointy") : orientTiled == "staggered" ? "staggered" : "orthogonal";
+    OJ tsj = OJ::object();
+    if (j.contains("tilesets") && j["tilesets"].is_array() && !j["tilesets"].empty()) tsj = j["tilesets"][0];
+    string tsImage = getS(tsj, "image", "");
+    if (tsImage.empty()) { printf("tilemap: first tileset has no embedded image (external .tsx tilesets are not supported - embed the image in Tiled)\n"); return 1; }
+    int firstgid = getI(tsj, "firstgid", 1);
+    int ttw = getI(tsj, "tilewidth", getI(j, "tilewidth", 16)), tth = getI(tsj, "tileheight", getI(j, "tileheight", 16));
+    int tmargin = getI(tsj, "margin", 0), tspacing = getI(tsj, "spacing", 0), tcols = getI(tsj, "columns", 0);
+    OJ layer = OJ::object(); int tileLayerIdx = 0; bool foundLayer = false;
+    if (j.contains("layers") && j["layers"].is_array()) for (auto& L : j["layers"]) {
+        if (!L.is_object() || getS(L, "type", "") != "tilelayer") continue;
+        if (tileLayerIdx == layerSel) { layer = L; foundLayer = true; break; }
+        tileLayerIdx++; }
+    if (!foundLayer) { printf("tilemap: no tile layer at index %d\n", layerSel); return 1; }
+    int W = getI(layer, "width", getI(j, "width", 0)), H = getI(layer, "height", getI(j, "height", 0));
+    if (W <= 0 || H <= 0) { printf("tilemap: bad map size %dx%d\n", W, H); return 1; }
+    vector<int> data;
+    if (layer.contains("data") && layer["data"].is_array()) for (auto& e2 : layer["data"]) {
+        if (!e2.is_number()) { data.push_back(0); continue; }
+        uint32_t uv = e2.is_number_unsigned() ? (uint32_t)e2.get<uint64_t>() : (uint32_t)e2.get<int64_t>();
+        int32_t sv; memcpy(&sv, &uv, 4); data.push_back((int)sv); }
+    else if (layer.contains("data") && layer["data"].is_string()) {
+        string enc = getS(layer, "encoding", "");
+        string ds = layer["data"].get<string>();
+        if (enc == "base64") { printf("tilemap: base64 layer data is not supported - re-export from Tiled with CSV encoding\n"); return 1; }
+        const char* p = ds.c_str();
+        while (*p) { while (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t' || *p == ',') p++; if (!*p) break; char* nx = nullptr; long val = strtol(p, &nx, 10); if (nx == p) break; uint32_t uv = (uint32_t)val; int32_t sv; memcpy(&sv, &uv, 4); data.push_back((int)sv); p = nx; }
+    } else { printf("tilemap: layer has no data array\n"); return 1; }
+    data.resize((size_t)W * H, 0);
+    float cellW = ttw / 100.f, cellH = tth / 100.f;
+    int hexSide = getI(j, "hexsidelength", 0);
+    fs::path outPath(outp);
+    string tsStem = outPath.stem().string() + "_tileset";
+    fs::path tsDir = outPath.parent_path();
+    string btsetField = (tsDir / (tsStem + ".btset")).string();
+    string btexField = (tsDir / (tsStem + ".btex")).string();
+    {
+        fs::path imgPath = fs::path(in).parent_path() / tsImage;
+        vector<uint8_t> ib;
+        if (readBytes(imgPath.string(), ib)) {
+            Img im = decode(ib.data(), ib.size());
+            if (im.w) {
+                writeTex(btexField, im, true, false, 32768);
+                cookWriteBtset(btsetField, btexField, im.w, im.h, ttw, tth, tmargin, tspacing, tcols, firstgid, {});
+            } else printf("tilemap: ! cannot decode tileset image %s\n", imgPath.string().c_str());
+        } else printf("tilemap: ! tileset image not found: %s (run blackcook tileset there or fix the path)\n", imgPath.string().c_str());
+    }
+    if (!rulesPath.empty()) {
+        vector<uint8_t> rb; OJ rj = OJ::object(); bool okr = false;
+        if (readBytes(rulesPath, rb)) { rj = OJ::parse(rb.begin(), rb.end(), nullptr, false); okr = !rj.is_discarded(); }
+        if (!okr) { printf("tilemap: cannot parse rules %s\n", rulesPath.c_str()); return 1; }
+        int changed = tileCookRules(data, W, H, rj);
+        printf("tilemap: rules changed %d tiles\n", changed);
+    }
+    if (autotileMode >= 0) {
+        int base = baseGid >= 0 ? baseGid : firstgid;
+        vector<int> srcD = data; int nset = 0;
+        for (int cy = 0; cy < H; cy++) for (int cx = 0; cx < W; cx++) { size_t i = (size_t)cy * W + cx; if (!tileCookFilled(srcD, W, H, cx, cy)) continue; data[i] = tileCookVariant(srcD, W, H, cx, cy, base, autotileMode); nset++; }
+        printf("tilemap: autotiled %d tiles (%s, base gid %d)\n", nset, autotileMode == 1 ? "blob47" : "cardinal16", base);
+    }
+    if (!tsDir.empty()) fs::create_directories(tsDir);
+    FILE* m = fopen(outp.c_str(), "wb"); if (!m) { printf("tilemap: cannot write %s\n", outp.c_str()); return 1; }
+    fprintf(m, "{\n  \"version\": 1,\n  \"source\": \"tiled\",\n  \"tileset\": \"%s\",\n  \"orientation\": \"%s\",\n  \"gridW\": %d,\n  \"gridH\": %d,\n  \"tilePxW\": %d,\n  \"tilePxH\": %d,\n  \"cellW\": %.6g,\n  \"cellH\": %.6g,\n  \"hexSide\": %d,\n  \"firstgid\": %d,\n  \"data\": [", jsonEsc(btsetField).c_str(), orientOut.c_str(), W, H, ttw, tth, cellW, cellH, hexSide, firstgid);
+    for (size_t i = 0; i < data.size(); i++) fprintf(m, "%s%d", i ? ", " : "", data[i]);
+    fprintf(m, "]\n}\n"); fclose(m);
+    printf("tilemap %s -> %s (%s, %dx%d, tileset %s)\n", in.c_str(), outp.c_str(), orientOut.c_str(), W, H, btsetField.c_str());
+    return 0;
+}
+
 int main(int c, char** v) {
     if (c >= 4 && string(v[1]) == "model") { string low = v[2]; for (char& ch : low) ch = (char)tolower((unsigned char)ch); auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; }; if (ends(".fbx") || ends(".usda") || ends(".usd") || ends(".usdc")) { int rc = cookFbxUsd(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; } int rc = cookModel(c, v); if (!rc) writeMeta(v[2], v[3], "model"); return rc; }
     if (c >= 3 && string(v[1]) == "atlas") { int rc = cookAtlas(c, v); return rc; }
+    if (c >= 4 && string(v[1]) == "tileset") { int rc = cookTileset(c, v); if (!rc) writeMeta(v[2], v[3], "tileset"); return rc; }
+    if (c >= 4 && string(v[1]) == "tilemap") { int rc = cookTilemap(c, v); if (!rc) writeMeta(v[2], v[3], "tilemap"); return rc; }
     if (c >= 4 && string(v[1]) == "aseprite") { int rc = cookAseprite(c, v); return rc; }
     if (c >= 3 && string(v[1]) == "check") { return cookCheck(c, v); }
     if (c >= 4 && string(v[1]) == "video") { int rc = cookVideo(c, v); if (!rc) writeMeta(v[2], v[3], "video"); return rc; }
     if (c >= 5 && string(v[1]) == "texture") { FILE* f = fopen(v[2], "rb"); if (!f) return 1; vector<uint8_t> b(fs::file_size(v[2])); fread(b.data(), 1, b.size(), f); fclose(f); string k = v[4]; string outp = v[3]; Img im = decode(b.data(), b.size()); if (outp.size() > 5 && outp.substr(outp.size() - 5) == ".ktx2") writeKtx2(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); else if (k == "sprnrm") { float st = c > 5 ? (float)atof(v[5]) : 2.f; writeTex(v[3], spriteNormals(im, st), false, true, c > 6 ? atoi(v[6]) : 4096); } else writeTex(v[3], im, k == "col", k == "nrm", c > 5 ? atoi(v[5]) : 1024); writeMeta(v[2], v[3], "texture"); printf("%s -> %s (%.0f KB)\n", v[2], v[3], fs::file_size(v[3]) / 1e3); return 0; }
-    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\nblackcook atlas out.btex in.png... [--pad N] [--size N]  (packs a sprite atlas + .bspr manifest: frames + auto clips by name prefix)\nblackcook aseprite in.json|in.aseprite out.btex [--pad N] [--size N]  (Aseprite export -> atlas + tag clips; binary needs zlib)\nblackcook texture in.png out.btex sprnrm [strength] [maxDim]  (sprite normal map from luminance*alpha height)\nblackcook check [--normals] file.png|file.btex\n"); return 1;
+    printf("blackcook model in.glb out.bmdl [--tris N] [--texmax N] [--anim clips.glb] [--skip Node] [--node Name] [--scale S]\nblackcook model in.fbx|in.usda out.bmdl [--tris N] [--scale S]  (ASCII FBX/USD geometry)\nblackcook texture in.png out.btex|out.ktx2 col|nrm|orm [max]\nblackcook video framesDir|in.gif|in.png|in.mp4|in.webm out.bvid [fps] [maxWidth]  (video files need ffmpeg on PATH; audio -> out.bvid.wav)\nblackcook atlas out.btex in.png... [--pad N] [--size N]  (packs a sprite atlas + .bspr manifest: frames + auto clips by name prefix)\nblackcook aseprite in.json|in.aseprite out.btex [--pad N] [--size N]  (Aseprite export -> atlas + tag clips; binary needs zlib)\nblackcook texture in.png out.btex sprnrm [strength] [maxDim]  (sprite normal map from luminance*alpha height)\nblackcook check [--normals] file.png|file.btex\nblackcook tileset in.png out.btex --tile WxH [--margin N] [--spacing N] [--solid a,b]  (tileset atlas + .btset manifest)\nblackcook tilemap in.json out.btile [--layer N] [--autotile cardinal16|blob47] [--base GID] [--rules rules.json]  (Tiled JSON -> .btile + tileset)\n"); return 1;
 }

@@ -29,6 +29,8 @@ Tools:
   blackengine_cook_video        blackcook video (MP4/WebM/GIF/frames -> .bvid + wav)
   blackengine_cook_aseprite     blackcook aseprite (JSON/binary Aseprite -> atlas + tag clips)
   blackengine_check_normals     blackcook check --normals (validate tangent-space normal maps)
+  blackengine_cook_tileset      blackcook tileset (PNG -> .btex + .btset)
+  blackengine_cook_tilemap      blackcook tilemap (Tiled JSON -> .btile)
   blackengine_validate_level    player --validate smoke load of a level
   blackengine_bake_gi           headless indirect-light bake -> <level>.blevel.gi
   blackengine_build             cmake --build the engine (optional target)
@@ -802,6 +804,58 @@ def tool_check_normals(args):
             "outputTail": tail(out, 2000), "files": [str(p) for p in files], "ok": rc == 0}
 
 
+def tool_cook_tileset(args):
+    if not args.get("input") or not args.get("output"):
+        raise ValueError("input (png) and output (.btex) are required")
+    proj = _project_path(args["project"]) if args.get("project") else None
+    if proj:
+        cmd = [_cook_bin(), "tileset", str(args["input"]), str(args["output"])]
+        cwd = str(proj / "content")
+        op = proj / "content" / str(args["output"])
+    else:
+        cmd = [_cook_bin(), "tileset", str(_abs_path(args["input"])), str(_abs_path(args["output"]))]
+        cwd = str(ROOT)
+        op = _abs_path(args["output"])
+    if args.get("tile"):
+        cmd += ["--tile", str(args["tile"])]
+    if args.get("margin") is not None:
+        cmd += ["--margin", str(args["margin"])]
+    if args.get("spacing") is not None:
+        cmd += ["--spacing", str(args["spacing"])]
+    if args.get("solid"):
+        cmd += ["--solid", str(args["solid"])]
+    rc, out, secs = run(cmd, cwd=cwd, timeout=int(args.get("timeout", 300)))
+    man = op.with_suffix(".btset") if op.suffix == ".btex" else Path(str(op) + ".btset")
+    return {"exitCode": rc, "seconds": round(secs, 1), "command": " ".join(cmd), "outputTail": tail(out, 2000),
+            "outputExists": op.is_file(), "outputSize": op.stat().st_size if op.is_file() else None,
+            "manifest": str(man) if man.is_file() else None}
+
+
+def tool_cook_tilemap(args):
+    if not args.get("input") or not args.get("output"):
+        raise ValueError("input (Tiled .json/.tmj) and output (.btile) are required")
+    proj = _project_path(args["project"]) if args.get("project") else None
+    if proj:
+        cmd = [_cook_bin(), "tilemap", str(args["input"]), str(args["output"])]
+        cwd = str(proj / "content")
+        op = proj / "content" / str(args["output"])
+    else:
+        cmd = [_cook_bin(), "tilemap", str(_abs_path(args["input"])), str(_abs_path(args["output"]))]
+        cwd = str(ROOT)
+        op = _abs_path(args["output"])
+    if args.get("layer") is not None:
+        cmd += ["--layer", str(args["layer"])]
+    if args.get("autotile"):
+        cmd += ["--autotile", str(args["autotile"])]
+    if args.get("base") is not None:
+        cmd += ["--base", str(args["base"])]
+    if args.get("rules"):
+        cmd += ["--rules", str(args["rules"])]
+    rc, out, secs = run(cmd, cwd=cwd, timeout=int(args.get("timeout", 300)))
+    return {"exitCode": rc, "seconds": round(secs, 1), "command": " ".join(cmd), "outputTail": tail(out, 2000),
+            "outputExists": op.is_file(), "outputSize": op.stat().st_size if op.is_file() else None}
+
+
 def tool_cook_video(args):
     if not args.get("input") or not args.get("output"):
         raise ValueError("input and output are required")
@@ -1048,6 +1102,12 @@ TOOLS = {
     "blackengine_check_normals": (
         "Run blackcook check --normals on PNG/.btex files: validates tangent-space normal maps (unit length, +Z hemisphere, linear .btex); exitCode 0 = all pass.",
         _schema(["files"], files=_ARR, file=_STR, project=_STR, timeout=_NUM), tool_check_normals),
+    "blackengine_cook_tileset": (
+        "Run blackcook tileset: PNG sheet -> .btex + .btset manifest (tile size/margin/spacing, optional --solid local ids). With project set, paths are content-relative.",
+        _schema(["input", "output"], input=_STR, output=_STR, project=_STR, tile=_STR, margin=_NUM, spacing=_NUM, solid=_STR, timeout=_NUM), tool_cook_tileset),
+    "blackengine_cook_tilemap": (
+        "Run blackcook tilemap: Tiled JSON map -> .btile (+ sibling tileset .btex/.btset from the embedded image); optional --layer/--autotile/--base/--rules. With project set, paths are content-relative.",
+        _schema(["input", "output"], input=_STR, output=_STR, project=_STR, layer=_NUM, autotile=_STR, base=_NUM, rules=_STR, timeout=_NUM), tool_cook_tilemap),
     "blackengine_validate_level": (
         "Smoke-load a level in the player (--validate --frames 3); ok when the process exits 0.",
         _schema(["level"], project=_STR, level=_STR, timeout=_NUM), tool_validate_level),
@@ -1158,7 +1218,7 @@ def self_test():
         assert r.get("error", {}).get("code") == -32601, r
         # Batch R: new tools present + level ops on a scratch project
         need2 = {"blackengine_level_info", "blackengine_level_add_entity", "blackengine_level_validate",
-                 "blackengine_bake_gi", "blackengine_cook_video", "blackengine_build", "blackengine_git_info", "blackengine_cook_atlas", "blackengine_cook_aseprite", "blackengine_check_normals"}
+                 "blackengine_bake_gi", "blackengine_cook_video", "blackengine_build", "blackengine_git_info", "blackengine_cook_atlas", "blackengine_cook_aseprite", "blackengine_check_normals", "blackengine_cook_tileset", "blackengine_cook_tilemap"}
         assert need2 <= names, f"missing Batch R tools: {need2 - names}"
         scratch = ROOT / "projects" / "_mcp_selftest"
         try:

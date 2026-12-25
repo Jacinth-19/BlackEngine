@@ -263,6 +263,7 @@ void Renderer::drawSprites(VkCommandBuffer c, const View& v) {
         vec3 c0 = xfPoint(q.model, {x0, y0, 0}), c1 = xfPoint(q.model, {x1, y0, 0}), c2 = xfPoint(q.model, {x1, y1, 0}), c3 = xfPoint(q.model, {x0, y1, 0});
         float u0 = q.rect.x, u1 = q.rect.x + q.rect.z, vv0 = q.rect.y, vv1 = q.rect.y + q.rect.w;
         SpriteVertex vs[6] = {{c0, {u0, vv1}, {u0, vv1}, q.color}, {c1, {u1, vv1}, {u1, vv1}, q.color}, {c2, {u1, vv0}, {u1, vv0}, q.color}, {c0, {u0, vv1}, {u0, vv1}, q.color}, {c2, {u1, vv0}, {u1, vv0}, q.color}, {c3, {u0, vv0}, {u0, vv0}, q.color}};
+        if (q.transpose && q.rect.z && q.rect.w) for (auto& sv : vs) { float fu = (sv.uv.x - u0) / q.rect.z, fv = (sv.uv.y - vv0) / q.rect.w; sv.uv = {u0 + fv * q.rect.z, vv0 + fu * q.rect.w}; sv.nuv = sv.uv; }
         uint32_t first = (uint32_t)verts.size();
         for (auto& sv : vs) verts.push_back(sv);
         if (!runs.empty() && runs.back().tex == q.tex && runs.back().nearest == q.nearest) runs.back().count += 6;
