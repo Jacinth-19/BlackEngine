@@ -107,7 +107,10 @@ those).
   is a voxel grid; Jasper-style probe placement/pruning UI missing
 - ❌ **Animated static-light effects** (14 effects: candle, fire, strobe,
   fluorescent…) for baked lights
-- ❌ **Stochastic (hex) tiling** on Lit materials/terrain
+- ✅ **Stochastic tiling** on Lit materials — Mesh > Stochastic
+  tiling: per-cell hashed rotation/offset 4-corner blend over
+  albedo/normal/ORM (Batch AH). Hex-grid variant ❌, terrain-shared
+  via mesh UVs
 - ✅ **Global shader values** — `F.globals[32]` named UBO slots + Lua
   `globals`/`shader.setGlobal`, Mesh Global slot emissive (Batch AA)
 - ❌ **Async shader compilation** (`docs/rendering/async-shaders.md`)
@@ -269,7 +272,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -351,6 +354,9 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   front-to-back compositing (transmittance/optical depth, scene
   attenuated + inscatter); CSky "Cloud cover" wired to env.cloud
   (previously dead) enabling the sky-shader fbm cloud layer.
+- **AH** — stochastic tiling: `MF_STOCHASTIC` material flag + CMesh
+  toggle; mesh.frag samples albedo/normal/ORM through a per-cell
+  hashed rotation/offset 4-tap blend when enabled.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
