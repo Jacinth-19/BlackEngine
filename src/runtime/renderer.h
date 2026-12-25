@@ -28,7 +28,13 @@ struct View { mat4 view, proj; vec3 cam; vec3 shadowFocus; };
 struct Quality { float scale = 1; int shadowSize = 2048; int pcf = 8; bool mobile = false; bool shadows = true; float sharpen = 0.2f; float cascade[3] = {5, 16, 58}; bool taa = true; int fsr = 0; float fsrSharp = 0.2f; };
 struct RenderStats { int draws = 0, instances = 0, lights = 0; size_t tris = 0; float cpuMs = 0, exposure = 1, sceneLight = 0; };
 struct Renderer {
-    Quality quality; Environment env; RenderStats stats; float glitch = 0; /* post FX glitch amount 0..1 */ bool wireSelect = false;
+    Quality quality; Environment env; RenderStats stats;
+    struct GlobalEntry { std::string name; vec4 v{0, 0, 0, 0}; int slot = -1; };
+    std::vector<GlobalEntry> globalList; vec4 globalVals[32]{}; bool globalUsed[32] = {};
+    int globalSlotFor(const std::string& name, bool create = true);
+    void setGlobal(const std::string& name, vec4 v);
+    vec4 getGlobal(const std::string& name);
+    bool removeGlobal(const std::string& name); float glitch = 0; /* post FX glitch amount 0..1 */ bool wireSelect = false;
     bool init(); void resize(uint32_t w, uint32_t h);                 // output size of the 3D view
     void setMobile(bool m, int pcf);                                     // live desktop/mobile switch (rebuilds spec-baked pipelines)
     void buildMeshPipelines(); void buildOutlinePipeline();

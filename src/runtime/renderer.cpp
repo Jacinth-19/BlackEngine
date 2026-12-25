@@ -14,7 +14,7 @@
 namespace blk {
 Renderer renderer;
 constexpr uint32_t MAX_INST = 16384, MAX_JOINT = 4096, MAX_DYN = 60000, MAX_SPRV = 60000, ENV = 64, ENV_MIPS = 5;
-struct FrameU { mat4 vp, lvp[3]; vec4 cam, sunDir, sunColor, params; struct { vec4 a, b, c; } lights[16]; int32_t counts[4]; vec4 cascade, giMin, giInv, mood; mat4 mirVP; vec4 mirP; };
+struct FrameU { mat4 vp, lvp[3]; vec4 cam, sunDir, sunColor, params; struct { vec4 a, b, c; } lights[16]; int32_t counts[4]; vec4 cascade, giMin, giInv, mood; mat4 mirVP; vec4 mirP; vec4 globals[32]; };
 struct OutlineU { mat4 invVP, lvp; vec3 cam; float time; vec3 ldir; float lint; vec3 lcol; float thick; vec2 texel; float dth, nth; vec3 ocol; float ao; float ssr, fog, exposure, pad; };
 static_assert(sizeof(OutlineU) == 224);
 static VkDescriptorSetLayoutBinding B(uint32_t b, VkDescriptorType t, VkShaderStageFlags s) { return {b, t, 1, s, nullptr}; }
@@ -154,6 +154,15 @@ VkImageView Renderer::texture(const std::string& p, const Image& fb) {
 }
 VkImageView Renderer::textureView(const std::string& rel) { return texture(rel, white); }
 void Renderer::textureBust(const std::string& rel) { auto i = textures.find(rel); if (i != textures.end()) { auto bi = texBytes.find(rel); if (bi != texBytes.end()) { texBytesTotal -= std::min(texBytesTotal, bi->second); texBytes.erase(bi); } graveyard.push_back({std::move(i->second), frameNo}); textures.erase(i); texUse.erase(rel); } }
+int Renderer::globalSlotFor(const std::string& name, bool create) {
+    for (auto& g : globalList) if (g.name == name) return g.slot;
+    if (!create) return -1;
+    for (int i = 0; i < 32; i++) if (!globalUsed[i]) { globalUsed[i] = true; globalList.push_back({name, {0, 0, 0, 0}, i}); return i; }
+    return -1;
+}
+void Renderer::setGlobal(const std::string& name, vec4 v) { int s = globalSlotFor(name); if (s < 0) return; globalVals[s] = v; for (auto& g : globalList) if (g.slot == s) g.v = v; }
+vec4 Renderer::getGlobal(const std::string& name) { int s = globalSlotFor(name, false); return s >= 0 ? globalVals[s] : vec4(0, 0, 0, 0); }
+bool Renderer::removeGlobal(const std::string& name) { for (size_t i = 0; i < globalList.size(); i++) if (globalList[i].name == name) { int s = globalList[i].slot; globalUsed[s] = false; globalVals[s] = vec4(0, 0, 0, 0); globalList.erase(globalList.begin() + i); return true; } return false; }
 MaterialGpu Renderer::material(const std::string& a, const std::string& n, const std::string& o, const MaterialPush& p) {
     
     MaterialGpu m; m.push = p; std::string k = a + "|" + n + "|" + o; auto& s = matSets[k]; if (!s) { s = gpu.set(matL);  gpu.bindImage(s, 0, texture(a, white), gpu.sampRepeat); gpu.bindImage(s, 1, texture(n, flat), gpu.sampRepeat); gpu.bindImage(s, 2, texture(o, white), gpu.sampRepeat); gpu.bindImage(s, 3, texture("", white), gpu.sampRepeat); gpu.bindImage(s, 4, texture("", white), gpu.sampRepeat); gpu.bindImage(s, 5, texture("", white), gpu.sampRepeat); } m.set = s; m.push.hasNormal = !n.empty(); m.id = ++matIds; return m;
@@ -289,7 +298,7 @@ void Renderer::render(VkCommandBuffer c, const View& v_) { BK_ZONE("Render");
     vec3 L = normalize(env.sunDir); if (L.y < 0) L = normalize(vec3(-L.x, std::max(-L.y, .3f), -L.z)); // same moon direction the sky shader derives
     // three shadow maps, each covering a wider area at the same size; they move in whole texels so edges do not crawl
     vec3 up = std::fabs(L.y) > .95f ? vec3(0, 0, 1) : vec3(0, 1, 0), fwd = normalize(inverse(v0.view).col(2) * -1.f); mat4 lv = lookAt(L * 60.f, {}, up); vec3 sf[3]; bool redo[3]; for (int k = 0; k < 3; k++) { float R = quality.cascade[k]; redo[k] = k < 2 || frameNo % 3 == 1 || cut; sf[k] = xfPoint(lv, v.cam + fwd * (R * .6f)); float tx = 2 * R / shadowSz; vec3& f = sf[k]; f.x = std::floor(f.x / tx) * tx; f.y = std::floor(f.y / tx) * tx; if (redo[k]) lvps[k] = ortho(f.x - R, f.x + R, f.y - R, f.y + R, -f.z - 70 - R * .5f, -f.z + 30 + R) * lv; }
-    FrameU u{}; u.vp = vp; for (int k = 0; k < 3; k++) u.lvp[k] = lvps[k]; u.cascade = {quality.cascade[0], quality.cascade[1], quality.cascade[2], taa ? float(frameNo % 8) : 0}; if (cut) exposure = std::max(exposure, .01f); giFrame(c, fr, v.cam, u.giMin, u.giInv); u.cam = vec4(v.cam, 1); u.sunDir = vec4(L, 0); u.sunColor = vec4(env.sunColor * env.sunIntensity, quality.shadows ? 1 : 0); u.params = {env.ambient, 1.f / shadowSz, env.time, float(ENV_MIPS - 1)}; u.mood = {env.wet, env.cloud, env.rain, 0}; for (auto& l : lights) l.score = length(l.p - v.cam) - l.r; std::sort(lights.begin(), lights.end(), [](auto& a, auto& b) { return a.score < b.score; }); u.counts[0] = (int)std::min<size_t>(16, lights.size()); for (int i = 0; i < u.counts[0]; i++) { u.lights[i].a = vec4(lights[i].p, lights[i].r); u.lights[i].b = vec4(lights[i].c, lights[i].cosI); u.lights[i].c = vec4(lights[i].dir, lights[i].cosO); } stats.lights = u.counts[0];
+    FrameU u{}; u.vp = vp; for (int k = 0; k < 3; k++) u.lvp[k] = lvps[k]; u.cascade = {quality.cascade[0], quality.cascade[1], quality.cascade[2], taa ? float(frameNo % 8) : 0}; if (cut) exposure = std::max(exposure, .01f); giFrame(c, fr, v.cam, u.giMin, u.giInv); u.cam = vec4(v.cam, 1); u.sunDir = vec4(L, 0); u.sunColor = vec4(env.sunColor * env.sunIntensity, quality.shadows ? 1 : 0); u.params = {env.ambient, 1.f / shadowSz, env.time, float(ENV_MIPS - 1)}; u.mood = {env.wet, env.cloud, env.rain, 0}; for (int gi = 0; gi < 32; gi++) u.globals[gi] = globalVals[gi]; for (auto& l : lights) l.score = length(l.p - v.cam) - l.r; std::sort(lights.begin(), lights.end(), [](auto& a, auto& b) { return a.score < b.score; }); u.counts[0] = (int)std::min<size_t>(16, lights.size()); for (int i = 0; i < u.counts[0]; i++) { u.lights[i].a = vec4(lights[i].p, lights[i].r); u.lights[i].b = vec4(lights[i].c, lights[i].cosI); u.lights[i].c = vec4(lights[i].dir, lights[i].cosO); } stats.lights = u.counts[0];
         /* planar mirror: one reflected render of the scene into mirFb, sampled projectively by mode-7 (Mirror) surfaces */
         mat4 mirVPm, viewM, projM, refl; vec3 mirCam = v.cam, mirN2 = mirN; bool doMir = mirOn && mirFb && mirW > 0 && length(v.cam - mirP0) > .05f;
         if (doMir) {

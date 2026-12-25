@@ -855,6 +855,12 @@ static void shaderWin() { if (!ed.showShaders) return; ImGui::SetNextWindowSize(
     Entity* e = cur(); CMesh* mm = e ? e->get<CMesh>() : nullptr;
     if (!e) textC(DIM, "Select an entity with a Mesh component to apply shaders and presets.");
     else { std::string b = "Target: " + e->name + (mm ? "" : " (no Mesh component)"); textC(TXT, b.c_str()); }
+    ImGui::Separator(); textC(TXT, "Global Values  (F.globals[slot] in GLSL; Lua globals.set(name, r, g, b, a))");
+    static char gname[64] = "";
+    ImGui::SetNextItemWidth(170); ImGui::InputText("##gname", gname, sizeof gname); ImGui::SameLine();
+    if (ImGui::Button("Add global") && gname[0]) { renderer.setGlobal(gname, {0, 0, 0, 0}); gname[0] = 0; }
+    for (int gi = 0; gi < (int)renderer.globalList.size(); gi++) { auto& g = renderer.globalList[gi]; ImGui::PushID(9100 + gi); char gl[96]; snprintf(gl, sizeof gl, "%s  [slot %d]", g.name.c_str(), g.slot); ImGui::Text("%s", gl); ImGui::SameLine(190); float fv[4] = {g.v.x, g.v.y, g.v.z, g.v.w}; ImGui::SetNextItemWidth(200); if (ImGui::DragFloat4("##gv", fv, .01f)) renderer.setGlobal(g.name, {fv[0], fv[1], fv[2], fv[3]}); ImGui::SameLine(); if (ImGui::SmallButton("X")) { renderer.removeGlobal(g.name); ImGui::PopID(); break; } ImGui::PopID(); }
+    if (renderer.globalList.empty()) textC(DIM, "No globals yet. Name them here or from Lua, then reference by slot in Mesh > Global slot.");
     ImGui::Separator(); textC(TXT, "Shading models");
     static const char* shd[8] = {"Physically based metal/rough workflow (GGX).", "Wrapped diffuse + red terminator bleed + thin-feature transmission.", "Sheen response for hair cards and fur.", "Glossy cornea: tight specular, dark falloff.", "Transparent tinted glass (blend pass).", "Unlit/emissive only: signs, holograms, debug views.", "Sheen fabric for cloth and garments.", "Planar reflection pass."};
     for (int i = 0; i < 8; i++) { ImGui::PushID(i); char b[64]; snprintf(b, 64, "%s%s", SHADINGS[i], mm && mm->shading == i ? "  (current)" : ""); if (ImGui::Button(b, {170, 0}) && mm) { mm->shading = i; commit(); LOGI("shader library: %s shading -> %s", e->name.c_str(), SHADINGS[i]); } ImGui::SameLine(); textC(DIM, shd[i]); ImGui::PopID(); }
