@@ -16,3 +16,5 @@ node_modules/
 .vs/
 .idea/
 *.log
+
+releases/
