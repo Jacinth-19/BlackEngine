@@ -67,9 +67,20 @@ those).
   enabled modules override flat/component params, mtime-cached reload so
   editor saves apply live); scene-view emitter overlay draws cone/spread,
   size ring and gravity direction in the effect color.
-- ❌ **Texture Synthesis window/CLI** — extend/tileable/inpaint from examples
+- ✅ **Texture Synthesis window/CLI** — extend/tileable/inpaint from examples
   with matching normal/roughness/height maps (CLI texture generation exists)
-- ❌ **Noise Graph editor window** (noise textures exist in runtime/tools)
+  **Batch EX:** Tools → Texture synthesis window picks any PNG/JPG under
+  content/, previews source+result, applies Make-tileable (wrapped crossfade;
+  probe seam 63.3→16.4), Extend 2x (bilinear; probe 256²→512²), or Inpaint
+  transparent (BFS-dilation grow + diffusion smoothing; probe hole filled
+  (236,176,172) with a smooth boundary row), then Save texture set writes
+  `<name>.png` + `_height/_normal/_roughness.png` under textures/.
+- ✅ **Noise Graph editor window** (noise textures exist in runtime/tools) —
+  **Batch EX:** Tools → Noise graph stacks Value/FBM/Ridge/Billow nodes
+  (Replace/Add/Multiply/Blend-50, scale/gain/lacunarity/octaves/remap/invert/
+  tileable-wrap/seed); Generate evaluates a tileable heightfield (probe seam
+  0.39), Send to synthesis feeds it into the synthesis window, Save height
+  set writes the same 4-map set.
 - ✅ **Skinning weight painter** (skinning runtime exists) — **Batch EW:**
   models retain CPU vertices; strokes paint one bone's influence (add/erase/
   set-full, radius falloff, renormalized) in bind pose with a heat overlay
