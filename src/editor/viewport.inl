@@ -18,6 +18,7 @@ static int brushRingEnt = -1;
 static vec3 brushRingC;
 static float brushRingR = 6;
 static void foliagePaint(bool hov, bool giz);
+static void voxelPaint3D(bool hov, bool giz);
 void viewport(float dt) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, V2(0, 0)); ImGuiWindowClass wc; wc.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoWindowMenuButton; ImGui::SetNextWindowClass(&wc); bool open = ImGui::Begin(PH_CUBE "  Viewport###Viewport", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); ImGui::PopStyleVar(); if (!open) { ImGui::End(); return; }
     auto& io = ImGui::GetIO(); auto d = ImGui::GetWindowDrawList(); V2 o = ed.vpPos = ImGui::GetCursorScreenPos(), s = ImGui::GetContentRegionAvail(); s.x = std::max(64.f, s.x); s.y = std::max(64.f, s.y); ed.vpSize = s; renderer.resize((uint32_t)s.x, (uint32_t)s.y); float asp = s.x / s.y;
@@ -35,6 +36,7 @@ void viewport(float dt) {
     brushRingOn = false;
     if (ed.sculpt && hov && !io.KeyAlt) { Entity* te2 = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te2 = e2; if (te2) { auto hit2 = world.pick(c.p, mouseRay()); if (hit2.hit && hit2.ent == te2->id) { brushRingOn = true; brushRingEnt = te2->id; brushRingC = xfPoint(inverse(te2->world), hit2.p); brushRingR = ed.brushSize; brushRingErase = false; } } }
     foliagePaint(hov, giz);
+    voxelPaint3D(hov, giz);
     d->PopClipRect(); toolbar(o); axisGizmo({o.x + s.x - 48, o.y + 48}); bool h1, h2, h3; roundBtn("pan", PH_ARROWS_OUT_CARDINAL, {o.x + s.x - 48, o.y + 108}, h1); if (h1) c.p += c.r() * (-io.MouseDelta.x * .01f) + c.u() * (io.MouseDelta.y * .01f); tip("Drag to pan"); roundBtn("zoom", PH_MAGNIFYING_GLASS, {o.x + s.x - 48, o.y + 141}, h2); if (h2) c.p += c.f() * (-io.MouseDelta.y * .03f); tip("Drag to zoom"); if (roundBtn("keys", PH_KEYBOARD, {o.x + s.x - 48, o.y + 174}, h3)) ed.keysOpen = !ed.keysOpen; tip("Shortcuts"); if (world.playing) d->AddText({o.x + 10, o.y + s.y - 22}, GREEN, "Flying around a running game. F8 returns to the player."); ImGui::End();
 }
 // ---- Pose editor (Batch ER): pose-to-pose authoring over a skeletal model ----
@@ -274,8 +276,56 @@ static void foliagePaint(bool hov, bool giz) {
         if (f) { auto kids = f->kids; for (int id : kids) { auto* k = world.get(id); if (!k) continue; vec3 wp = k->world.pos(); vec3 dd = wp - hit.p; if (dd.x * dd.x + dd.z * dd.z <= folS.radius * folS.radius) { world.destroy(id); folS.erased++; } } }
     }
 }
+
+// ---- Voxel editor 3D paint (Batch EU): drag on the volume surface to
+// paint/erase cells (place = hit cell stepped along the hit normal).
+struct VoxSess {
+    bool active = false, stroking = false, sliceDirty = false, dirtyStroke = false, hasLast = false, hoverValid = false;
+    int mat = 3; // selected material (0 = erase/air)
+    int axis = 1, slice = 10; // slice view state (window in editor.cpp)
+    int strokeEnt = -1, hoverEnt = -1, hoverCell[3] = {0, 0, 0}, lastCell[3] = {0, 0, 0};
+};
+static VoxSess voxS;
+static Entity* selVoxelEnt() {
+    Entity* t = nullptr;
+    for (int id : ed.sel) if (auto e = world.get(id); e && e->get<CVoxel>()) t = e;
+    if (!t) for (auto& e : world.ents) if (e->get<CVoxel>()) { t = e.get(); break; }
+    return t;
+}
+static void voxelPaint3D(bool hov, bool giz) {
+    auto endStroke = [&]() {
+        if (!voxS.stroking) return;
+        voxS.stroking = false; voxS.hasLast = false;
+        if (auto* se = world.get(voxS.strokeEnt)) if (auto* v = se->get<CVoxel>()) { voxelEncode(*v); voxelEnsure(*se, true); }
+        if (voxS.dirtyStroke) { voxS.dirtyStroke = false; commit(); }
+    };
+    if (!voxS.active || world.playing || ed.sculpt || folS.active) { endStroke(); voxS.hoverValid = false; return; }
+    Entity* ve = hov ? selVoxelEnt() : nullptr;
+    if (!ve || ImGui::GetIO().KeyAlt) { endStroke(); voxS.hoverValid = false; return; }
+    auto* v = ve->get<CVoxel>();
+    auto hit = world.pick(ed.cam.p, mouseRay());
+    if (!(hit.hit && hit.ent == ve->id) || !voxelData(*v)) { endStroke(); voxS.hoverValid = false; return; }
+    vec3 lp = xfPoint(inverse(ve->world), hit.p);
+    int c[3]; if (!voxelCellAt(*v, lp, c)) { endStroke(); voxS.hoverValid = false; return; }
+    int tc[3] = {c[0], c[1], c[2]};
+    if (voxS.mat > 0) {
+        vec3 ln = normalize(xfDir(inverse(ve->world), hit.n));
+        int ax = 0;
+        if (std::fabs(ln.y) > std::fabs(ln.x)) ax = 1;
+        if (std::fabs(ln.z) > std::fabs(ln[ax])) ax = 2;
+        tc[ax] += ln[ax] >= 0 ? 1 : -1;
+    }
+    voxS.hoverValid = true; voxS.hoverEnt = ve->id;
+    voxS.hoverCell[0] = tc[0]; voxS.hoverCell[1] = tc[1]; voxS.hoverCell[2] = tc[2];
+    if (!(ImGui::IsMouseDown(0) && !giz)) { endStroke(); return; }
+    if (!voxS.stroking) { voxS.stroking = true; voxS.strokeEnt = ve->id; voxS.dirtyStroke = false; voxS.hasLast = false; }
+    if (voxS.hasLast && tc[0] == voxS.lastCell[0] && tc[1] == voxS.lastCell[1] && tc[2] == voxS.lastCell[2]) return;
+    voxS.lastCell[0] = tc[0]; voxS.lastCell[1] = tc[1]; voxS.lastCell[2] = tc[2]; voxS.hasLast = true;
+    if (voxelSet(*v, tc[0], tc[1], tc[2], voxS.mat)) { voxS.dirtyStroke = true; voxelEnsure(*ve, true); }
+}
 void overlayLines() { if (world.playing && !ed.eject) return; posePreviewSubmit();
     if (brushRingOn) if (auto* te = world.get(brushRingEnt)) if (auto* tc = te->get<CTerrain>()) { vec3 prev; vec3 rc{brushRingErase ? 1.f : 1.f, brushRingErase ? .4f : .85f, .3f}; for (int i = 0; i <= 48; i++) { float a = i * PI / 24; vec3 lp{brushRingC.x + std::cos(a) * brushRingR, 0, brushRingC.z + std::sin(a) * brushRingR}; lp.y = terrainHeightAt(*tc, lp.x, lp.z) + .07f; vec3 wp = xfPoint(te->world, lp); if (i) renderer.streak(prev, wp, .035f, rc, 1); prev = wp; } }
+    if (voxS.hoverValid) if (auto* ve = world.get(voxS.hoverEnt)) if (auto* vc = ve->get<CVoxel>()) { vec3 mn{-vc->gx * vc->cell * .5f + voxS.hoverCell[0] * vc->cell, voxS.hoverCell[1] * vc->cell, -vc->gz * vc->cell * .5f + voxS.hoverCell[2] * vc->cell}; vec3 mx = mn + vec3(vc->cell); uint32_t hcol = rgba(1.f, voxS.mat == 0 ? .35f : .9f, .35f, 1); auto P = [&](int i2) { return xfPoint(ve->world, {(i2 & 1) ? mx.x : mn.x, (i2 & 2) ? mx.y : mn.y, (i2 & 4) ? mx.z : mn.z}); }; const int E12[12][2] = {{0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3}, {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}}; for (auto& e2 : E12) renderer.line(P(e2[0]), P(e2[1]), hcol); }
     for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
     for (auto& e : world.ents) if (e->get<CPath>()) { auto s = splineOf(*e); if (s.p.size() < 2) continue; vec3 prev = s.pointAt(0); for (int i = 1; i <= 48; i++) { vec3 cur = s.pointAt(i / 48.f); renderer.streak(prev, cur, .025f, vec3(.2f, .85f, .75f), 1); prev = cur; } for (auto& pt : s.p) renderer.streak(pt + vec3(-.09f, 0, 0), pt + vec3(.09f, 0, 0), .03f, vec3(1, .7f, .3f), 1); } if (ed.grid) { vec3 c{std::round(ed.cam.p.x), .002f, std::round(ed.cam.p.z)}; int R = std::clamp(int(ed.cam.p.y * 3) + 24, 24, 180); for (int i = -R; i <= R; i++) { float fd = 1.f - std::pow(std::fabs((float)i) / R, 2.f) * .85f; bool M = std::fmod(std::fabs(c.x + i), 10.f) < .1f, N = std::fmod(std::fabs(c.z + i), 10.f) < .1f; renderer.line({c.x + i, .002f, c.z - R}, {c.x + i, .002f, c.z + R}, rgba(1, 1, 1, (M ? .17f : .055f) * fd)); renderer.line({c.x - R, .002f, c.z + i}, {c.x + R, .002f, c.z + i}, rgba(1, 1, 1, (N ? .17f : .055f) * fd)); } } if (ed.wire) for (int id : ed.sel) if (auto e = world.get(id)) outline(*e);
     if (ed.wire) { static MaterialGpu hullMat; static bool hullOk = false; if (!hullOk) { MaterialPush p; p.base = {1, .52f, .16f, 1}; p.shading = 5; hullMat = renderer.material("", "", "", p); hullOk = true; }

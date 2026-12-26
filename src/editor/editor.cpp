@@ -1,8 +1,8 @@
 // Black Editor - panels, menus, main loop. The viewport lives in viewport.inl.
 #include "editor/state.h"
+#include "runtime/voxel.h"
 #include "editor/viewport.inl"
 #include "runtime/aiassist.h"
-#include "runtime/voxel.h"
 #include "runtime/savegame.h"
 #include <sstream>
 namespace blk {
@@ -451,7 +451,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders); T(PH_LIGHTBULB "  Lighting", &ed.showLighting); T(PH_FILM_STRIP "  Timeline", &ed.showTimeline); T(PH_GAME_CONTROLLER "  Platform", &ed.showPlatform);
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
-        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T(PH_MOUNTAINS "  Terrain tools", &ed.showTerrain); T("  Getting started", &ed.tutOpen); }
+        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T(PH_MOUNTAINS "  Terrain tools", &ed.showTerrain); T(PH_CUBE "  Voxel editor", &ed.showVoxel); T("  Getting started", &ed.tutOpen); }
     if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
@@ -916,7 +916,7 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     { static std::string iniPath = projectRoot() + "/.blackeditor/imgui.ini"; std::error_code ec; fs::create_directories(fs::path(iniPath).parent_path(), ec); ImGui::GetIO().IniFilename = iniPath.c_str(); if (fs::exists(iniPath, ec)) ed.laid = true; }
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
-        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true;
+        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
     openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
@@ -1305,6 +1305,92 @@ static void terrainWin() {
     }
     ImGui::End();
 }
+
+// Batch EU: voxel editor — slice-view grid painting + 3D surface painting
+// (viewport drag, see viewport.inl VoxSess). Materials: 1 dirt 2 rock
+// 3 grass 4 sand 5 wood, 0 = erase (air).
+static ImU32 voxSwatch(int m) {
+    switch (m) {
+        case 1: return rgba(.55f, .42f, .30f);
+        case 2: return rgba(.56f, .56f, .60f);
+        case 3: return rgba(.38f, .68f, .32f);
+        case 4: return rgba(.86f, .79f, .56f);
+        case 5: return rgba(.64f, .47f, .29f);
+        default: return C(0x2a2a2e);
+    }
+}
+static void voxelWin() {
+    if (!ed.showVoxel) return;
+    ImGui::SetNextWindowSize({580, 760}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(PH_CUBE "  Voxel Editor###voxel", &ed.showVoxel)) {
+        Entity* ve = selVoxelEnt();
+        if (!ve) { textC(DIM, "No voxel volume in this level. Add a Voxel Volume component to an entity\n(with a Mesh component) to sculpt it here."); ImGui::End(); return; }
+        auto* v = ve->get<CVoxel>(); voxelData(*v);
+        textC(TXT, (ve->name + "  ·  " + std::to_string(v->gx) + "x" + std::to_string(v->gy) + "x" + std::to_string(v->gz) + " cells").c_str());
+        textC(DIM, (std::to_string(voxelSolids(*v)) + " solid · " + std::to_string(v->tris) + " triangles").c_str());
+        ImGui::Separator();
+        if (ImGui::Checkbox("3D paint mode (drag on volume)", &voxS.active)) if (voxS.active) { ed.sculpt = false; folS.active = false; }
+        textC(DIM, "Paint places a block on the clicked face; Erase removes the clicked block.");
+        static const char* MN[] = {"Erase", "Dirt", "Rock", "Grass", "Sand", "Wood"};
+        for (int m = 0; m <= 5; m++) {
+            ImGui::PushID(100 + m);
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            if (ImGui::InvisibleButton("##sw", {56, 22})) voxS.mat = m;
+            auto* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(p, {p.x + 56, p.y + 22}, voxSwatch(m));
+            dl->AddRect(p, {p.x + 56, p.y + 22}, voxS.mat == m ? C(0xffffff) : C(0x55555c), 2.f);
+            dl->AddText({p.x + 6, p.y + 5}, voxS.mat == m ? C(0xffffff) : C(0xcccccc), MN[m]);
+            ImGui::PopID();
+            if (m < 5) ImGui::SameLine();
+        }
+        ImGui::Separator();
+        textC(TXT, "Slice view");
+        ImGui::RadioButton("X", &voxS.axis, 0); ImGui::SameLine();
+        ImGui::RadioButton("Y (plan)", &voxS.axis, 1); ImGui::SameLine();
+        ImGui::RadioButton("Z", &voxS.axis, 2);
+        int dim = voxS.axis == 0 ? v->gx : voxS.axis == 1 ? v->gy : v->gz;
+        voxS.slice = std::clamp(voxS.slice, 0, std::max(dim - 1, 0));
+        ImGui::SetNextItemWidth(300); ImGui::SliderInt("Slice", &voxS.slice, 0, std::max(dim - 1, 0));
+        int dc = voxS.axis == 1 ? v->gx : voxS.axis == 0 ? v->gz : v->gx;
+        int dr = voxS.axis == 1 ? v->gz : v->gy;
+        float px = std::min(500.f / std::max(dc, 1), 380.f / std::max(dr, 1));
+        px = std::max(px, 2.f);
+        V2 org = ImGui::GetCursorScreenPos();
+        ImGui::InvisibleButton("voxslice", {px * dc, px * dr});
+        bool hovS = ImGui::IsItemHovered(), actS = ImGui::IsItemActive();
+        auto* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(org, {org.x + px * dc, org.y + px * dr}, C(0x222226));
+        auto cellMat = [&](int col, int row) {
+            if (voxS.axis == 0) return voxelAt(*v, voxS.slice, row, col);
+            if (voxS.axis == 1) return voxelAt(*v, col, voxS.slice, row);
+            return voxelAt(*v, col, row, voxS.slice);
+        };
+        for (int row = 0; row < dr; row++) for (int col = 0; col < dc; col++) {
+            int m = cellMat(col, row); if (m <= 0) continue;
+            float yy = voxS.axis == 1 ? row * px : (dr - 1 - row) * px;
+            dl->AddRectFilled({org.x + col * px, org.y + yy}, {org.x + (col + 1) * px, org.y + yy + px}, voxSwatch(m));
+        }
+        if (hovS || actS) {
+            V2 mp = ImGui::GetIO().MousePos;
+            int col = int((mp.x - org.x) / px), rowm = int((mp.y - org.y) / px);
+            int row = voxS.axis == 1 ? rowm : dr - 1 - rowm;
+            if (col >= 0 && row >= 0 && col < dc && row < dr) {
+                dl->AddRect({org.x + col * px, org.y + rowm * px}, {org.x + (col + 1) * px, org.y + (rowm + 1) * px}, C(0xffffff));
+                if (actS && ImGui::IsMouseDown(0)) {
+                    int cx = col, cy = row, cz = voxS.axis == 1 ? row : col;
+                    if (voxS.axis == 0) cx = voxS.slice;
+                    if (voxS.axis == 1) cy = voxS.slice;
+                    if (voxS.axis == 2) cz = voxS.slice;
+                    if (voxelAt(*v, cx, cy, cz) != voxS.mat && voxelSet(*v, cx, cy, cz, voxS.mat)) { voxelEnsure(*ve, true); voxS.sliceDirty = true; }
+                }
+            }
+        }
+        if (voxS.sliceDirty && ImGui::IsMouseReleased(0)) { voxS.sliceDirty = false; voxelEncode(*v); voxelEnsure(*ve, true); commit(); }
+        textC(DIM, "Click/drag cells to paint with the selected material (Erase = air).");
+        if (ImGui::Button(PH_DICE_SIX "  Regenerate from seed")) { voxelRegen(*v); voxelEnsure(*ve, true); commit(); }
+    }
+    ImGui::End();
+}
 static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSize({620, 740}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FILM_STRIP "  Timeline (Tweens & Tracks)###timeline", &ed.showTimeline)) {
     CTimeline* tl = nullptr; Entity* tle = nullptr;
     if (auto* c0 = cur(); c0 && c0->get<CTimeline>()) { tle = c0; tl = c0->get<CTimeline>(); }
@@ -1610,7 +1696,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
