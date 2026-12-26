@@ -450,7 +450,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders); T(PH_LIGHTBULB "  Lighting", &ed.showLighting); T(PH_FILM_STRIP "  Timeline", &ed.showTimeline); T(PH_GAME_CONTROLLER "  Platform", &ed.showPlatform);
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
-        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T("  Getting started", &ed.tutOpen); }
+        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T("  Getting started", &ed.tutOpen); }
     if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
@@ -915,7 +915,7 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     { static std::string iniPath = projectRoot() + "/.blackeditor/imgui.ini"; std::error_code ec; fs::create_directories(fs::path(iniPath).parent_path(), ec); ImGui::GetIO().IniFilename = iniPath.c_str(); if (fs::exists(iniPath, ec)) ed.laid = true; }
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
-        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true;
+        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
     openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
@@ -1107,6 +1107,156 @@ static void lightingWin() { if (!ed.showLighting) return; ImGui::SetNextWindowSi
     if (ImGui::Button("Delete saved probes", {-1, 30})) { std::error_code ec; fs::remove(path, ec); LOGI("lighting: deleted %s", path.c_str()); }
     ImGui::Separator(); textC(DIM, "Probes auto-place around the camera and rebake when the static scene, sun or sky changes. Orange = brighter bounce.");
 } ImGui::End(); }
+
+// Batch ES: Avatar / Humanoid-convert dialog. Validates a humanoid bone set
+// on the target skeleton, lets the user map source->target bones (auto by
+// normalized name, per-bone override), save/load bone-map JSON files
+// ({"SrcBone": "DstBone"} under content/retarget/), and applies the result
+// to the entity's Animator (Retarget clips from / Retarget bone map), which
+// the runtime retargeter consumes. No .bmdl baking: retarget is runtime.
+static std::string avatarNorm(const std::string& s) { std::string r; size_t p = s.rfind(':'); std::string b = p == std::string::npos ? s : s.substr(p + 1); for (char c : b) { if (c == '_' || c == '-' || c == ' ') continue; r.push_back((char)std::tolower((unsigned char)c)); } return r; }
+struct AvatarSess {
+    std::string srcPath, mapName = "humanoid", loadPath = "retarget/humanoid.bonemap.json", status, dstKey, srcKey;
+    std::vector<int> mapv; // per dst joint: src joint index or -1
+    std::vector<std::string> bmdls; bool scanned = false, unmappedOnly = false, statusErr = false;
+    char filter[64] = "";
+};
+static AvatarSess avS;
+static Entity* avatarTarget() {
+    if (world.playing) return nullptr;
+    Entity* e = cur();
+    if (!e || !e->get<CModel>()) e = nullptr;
+    if (!e) for (auto& x : world.ents) if (auto cm = x->get<CModel>()) { auto* g = renderer.model(cm->path); if (g && !g->joints.empty()) { e = x.get(); break; } }
+    if (!e) return nullptr;
+    auto* g = renderer.model(e->get<CModel>()->path);
+    return (g && !g->joints.empty()) ? e : nullptr;
+}
+static void avatarAutoMap(const Model* dst, const Model* src) {
+    avS.mapv.assign(dst->joints.size(), -1);
+    if (!src) return;
+    std::map<std::string, int> byNorm;
+    for (int j = 0; j < (int)src->joints.size(); j++) byNorm.emplace(avatarNorm(src->joints[j].name), j);
+    for (int d = 0; d < (int)dst->joints.size(); d++) { auto it = byNorm.find(avatarNorm(dst->joints[d].name)); if (it != byNorm.end()) avS.mapv[d] = it->second; }
+}
+static void avatarWin() {
+    if (!ed.showAvatar) return;
+    ImGui::SetNextWindowSize({580, 740}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(PH_CUBE "  Avatar / Humanoid Convert###avatar", &ed.showAvatar)) {
+        Entity* e = avatarTarget();
+        if (!e) { textC(DIM, "Select an entity with a skeletal model (Model Instance with joints)\nto configure its Avatar and bone mapping."); ImGui::End(); return; }
+        Model* dst = renderer.model(e->get<CModel>()->path);
+        if (!avS.scanned) {
+            avS.scanned = true; avS.bmdls.clear();
+            std::error_code ec; std::string root = projectRoot() + "/content"; int guard = 0;
+            for (auto& de : fs::recursive_directory_iterator(root, ec)) { if (++guard > 4000) break; if (!de.is_regular_file(ec)) continue; std::string fp = de.path().generic_string(); if (fp.rfind(root, 0) != 0) continue; std::string rel = fp.substr(root.size() + 1); if (ends(rel, ".bmdl")) avS.bmdls.push_back(rel); }
+            std::sort(avS.bmdls.begin(), avS.bmdls.end());
+        }
+        Model* src = (ends(avS.srcPath, ".bmdl") && !avS.srcPath.empty() && avS.srcPath[0] != '/' ? renderer.model(avS.srcPath) : nullptr);
+        if (src && src->joints.empty()) src = nullptr;
+        if (avS.dstKey != dst->path || avS.srcKey != avS.srcPath) { avS.dstKey = dst->path; avS.srcKey = avS.srcPath; avS.status.clear(); avatarAutoMap(dst, src); }
+        textC(TXT, (e->name + "  ·  " + dst->path).c_str());
+        textC(DIM, (std::to_string(dst->joints.size()) + " joints · " + std::to_string(dst->clips.size()) + " clips").c_str());
+        ImGui::Separator();
+        // ---- humanoid rig check ----
+        static const char* HUM[] = {"Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"};
+        static const char* HUMOPT[] = {"LeftToeBase", "RightToeBase"};
+        std::set<std::string> have; for (auto& j : dst->joints) have.insert(avatarNorm(j.name));
+        int miss = 0; for (auto* b : HUM) if (!have.count(avatarNorm(b))) miss++;
+        if (ImGui::CollapsingHeader("Humanoid rig check", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::Columns(2);
+            for (int i = 0; i < 20; i++) { bool ok = have.count(avatarNorm(HUM[i])) > 0; textC(ok ? GREEN : YELLOW, (std::string(ok ? "✓ " : "✗ ") + HUM[i]).c_str()); if (i == 9) ImGui::NextColumn(); }
+            ImGui::Columns(1);
+            std::string opt; for (auto* b : HUMOPT) { if (!opt.empty()) opt += "   ·   "; opt += std::string(b) + (have.count(avatarNorm(b)) ? " ✓" : " ✗"); }
+            textC(DIM, ("Optional toes: " + opt).c_str());
+            if (miss == 0) textC(GREEN, "Humanoid rig complete (20/20) — ready for retarget.");
+            else textC(YELLOW, ("Missing " + std::to_string(miss) + " required bone(s) — unmapped bones inherit parent motion.").c_str());
+        }
+        // ---- source skeleton ----
+        if (ImGui::CollapsingHeader("Source skeleton (clips donor)", ImGuiTreeNodeFlags_DefaultOpen)) {
+            ImGui::SetNextItemWidth(300); ImGui::InputTextWithHint("##srcpath", "models/... .bmdl (content-relative)", &avS.srcPath);
+            ImGui::SameLine();
+            if (ImGui::BeginCombo("##srcpick", avS.srcPath.empty() ? "pick .bmdl…" : avS.srcPath.c_str())) {
+                if (ImGui::Selectable("<none>", avS.srcPath.empty())) avS.srcPath.clear();
+                for (auto& b : avS.bmdls) if (ImGui::Selectable(b.c_str(), b == avS.srcPath)) avS.srcPath = b;
+                ImGui::EndCombo();
+            }
+            if (src) {
+                std::string cl; for (size_t i = 0; i < src->clips.size() && i < 10; i++) { if (i) cl += ", "; cl += src->clips[i].name; }
+                if (src->clips.size() > 10) cl += ", …";
+                textC(DIM, (std::to_string(src->joints.size()) + " joints · " + std::to_string(src->clips.size()) + " clips: " + cl).c_str());
+                if (avS.srcPath == dst->path) textC(YELLOW, "Source == target model — runtime ignores retargeting from the same skeleton.");
+            } else if (!avS.srcPath.empty()) textC(YELLOW, "Could not load source model (check the content-relative path).");
+            else textC(DIM, "No source set — target clips play as-is.");
+        }
+        // ---- bone mapping ----
+        if (ImGui::CollapsingHeader("Bone mapping (target  ←  source)", ImGuiTreeNodeFlags_DefaultOpen)) {
+            int mapped = 0; for (int v : avS.mapv) if (v >= 0) mapped++;
+            textC(TXT, (std::to_string(mapped) + "/" + std::to_string(avS.mapv.size()) + " bones mapped").c_str()); ImGui::SameLine(230);
+            if (ImGui::Button("Auto-map by name")) { avatarAutoMap(dst, src); avS.status = "Auto-mapped by normalized bone name."; avS.statusErr = false; }
+            ImGui::SetNextItemWidth(180); ImGui::InputTextWithHint("##avfilter", "Filter bones...", avS.filter, sizeof(avS.filter)); ImGui::SameLine(); ImGui::Checkbox("Unmapped only", &avS.unmappedOnly);
+            if (src) {
+                std::vector<const char*> items; items.push_back("<none>");
+                for (auto& j : src->joints) items.push_back(j.name);
+                std::string fl = avS.filter; for (auto& c : fl) c = (char)std::tolower((unsigned char)c);
+                ImGui::BeginChild("avmap", {0, 270}, true);
+                for (int d = 0; d < (int)dst->joints.size(); d++) {
+                    std::string dn = dst->joints[d].name, dl = dn; for (auto& c : dl) c = (char)std::tolower((unsigned char)c);
+                    if (!fl.empty() && dl.find(fl) == std::string::npos) continue;
+                    if (avS.unmappedOnly && avS.mapv[d] >= 0) continue;
+                    ImGui::PushID(d); ImGui::TextUnformatted(dn.c_str()); ImGui::SameLine(190);
+                    ImGui::SetNextItemWidth(240); int sel = avS.mapv[d] + 1;
+                    if (ImGui::Combo("##m", &sel, items.data(), (int)items.size())) avS.mapv[d] = sel - 1;
+                    ImGui::PopID();
+                }
+                ImGui::EndChild();
+            } else textC(DIM, "Load a source skeleton to map bones.");
+        }
+        // ---- bone map files ----
+        if (ImGui::CollapsingHeader("Bone map files (content/retarget/)")) {
+            ImGui::SetNextItemWidth(200); ImGui::InputTextWithHint("##mapname", "map name", &avS.mapName); ImGui::SameLine();
+            if (ImGui::Button("Save bone map")) {
+                if (!src) { avS.status = "Load a source skeleton before saving a bone map."; avS.statusErr = true; }
+                else {
+                    std::string nm = avS.mapName.empty() ? "humanoid" : avS.mapName; if (!ends(nm, ".bonemap.json")) nm += ".bonemap.json";
+                    std::error_code ec; fs::create_directories(vfs().projectDir + "/retarget", ec);
+                    json o = json::object(); for (int d = 0; d < (int)avS.mapv.size(); d++) if (avS.mapv[d] >= 0) o[src->joints[avS.mapv[d]].name] = dst->joints[d].name;
+                    if (writeText("retarget/" + nm, o.dump(2))) { avS.status = "Saved retarget/" + nm + " (" + std::to_string(o.size()) + " bones)."; avS.statusErr = false; }
+                    else { avS.status = "Could not write retarget/" + nm; avS.statusErr = true; }
+                }
+            }
+            ImGui::SetNextItemWidth(320); ImGui::InputText("##loadpath", &avS.loadPath); ImGui::SameLine();
+            if (ImGui::Button("Load bone map")) {
+                json j = json::parse(readText(avS.loadPath), nullptr, false);
+                if (!j.is_object() || !src) { avS.status = "Could not load bone map (need valid JSON + loaded source)."; avS.statusErr = true; }
+                else { int n = 0; for (auto& [sn, dv] : j.items()) { if (!dv.is_string()) continue; int s = src->joint(sn), d = dst->joint(dv.get<std::string>()); if (s >= 0 && d >= 0) { avS.mapv[d] = s; n++; } } avS.status = "Loaded " + std::to_string(n) + " bone mappings."; avS.statusErr = false; }
+            }
+        }
+        // ---- apply ----
+        ImGui::Separator();
+        auto* anim = e->get<CAnimator>();
+        if (anim && !anim->retargetFrom.empty()) {
+            json bm = json::parse(anim->retargetMap, nullptr, false);
+            textC(DIM, ("Animator retarget: " + anim->retargetFrom + " · " + std::to_string(bm.is_object() ? bm.size() : 0) + " explicit bone(s)").c_str());
+        } else textC(DIM, "Animator retarget: <none>");
+        if (ImGui::Button("Apply retarget to Animator", {230, 0})) {
+            if (!src) { avS.status = "Load a source skeleton first."; avS.statusErr = true; }
+            else if (avS.srcPath == dst->path) { avS.status = "Source == target: retarget would be ignored. Pick a different skeleton."; avS.statusErr = true; }
+            else {
+                if (!anim) { e->c[C_ANIMATOR] = makeComponent(C_ANIMATOR); anim = e->get<CAnimator>(); }
+                json o = json::object(); for (int d = 0; d < (int)avS.mapv.size(); d++) if (avS.mapv[d] >= 0) o[src->joints[avS.mapv[d]].name] = dst->joints[d].name;
+                anim->retargetFrom = avS.srcPath; anim->retargetMap = o.dump(); commit();
+                avS.status = "Applied: clips from " + avS.srcPath + " retargeted (" + std::to_string(o.size()) + " explicit bones). Save the level to persist.";
+                avS.statusErr = false;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Clear retarget")) {
+            if (anim && (!anim->retargetFrom.empty() || !anim->retargetMap.empty())) { anim->retargetFrom.clear(); anim->retargetMap.clear(); commit(); avS.status = "Animator retarget cleared."; avS.statusErr = false; }
+        }
+        if (!avS.status.empty()) textC(avS.statusErr ? YELLOW : GREEN, avS.status.c_str());
+    }
+    ImGui::End();
+}
 static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSize({620, 740}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FILM_STRIP "  Timeline (Tweens & Tracks)###timeline", &ed.showTimeline)) {
     CTimeline* tl = nullptr; Entity* tle = nullptr;
     if (auto* c0 = cur(); c0 && c0->get<CTimeline>()) { tle = c0; tl = c0->get<CTimeline>(); }
@@ -1412,7 +1562,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
