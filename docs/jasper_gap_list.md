@@ -56,9 +56,17 @@ those).
   **Batch AK:** voxel runtime (§4). **Batch EU:** Voxel Editor window —
   slice-view grid painting (X/Y/Z axes, material swatches) + 3D surface
   painting with hover cell highlight.
-- ❌ **Particle Effect designer** + module rows + Scene-view overlay (runtime
-  bursts/sparks exist, no designer window)
-- ❌ **Visual Effect Designer** (graph-based VFX authoring)
+- ✅ **Particle Effect designer** + module rows + Scene-view overlay —
+  **Batch EV:** Particle/VFX Designer window edits a module stack
+  (emitter/velocity/lifetime/size/gravity/color/burst, each enableable)
+  over the `CVfx` component; presets (Sparks/Ember/Magic/Smoke); Save writes
+  the fx graph JSON (flat mirrors + `modules`), Apply copies resolved values
+  into the component; live scene-view preview burst + continuous preview.
+- ✅ **Visual Effect Designer** (graph-based VFX authoring) — **Batch EV:**
+  the fx graph gained a runtime-resolved `modules` array (`fxResolve`:
+  enabled modules override flat/component params, mtime-cached reload so
+  editor saves apply live); scene-view emitter overlay draws cone/spread,
+  size ring and gravity direction in the effect color.
 - ❌ **Texture Synthesis window/CLI** — extend/tileable/inpaint from examples
   with matching normal/roughness/height maps (CLI texture generation exists)
 - ❌ **Noise Graph editor window** (noise textures exist in runtime/tools)
