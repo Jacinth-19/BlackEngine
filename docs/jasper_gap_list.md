@@ -44,8 +44,14 @@ those).
   entity's Animator (sets Retarget clips from / Retarget bone map; runtime
   retargets). No .bmdl clip baking — retargeting stays runtime (see also
   Avatar Masks item below, still open).
-- ❌ **Terrain editors** — sculpt brushes, foliage painter, terrain generate,
-  quality/clipmap panels (terrain *runtime* exists)
+- ◐ **Terrain editors** — sculpt brushes, foliage painter, terrain generate,
+  quality/clipmap panels (terrain *runtime* exists). **Batch ET:** Terrain
+  Tools window — sculpt brushes (pre-existing; brush-ring cursor added) and
+  a foliage painter scattering model instances on the terrain (paint/erase
+  strokes, density/radius/scale range/slope alignment, persisted as entities
+  under a Foliage folder). Terrain generate = seed/resolution/height-scale
+  in the inspector (pre-existing). Still open: clipmap LOD, quality/clipmap
+  panels, true grass-blade rendering.
 - ❌ **Voxel editor + runtime** — voxel volumes, slice view (`docs/voxels.md`)
 - ❌ **Particle Effect designer** + module rows + Scene-view overlay (runtime
   bursts/sparks exist, no designer window)
@@ -155,8 +161,9 @@ those).
 
 ## 4. World building
 
-- ❌ **Terrain sculpting/clipmap LOD/grass+tree painting** (runtime terrain +
-  height import exist; sculpt/paint/generate/quality editors missing)
+- ◐ **Terrain sculpting/clipmap LOD/grass+tree painting** (runtime terrain +
+  height import exist). Sculpt brushes + foliage (tree/prop) painting shipped
+  (Batch ET, see §1); clipmap LOD and grass-blade rendering still missing.
 - ❌ **Voxel volumes** (caves/digging) — runtime and editor both missing
 - ◐ **Navigation crowds** — navmesh + NPC steering exist; Jasper's crowd
   simulation + grid A* presentation missing
