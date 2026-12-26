@@ -43,7 +43,7 @@ static struct Ed {
     bool paused = false, step = false, eject = false, dirty = false, laid = false; std::string snapshot; std::vector<std::string> hist; int hi = -1; char hSearch[96] = "", pSearch[96] = "", aSearch[96] = "", cSearch[96] = "", palette[128] = ""; bool palOpen = false; int palSel = 0; float assetSize = 84; bool sgOpen = false; std::string sgPath; json sg; bool dlgOpen = false; std::string dlgPath, dlgSel; json dlg; bool vsOpen = false; std::string vsPath = "scripts/test_vs.vs.json"; json vs; float sgBase[3] = {.95f, .92f, .86f}, sgAmt = 1, sgRough = .3f;
     bool leave = false; bool autoSave = true; float autoEvery = 120, autoT = 0; bool confirmOpen = false; std::string confirmPath, confirmKind; std::string dir = "levels"; int aFilter = 0, logFilter = 0; int newTemplate = 1; bool navShow = false; bool sculpt = false, sculpting = false; int sculptMode = 0; float brushSize = 6, brushStrength = 4, sculptFlatY = 0; bool scrollLog = true; std::string codePath, code, codeSaved; bool codeOpen = false; bool bpOpen = false, bpLoaded = false;
     /* Project Settings dialog buffers (synced from black.project.json on open) + Preferences + tutorial */
-    bool projOpen = false, prefsOpen = false, tutOpen = false; bool tutOnOpen = false;
+    bool projOpen = false, prefsOpen = false, tutOpen = false, hubOpen = false; bool tutOnOpen = false;
     int theme = 0; /* 0 dark, 1 light: Preferences > Appearance; BLACK_EDITOR_THEME overrides */
     float uiScale = 1.0f; bool gizmo = true;
     bool undoOpen = false, bkOpen = false;

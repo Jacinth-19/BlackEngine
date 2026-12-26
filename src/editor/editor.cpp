@@ -450,7 +450,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders); T(PH_LIGHTBULB "  Lighting", &ed.showLighting); T(PH_FILM_STRIP "  Timeline", &ed.showTimeline); T(PH_GAME_CONTROLLER "  Platform", &ed.showPlatform);
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
-        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Getting started", &ed.tutOpen); }
+        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T("  Getting started", &ed.tutOpen); }
     if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
@@ -748,6 +748,89 @@ static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto d
         if (!capMsg.empty()) textC(DIM, capMsg.c_str());
         if (ImGui::SmallButton("Reset all shortcuts")) { userSettings.keys.clear(); userSettings.save(); capMsg = "All shortcuts reset to defaults."; }
         ImGui::End(); }
+    if (dlg(ed.hubOpen, "Project Hub")) {
+        static std::vector<HubEntry> recents; static bool recInit = false;
+        static std::string scanDir, openAsk, newPath, newName, hubStatus, hubErr;
+        static std::vector<HubFound> found; static bool scanned = false, createArmed = false;
+        if (!recInit) { recents = hubRecents(); recInit = true; }
+        if (scanDir.empty()) scanDir = engineRoot() + "/projects";
+        ImGui::TextUnformatted("Open a project, continue recent work, or start something new.");
+        ImGui::Separator();
+        if (!openAsk.empty()) {
+            if (ed.dirty) {
+                ImGui::TextWrapped("Opening %s starts a new editor. This scene has unsaved changes.", openAsk.c_str());
+                if (ImGui::Button("Save & open in new editor")) { save(world.levelPath); hubRememberProject(openAsk); hubSpawnEditor(openAsk, ""); ed.leave = true; openAsk.clear(); }
+                ImGui::SameLine();
+                if (ImGui::Button("Open without saving")) { hubRememberProject(openAsk); hubSpawnEditor(openAsk, ""); ed.leave = true; openAsk.clear(); }
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel")) openAsk.clear();
+            } else {
+                ImGui::TextWrapped("Opening %s starts a new editor process for that project.", openAsk.c_str());
+                if (ImGui::Button("Open in a new editor")) { hubRememberProject(openAsk); hubSpawnEditor(openAsk, ""); ed.leave = true; openAsk.clear(); }
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel")) openAsk.clear();
+            }
+            ImGui::Separator();
+        }
+        ImGui::TextUnformatted("Recent projects");
+        if (recents.empty()) textC(DIM, "No recent projects yet. Projects you open are remembered here.");
+        else {
+            float bw = ImGui::GetContentRegionAvail().x;
+            for (int i = 0; i < (int)recents.size(); i++) {
+                auto& e = recents[i];
+                ImGui::PushID(i);
+                bool missing = !fs::exists(fs::path(e.path) / "black.project.json");
+                if (missing) ImGui::TextDisabled("%s  (missing)", e.name.c_str());
+                else if (ImGui::Button((e.name + "##rec").c_str(), ImVec2(bw * 0.5f, 0))) openAsk = e.path;
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", hubFmtTime(e.last).c_str());
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Remove")) { recents.erase(recents.begin() + i); hubSaveRecents(recents); ImGui::PopID(); break; }
+                ImGui::TextDisabled("%s", e.path.c_str());
+                ImGui::PopID();
+            }
+        }
+        ImGui::Separator();
+        ImGui::TextUnformatted("Discover projects");
+        ImGui::SetNextItemWidth(340); ImGui::InputTextWithHint("##scandir", "Folder to scan", &scanDir);
+        ImGui::SameLine();
+        if (ImGui::Button("Scan")) { found = hubDiscover(scanDir); scanned = true; }
+        if (scanned) {
+            if (found.empty()) textC(DIM, "No projects found here (a project folder contains black.project.json and content/).");
+            for (int i = 0; i < (int)found.size(); i++) {
+                ImGui::PushID(1000 + i);
+                if (ImGui::SmallButton("Open")) openAsk = found[i].path;
+                ImGui::SameLine(); ImGui::TextUnformatted(found[i].name.c_str());
+                ImGui::SameLine(); ImGui::TextDisabled("%s", found[i].path.c_str());
+                ImGui::PopID();
+            }
+        }
+        ImGui::Separator();
+        ImGui::TextUnformatted("New project");
+        ImGui::SetNextItemWidth(340); ImGui::InputTextWithHint("##newpath", "Project folder (relative = projects/<name>)", &newPath);
+        ImGui::SetNextItemWidth(340); ImGui::InputTextWithHint("##newname", "Project name", &newName);
+        if (!createArmed) {
+            if (ImGui::Button("Create project")) createArmed = true;
+        } else {
+            std::string eff = newPath;
+            if (!eff.empty() && !fs::path(eff).is_absolute()) eff = (fs::path(engineRoot()) / "projects" / eff).string();
+            if (newName.empty() && !eff.empty()) newName = hubBaseNameOf(eff);
+            ImGui::TextWrapped("Create '%s' at %s? Writes black.project.json and a starter level, then opens it.", newName.c_str(), eff.c_str());
+            if (ImGui::Button("Yes, create it")) {
+                createArmed = false;
+                std::string err;
+                if (hubScaffold(eff, newName, err)) {
+                    hubStatus = "Created " + eff; hubErr.clear();
+                    hubRememberProject(eff); recents = hubRecents(); openAsk = eff;
+                } else { hubStatus = err; hubErr = "1"; }
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel")) createArmed = false;
+        }
+        if (!hubStatus.empty()) { if (!hubErr.empty()) ImGui::TextColored(ImVec4(0.9f, .4f, .4f, 1), "%s", hubStatus.c_str()); else ImGui::TextColored(ImVec4(.4f, .85f, .5f, 1), "%s", hubStatus.c_str()); }
+        ImGui::Separator();
+        textC(DIM, "Projects are process-global: opening one starts a fresh editor on its start scene.");
+        ImGui::End(); }
     if (dlg(ed.aboutOpen, "About Black Engine")) { ImGui::PushFont(ui.semi, 40); ImGui::TextUnformatted("B"); ImGui::PopFont(); ImGui::TextUnformatted("Black Engine 1.0"); textC(DIM, "Vulkan PBR renderer, Jolt physics, Lua 5.4, Dear ImGui docking, Phosphor icons.");
         textC(DIM, gpu.gpuName.c_str()); { char b[256]; snprintf(b, sizeof b, "%s %s  ·  %zu scenes  ·  boot scene: %s", project.name.c_str(), project.version.c_str(), project.scenes.size(), project.startLevel.c_str()); textC(DIM, b); }
         textC(DIM, "Player settings live in the main menu (saved/settings.json); project defaults in Project Settings."); ImGui::End(); }
@@ -828,11 +911,11 @@ static void keys() { auto& io = ImGui::GetIO();
     if (act("rename") && cur()) { ed.renaming = cur()->id; snprintf(ed.renameBuf, sizeof ed.renameBuf, "%s", cur()->name.c_str()); }
     if (act("delete") && cur()) removeSel(); }
 static void layout(ImGuiID id, V2 sz) { ed.laid = true; ImGui::DockBuilderRemoveNode(id); ImGui::DockBuilderAddNode(id, ImGuiDockNodeFlags_DockSpace); ImGui::DockBuilderSetNodeSize(id, sz); ImGuiID L, R, B, S, m = id; ImGui::DockBuilderSplitNode(m, ImGuiDir_Left, (ed.layoutVariant == 1 ? 200.f : 251.f) / sz.x, &L, &m); ImGui::DockBuilderSplitNode(m, ImGuiDir_Right, (ed.layoutVariant == 1 ? 240.f : 293.f) / (sz.x - (ed.layoutVariant == 1 ? 200.f : 251.f)), &R, &m); ImGui::DockBuilderSplitNode(m, ImGuiDir_Down, ed.layoutVariant == 1 ? .30f : .375f, &B, &m); ImGui::DockBuilderSplitNode(R, ImGuiDir_Down, ed.layoutVariant == 1 ? .12f : .145f, &S, &R); ImGui::DockBuilderDockWindow("Hierarchy", L); ImGui::DockBuilderDockWindow("Viewport", m); ImGui::DockBuilderDockWindow("Assets", B); ImGui::DockBuilderDockWindow("Console", B); ImGui::DockBuilderDockWindow("Inspector", R); ImGui::DockBuilderDockWindow("Statistics", S); ImGui::DockBuilderFinish(id); }
-void editorInit(GLFWwindow* w, const std::string& level, const std::string& select, bool play) { ed.win = w; prefsLoad(); editorStyle(); aiCfgLoad();
+void editorInit(GLFWwindow* w, const std::string& level, const std::string& select, bool play) { ed.win = w; prefsLoad(); hubRememberProject(projectRoot()); editorStyle(); aiCfgLoad();
     { static std::string iniPath = projectRoot() + "/.blackeditor/imgui.ini"; std::error_code ec; fs::create_directories(fs::path(iniPath).parent_path(), ec); ImGui::GetIO().IniFilename = iniPath.c_str(); if (fs::exists(iniPath, ec)) ed.laid = true; }
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
-        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true;
+        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
     openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
