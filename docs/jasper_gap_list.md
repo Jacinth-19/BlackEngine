@@ -39,9 +39,7 @@ those).
 - ❌ **Built-in version control** — Git + Subversion panels
   (`docs/editor/version-control.md`, `docs/mcp/guide/vcs.md`)
 - ✅ **Scene-view Draw Modes** (Unlit/Albedo/Normals/Roughness/Metallic/AO/
-  Emission/Mipmaps; mesh pass only, Scene tab only) (Batch EQ) —
-  ❌ replaced:
-  Emission/Mipmaps material inspection)
+  Emission/Mipmaps material inspection; mesh pass only, Scene tab only) (Batch EQ)
 - ❌ **Frame Debugger** (named draws per frame)
 - ◐ **Profiler window** — we have Tracy zones + Statistics rows; Jasper's full
   Profiler (GC Alloc per scope/callback, per-object draw attribution) missing
