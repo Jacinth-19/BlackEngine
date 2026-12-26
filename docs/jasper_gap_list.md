@@ -59,7 +59,9 @@ those).
 - ❌ **Loading window**, **Build Report window**
 - ❌ **Project Hub** — full project-creation hub with templates (Getting
   Started tour is a partial equivalent)
-- ❌ **Rebindable shortcuts** (`shortcuts.yaml` catalog; our Shortcuts dialog
+- ✅ **Rebindable shortcuts** — Window > Shortcuts rebinds 25 actions
+  (press-keys capture, conflict detection, per-action reset/clear),
+  persisted to saved/settings.json (Batch EO; YAML catalog ❌)
   is fixed)
 - ❌ **Editor file-picker window** as a dedicated modal (Assets panel covers
   most of it)
