@@ -31,6 +31,7 @@ struct UserSettings {
     float master = .8f, sfx = 1, ui = 1, ambience = 1, music = 1; int gpuPref = 0; /*0 auto(best) 1 integrated 2 discrete; applies on restart*/
     bool effectiveMobile() const;
     bool fullscreen = false; bool loaded = false;
+    std::map<std::string, std::string> keys; /* Batch EO: editor shortcut chords by action id ("Ctrl+Shift+S;Alt+F4"; empty = unbound) */
     void load(); void save() const; void apply() const; void reset();
 };
 extern UserSettings userSettings;

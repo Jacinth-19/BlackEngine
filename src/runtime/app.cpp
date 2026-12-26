@@ -57,9 +57,9 @@ void UserSettings::load() { loaded = true; FILE* f = fopen(settingsPath().c_str(
     shadowSize = j.value("shadowSize", shadowSize); if (shadowSize != 1024 && shadowSize != 2048 && shadowSize != 4096) shadowSize = 2048;
     shadows = j.value("shadows", shadows); taa = j.value("taa", taa); qualityPreset = std::clamp(j.value("qualityPreset", qualityPreset), 0, 2);
     master = clamp01f(j.value("master", master)); sfx = clamp01f(j.value("sfx", sfx)); ui = clamp01f(j.value("ui", ui)); ambience = clamp01f(j.value("ambience", ambience)); music = clamp01f(j.value("music", music));
-    fullscreen = j.value("fullscreen", fullscreen); }
+    fullscreen = j.value("fullscreen", fullscreen); if (j.contains("keys") && j["keys"].is_object()) for (auto& [k, v] : j["keys"].items()) if (v.is_string()) keys[k] = v.get<std::string>(); }
 void UserSettings::save() const { json j; j["scale"] = scale; j["fsr"] = fsr; j["fsrSharp"] = fsrSharp; j["shadowSize"] = shadowSize; j["shadows"] = shadows; j["taa"] = taa; j["qualityPreset"] = qualityPreset;
-    j["fsrV"] = 2; j["gpuPref"] = gpuPref; j["master"] = master; j["sfx"] = sfx; j["ui"] = ui; j["ambience"] = ambience; j["music"] = music; j["fullscreen"] = fullscreen;
+    j["fsrV"] = 2; j["gpuPref"] = gpuPref; j["master"] = master; j["sfx"] = sfx; j["ui"] = ui; j["ambience"] = ambience; j["music"] = music; j["fullscreen"] = fullscreen; j["keys"] = json::object(); for (auto& [k, v] : keys) j["keys"][k] = v;
     saveWriteFileAtomic(settingsPath(), j.dump(2)); }
 void UserSettings::reset() { *this = UserSettings(); loaded = true; }
 bool UserSettings::effectiveMobile() const {
