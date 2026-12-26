@@ -450,7 +450,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T(PH_WRENCH "  Scene Check", &ed.showCheck); T(PH_CUBE "  Mesh Audit", &ed.showAudit); T(PH_SPEAKER_HIGH "  Audio Mixer", &ed.showMixer); T(PH_FLOPPY_DISK "  Saved Data", &ed.showSaved); T(PH_NOTEBOOK "  Localization", &ed.showLoc); T(PH_ROCKET_LAUNCH "  Test Runner", &ed.showTests); T(PH_DEVICE_MOBILE "  Device Profiles", &ed.showDevices); T(PH_BUG "  Crash Reports", &ed.showCrashes); T(PH_SPARKLE "  Post Presets", &ed.showPost); T(PH_STACK "  Systems", &ed.showSystems); T(PH_PAINT_BUCKET "  Shader Library", &ed.showShaders); T(PH_LIGHTBULB "  Lighting", &ed.showLighting); T(PH_FILM_STRIP "  Timeline", &ed.showTimeline); T(PH_GAME_CONTROLLER "  Platform", &ed.showPlatform);
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
-        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T("  Getting started", &ed.tutOpen); }
+        ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T("  Getting started", &ed.tutOpen); }
     if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
@@ -915,7 +915,7 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     { static std::string iniPath = projectRoot() + "/.blackeditor/imgui.ini"; std::error_code ec; fs::create_directories(fs::path(iniPath).parent_path(), ec); ImGui::GetIO().IniFilename = iniPath.c_str(); if (fs::exists(iniPath, ec)) ed.laid = true; }
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
-        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true;
+        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
     openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
@@ -1134,6 +1134,134 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
     if (ImGui::Button("+ Add track (targets selection)")) { Entity* te = cur(); std::string tn = te ? te->name : tle->name; vec3 p0 = te ? te->pos : vec3{};
         json k1 = json::array({0.f, json::array({p0.x, p0.y, p0.z})}); json k2 = json::array({tl->duration, json::array({p0.x, p0.y, p0.z})});
         doc.push_back({{"target", tn}, {"property", "Position"}, {"ease", "Linear"}, {"keys", json::array({k1, k2})}}); dump(); commit(); selTrack = (int)doc.size() - 1; }
+    { // ---- Dopesheet + Reduce keys (Batch ER) ----
+        static bool showDS = false; static int dsKey = -1, dsEaseT = -1, dsEaseK = -1; static bool dsEaseOpen = false;
+        static float dsTol = .01f; static std::string dsMsg;
+        ImGui::Checkbox("Dopesheet", &showDS); ImGui::SameLine();
+        ImGui::SetNextItemWidth(90); ImGui::DragFloat("Reduce tol", &dsTol, .001f, 0, 1, "%.3f"); ImGui::SameLine();
+        if (ImGui::SmallButton("Reduce keys (selected track)")) {
+            dsMsg.clear();
+            if (selTrack >= 0 && selTrack < (int)doc.size()) {
+                auto& tr = doc[selTrack];
+                if (tr.contains("keys") && tr["keys"].is_array() && tr["keys"].size() > 2) {
+                    auto& ka = tr["keys"];
+                    std::sort(ka.begin(), ka.end(), [](const json& a, const json& b) { return a[0].get<float>() < b[0].get<float>(); });
+                    auto comp = [](const json& v, int c) -> float { return v.is_array() ? (c < (int)v.size() && v[c].is_number() ? v[c].get<float>() : 0.f) : (v.is_number() ? v.get<float>() : 0.f); };
+                    bool numVec = ka[0][1].is_number() || ka[0][1].is_array();
+                    int removed = 0;
+                    if (numVec) {
+                        bool again = true;
+                        while (again && ka.size() > 2) { again = false;
+                            for (int k = 1; k < (int)ka.size() - 1; k++) {
+                                float t0 = ka[k-1][0].get<float>(), tk = ka[k][0].get<float>(), t1 = ka[k+1][0].get<float>();
+                                if (t1 - t0 < 1e-6f) continue;
+                                float u = (tk - t0) / (t1 - t0), err = 0;
+                                int nch = ka[k][1].is_array() ? 3 : 1;
+                                for (int c = 0; c < nch; c++) err = std::max(err, std::fabs(comp(ka[k][1], c) - (comp(ka[k-1][1], c) + (comp(ka[k+1][1], c) - comp(ka[k-1][1], c)) * u)));
+                                if (err < dsTol) { ka.erase(ka.begin() + k); removed++; again = true; break; }
+                            }
+                        }
+                    }
+                    dump(); commit();
+                    dsMsg = "Removed " + std::to_string(removed) + " keys";
+                } else dsMsg = "Selected track has <= 2 keys";
+            } else dsMsg = "Select a track first";
+        }
+        if (!dsMsg.empty()) { ImGui::SameLine(); textC(DIM, dsMsg.c_str()); }
+        if (showDS) {
+            const float labW = 170.f, rowH = 22.f, rulH = 18.f;
+            float gw = std::max(ImGui::GetContentRegionAvail().x - labW, 60.f);
+            float gh = rulH + rowH * (float)std::max((int)doc.size(), 1);
+            ImVec2 gp = ImGui::GetCursorScreenPos();
+            ImGui::Dummy({gw + labW, gh});
+            auto* dl = ImGui::GetWindowDrawList();
+            auto X = [&](float t) { return gp.x + labW + gw * (dur > 0 ? std::clamp(t / dur, 0.f, 1.f) : 0.f); };
+            dl->AddRectFilled(gp, {gp.x + labW + gw, gp.y + gh}, C(0x1a1d24), 4);
+            for (int i = 0; i <= 10; i++) { float x = X(dur * i / 10.f); dl->AddLine({x, gp.y}, {x, gp.y + gh}, C(0xffffff, .06f), 1); char tb[32]; snprintf(tb, sizeof tb, "%.1f", dur * i / 10.f); dl->AddText({x - 8, gp.y + 3}, C(0xffffff, .35f), tb); }
+            ImGui::SetCursorScreenPos({gp.x + labW, gp.y}); ImGui::PushID("dsruler");
+            ImGui::InvisibleButton("##dsr", {gw, rulH});
+            if (ImGui::IsItemActive() || (ImGui::IsItemHovered() && ImGui::IsMouseClicked(0))) scrubT = std::clamp((ImGui::GetIO().MousePos.x - gp.x - labW) / gw, 0.f, 1.f) * dur;
+            ImGui::PopID();
+            float phx = X(scrubT); dl->AddLine({phx, gp.y}, {phx, gp.y + gh}, C(0xe8c84a), 1.4f);
+            static int dsDragT = -1;
+            bool anyHovK = false;
+            for (int i = 0; i < (int)doc.size(); i++) {
+                auto& tr = doc[i];
+                float ry = gp.y + rulH + i * rowH;
+                if (i == selTrack) dl->AddRectFilled({gp.x, ry}, {gp.x + labW + gw, ry + rowH}, C(0xffffff, .05f));
+                std::string lab = tr.value("target", "?") + "." + tr.value("property", "?");
+                ImGui::SetCursorScreenPos({gp.x + 4, ry + 3}); ImGui::PushID(4000 + i);
+                if (ImGui::Selectable(lab.c_str(), selTrack == i, 0, {labW - 8, 16})) { selTrack = i; dsKey = -1; }
+                ImGui::PopID();
+                if (!tr.contains("keys") || !tr["keys"].is_array()) continue;
+                auto& ka = tr["keys"];
+                for (int k = 0; k < (int)ka.size(); k++) {
+                    float kt = ka[k][0].get<float>();
+                    ImVec2 kp{X(kt), ry + rowH * .5f};
+                    ImGui::SetCursorScreenPos({kp.x - 7, kp.y - 7}); ImGui::PushID(5000 + i * 100 + k);
+                    ImGui::InvisibleButton("##dsk", {14, 14});
+                    bool hov = ImGui::IsItemHovered(); anyHovK = anyHovK || hov;
+                    if (hov && ImGui::IsMouseClicked(0)) { selTrack = i; dsKey = k; }
+                    if (hov && ImGui::IsMouseClicked(1)) { selTrack = i; dsKey = k; dsEaseT = i; dsEaseK = k; dsEaseOpen = true; }
+                    if (ImGui::IsItemActive()) { dsDragT = i; dsKey = k; ka[k][0] = std::clamp((ImGui::GetIO().MousePos.x - gp.x - labW) / gw, 0.f, 1.f) * dur; edited = true; }
+                    bool sel = (selTrack == i && dsKey == k);
+                    ImVec2 dia[4] = {{kp.x, kp.y - 6}, {kp.x + 6, kp.y}, {kp.x, kp.y + 6}, {kp.x - 6, kp.y}};
+                    dl->AddConvexPolyFilled(dia, 4, (sel || hov) ? C(0xe8c84a) : C(0xdfe6ee));
+                    ImGui::PopID();
+                }
+            }
+            if (dsDragT >= 0 && !ImGui::GetIO().MouseDown[0]) {
+                auto& ka = doc[dsDragT]["keys"];
+                std::sort(ka.begin(), ka.end(), [](const json& a, const json& b) { return a[0].get<float>() < b[0].get<float>(); });
+                dump(); commit(); dsDragT = -1; dsKey = -1;
+            }
+            auto& mio = ImGui::GetIO();
+            if (!anyHovK && ImGui::IsMouseDoubleClicked(0) && mio.MousePos.x >= gp.x + labW && mio.MousePos.x <= gp.x + labW + gw && mio.MousePos.y >= gp.y + rulH && mio.MousePos.y < gp.y + gh) {
+                int ti = (int)((mio.MousePos.y - gp.y - rulH) / rowH);
+                float tt = std::clamp((mio.MousePos.x - gp.x - labW) / gw, 0.f, 1.f) * dur;
+                if (ti >= 0 && ti < (int)doc.size()) {
+                    auto& tr = doc[ti];
+                    if (tr.contains("keys") && tr["keys"].is_array() && !tr["keys"].empty()) {
+                        auto& ka = tr["keys"];
+                        auto comp2 = [](const json& v, int c) -> float { return v.is_array() ? (c < (int)v.size() && v[c].is_number() ? v[c].get<float>() : 0.f) : (v.is_number() ? v.get<float>() : 0.f); };
+                        if (ka[0][1].is_number() || ka[0][1].is_array()) {
+                            int nn = ka.size(), lo = 0, hi = nn - 1;
+                            for (int k = 0; k < nn; k++) { if (ka[k][0].get<float>() <= tt) lo = k; if (ka[k][0].get<float>() >= tt) { hi = k; break; } }
+                            float t0 = ka[lo][0].get<float>(), t1 = ka[hi][0].get<float>();
+                            float u = (t1 - t0 > 1e-6f && hi != lo) ? std::clamp((tt - t0) / (t1 - t0), 0.f, 1.f) : 0.f;
+                            json nv;
+                            if (ka[0][1].is_array()) { nv = json::array(); for (int c = 0; c < 3; c++) nv.push_back(comp2(ka[lo][1], c) + (comp2(ka[hi][1], c) - comp2(ka[lo][1], c)) * u); }
+                            else nv = comp2(ka[lo][1], 0) + (comp2(ka[hi][1], 0) - comp2(ka[lo][1], 0)) * u;
+                            ka.push_back(json::array({tt, nv}));
+                            std::sort(ka.begin(), ka.end(), [](const json& a, const json& b) { return a[0].get<float>() < b[0].get<float>(); });
+                            dump(); commit(); selTrack = ti;
+                        }
+                    }
+                }
+            }
+            if (selTrack >= 0 && dsKey >= 0 && selTrack < (int)doc.size() && doc[selTrack].contains("keys") && dsKey < (int)doc[selTrack]["keys"].size()) {
+                ImGui::Text("Key @ %.2f s", (double)doc[selTrack]["keys"][dsKey][0].get<float>());
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Delete key##ds")) { doc[selTrack]["keys"].erase(doc[selTrack]["keys"].begin() + dsKey); dump(); commit(); dsKey = -1; }
+                ImGui::SameLine(); textC(DIM, "drag = retime - right-click = segment ease - double-click row = add key");
+            } else textC(DIM, "Dopesheet: click a row to select its track - drag diamonds to retime - right-click a key for its segment ease");
+            if (dsEaseOpen) { ImGui::OpenPopup("dsease"); dsEaseOpen = false; }
+            if (ImGui::BeginPopup("dsease")) {
+                ImGui::TextDisabled("Segment ease (into this key)");
+                if (dsEaseT >= 0 && dsEaseT < (int)doc.size() && dsEaseK >= 0 && dsEaseK < (int)doc[dsEaseT]["keys"].size()) {
+                    auto& kk = doc[dsEaseT]["keys"][dsEaseK];
+                    std::string curEz = kk.size() >= 3 && kk[2].is_string() ? kk[2].get<std::string>() : "";
+                    const char* eopts[13] = {"(track default)", "Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack", ""};
+                    for (int ei = 0; eopts[ei][0]; ei++) if (ImGui::Selectable(eopts[ei], (ei == 0 && curEz.empty()) || curEz == eopts[ei])) {
+                        if (ei == 0) { if (kk.size() >= 3) kk.erase(kk.begin() + 2); }
+                        else { if (kk.size() < 3) kk.push_back(nullptr); kk[2] = eopts[ei]; }
+                        dump(); commit(); ImGui::CloseCurrentPopup();
+                    }
+                }
+                ImGui::EndPopup();
+            }
+        }
+    }
     ImGui::Separator();
     if (selTrack >= 0 && selTrack < (int)doc.size()) { auto& tr = doc[selTrack];
         auto textField = [&](const char* label, const char* id, std::string& cur) { char buf[160]; snprintf(buf, sizeof buf, "%s", cur.c_str()); ImGui::Text("%s", label); ImGui::SameLine(110); ImGui::SetNextItemWidth(200); bool ch = ImGui::InputText(id, buf, sizeof buf); if (ch) { cur = buf; dump(); } return ch && ImGui::IsItemDeactivatedAfterEdit(); };
@@ -1284,7 +1412,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
-    if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; renderer.begin(); world.submit(true); overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }

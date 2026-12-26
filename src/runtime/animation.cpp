@@ -24,6 +24,23 @@ static quat basis(vec3 z, vec3 up) { z = normalize(z); vec3 x = normalize(cross(
 // it). Root translation is scaled by the hips-height ratio. Results are
 // cached per (source model, target model, bone map).
 static std::string normBone(const std::string& s) { std::string r; size_t p = s.rfind(':'); std::string b = p == std::string::npos ? s : s.substr(p + 1); for (char c : b) { if (c == '_' || c == '-' || c == ' ') continue; r.push_back((char)std::tolower((unsigned char)c)); } return r; }
+// Batch ER: authored pose files ({"Joint": {"q": [x,y,z,w]}}) blended over the
+// sampled clip pose by joint name, resolved against the current model.
+static void poseLoad(CAnimator& a, const Model& m) {
+    if (a.poseLoaded == a.pose && a.poseModel == &m) return;
+    a.poseLoaded = a.pose; a.poseModel = &m; a.poseCache.clear();
+    if (a.pose.empty()) return;
+    json j = json::parse(readText(a.pose), nullptr, false);
+    if (!j.is_object()) return;
+    for (auto& [name, v] : j.items()) {
+        if (!v.is_object() || !v.contains("q") || !v["q"].is_array() || v["q"].size() != 4) continue;
+        int idx = m.joint(name);
+        if (idx < 0) continue;
+        quat q((float)v["q"][0], (float)v["q"][1], (float)v["q"][2], (float)v["q"][3]);
+        if (sqrtf(q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w) < 1e-6f) continue;
+        a.poseCache.push_back({idx, normalize(q)});
+    }
+}
 static float restY(const Model& m, int j) { return (j >= 0 && (size_t)j < m.joints.size()) ? restWorld(m, j).pos().y : 0; }
 static std::vector<Clip> buildRetargeted(const Model& src, const Model& dst, const json& boneMap) {
     int ns = (int)src.joints.size(), nd = (int)dst.joints.size();
@@ -269,6 +286,7 @@ void World::animate(Entity& e, float dt) {
     float tw = 0; for (auto& x : stv) if (x.w > .001f) { vec3 r; tw += x.w; sample(x.c, x.t, [&](size_t j, quat v) { float sgn = q[j].x * v.x + q[j].y * v.y + q[j].z * v.z + q[j].w * v.w < 0 ? -1.f : 1.f; q[j] = {q[j].x + v.x * sgn * x.w, q[j].y + v.y * sgn * x.w, q[j].z + v.z * sgn * x.w, q[j].w + v.w * sgn * x.w}; }, r); root += vec3(r.x, r.y, travel && x.c == ci ? r.z : 0) * x.w; } for (size_t j = 0; j < n; j++) { a.local[j] = normalize(q[j]); a.pos[j] = {m->joints[j].t[0], m->joints[j].t[1], m->joints[j].t[2]}; } if (mmdb && a.mmBlend < 1 && a.mmPrev.size() == n) { a.mmBlend = std::min(1.f, a.mmBlend + dt / .18f); float k = a.mmBlend * a.mmBlend * (3 - 2 * a.mmBlend); for (size_t j = 0; j < n; j++) a.local[j] = nlerp(a.mmPrev[j], a.local[j], k); }
     if (a.actT >= 0) { int c = clipOf(a.action); if (c < 0) a.actT = -1; else { a.actT += dt; float d = clips[c].duration, w = clamp01(a.actT * 5) * clamp01((d - a.actT) * 5); if (a.actT >= d) a.actT = -1; else { vec3 r; std::vector<char> up(n); int sp1 = J("Spine1"); sample(c, a.actT / d, [&](size_t j, quat v) { int p = m->joints[j].parent; up[j] = (int)j == sp1 || (p >= 0 && up[p]); if (up[j]) a.local[j] = nlerp(a.local[j], v, w); }, r); } } }
     int hips = J("Hips"); a.pos[hips] += root; a.landK = damp(a.landK, 0, 9, dt); a.pos[hips].y -= a.landK * .16f; Rig R(*m, a); R.fk();
+    if (!a.pose.empty() && a.poseW > 0.001f) { poseLoad(a, *m); if (!a.poseCache.empty()) { for (auto& [j, pq] : a.poseCache) a.local[j] = normalize(nlerp(a.local[j], pq, a.poseW)); R.fk(); } }
     if (std::fabs(ang) > .01f) { quat y = axisAngle({0, 1, 0}, ang * (1 - a.airW)); R.rot(hips, y); quat b = axisAngle({0, 1, 0}, -ang * (1 - a.airW) / 3); for (auto x : {"Spine", "Spine1", "Spine2"}) R.rot(J(x), b); }
     if ((a.pushT -= dt) < 0) a.pushF = a.pushF * std::exp(-8 * dt); if (length(a.pushF) > .05f || length(a.lean) > 1e-4f) { vec3 f = xfDir(inverse(e.world), a.pushF); f.y = 0; float l = length(f), k = std::min(.4f, l * .004f); vec3 t = l > 1e-4f ? f * (k / l) : vec3(); a.lean = a.lean + (t - a.lean) * std::min(1.f, dt * 6); float g = length(a.lean); if (g > 1e-4f) { quat q = axisAngle(normalize(cross({0, 1, 0}, a.lean)), g / 3); for (auto x : {"Spine", "Spine1", "Spine2"}) R.rot(J(x), q); } }
     if (s > .1f && a.aimW < .5f) R.rot(J("Spine"), axisAngle({1, 0, 0}, .05f * wr)); a.aimW = damp(a.aimW, a.aimT, 16, dt); a.kick = damp(a.kick, 0, 14, dt); float aw = a.aimW;

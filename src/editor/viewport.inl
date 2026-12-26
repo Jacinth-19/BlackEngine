@@ -29,11 +29,175 @@ void viewport(float dt) {
     bool giz = gizmo(o, s); if (hov && ImGui::IsMouseClicked(0) && !giz && !io.KeyAlt) { int id = iconHit ? iconHit : world.pick(c.p, mouseRay()).ent; if (!io.KeyCtrl) ed.sel.clear(); if (id) { ed.sel.push_back(id); ed.scrollTo = id; for (auto p = world.get(world.get(id)->parent); p; p = world.get(p->parent)) p->open = true; } } if (ed.sculpt && hov && !io.KeyAlt) { Entity* te = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te = e2; if (te) { auto tc = te->get<CTerrain>(); auto hit = world.pick(c.p, mouseRay()); bool down = ImGui::IsMouseDown(0) && !giz && hit.hit && hit.ent == te->id; if (down) { vec3 lp = xfPoint(inverse(te->world), hit.p); if (!ed.sculpting) { ed.sculpting = true; ed.sculptFlatY = terrainHeightAt(*tc, lp.x, lp.z); } terrainBrush(*tc, lp.x, lp.z, ed.brushSize, ed.sculptMode, ed.brushStrength * dt, io.KeyShift, ed.sculptFlatY); terrainEnsure(*te, true); } else if (ed.sculpting) { ed.sculpting = false; terrainEncode(*tc); terrainEnsure(*te, true); if (te->get<CBody>()) { world.removeBody(*te); world.addBody(*te); } commit(); } } }
     d->PopClipRect(); toolbar(o); axisGizmo({o.x + s.x - 48, o.y + 48}); bool h1, h2, h3; roundBtn("pan", PH_ARROWS_OUT_CARDINAL, {o.x + s.x - 48, o.y + 108}, h1); if (h1) c.p += c.r() * (-io.MouseDelta.x * .01f) + c.u() * (io.MouseDelta.y * .01f); tip("Drag to pan"); roundBtn("zoom", PH_MAGNIFYING_GLASS, {o.x + s.x - 48, o.y + 141}, h2); if (h2) c.p += c.f() * (-io.MouseDelta.y * .03f); tip("Drag to zoom"); if (roundBtn("keys", PH_KEYBOARD, {o.x + s.x - 48, o.y + 174}, h3)) ed.keysOpen = !ed.keysOpen; tip("Shortcuts"); if (world.playing) d->AddText({o.x + 10, o.y + s.y - 22}, GREEN, "Flying around a running game. F8 returns to the player."); ImGui::End();
 }
+// ---- Pose editor (Batch ER): pose-to-pose authoring over a skeletal model ----
+// Base pose = rest pose or a clip frame; per-joint Euler edits preview live in
+// the viewport (the real instance is hidden while posing), and Save writes only
+// edited joints to content/poses/<name>.pose.json, which the Animator's Pose
+// field blends at runtime (animation.cpp poseLoad).
+struct PoseSession {
+    int entId = -1;
+    std::vector<quat> base;
+    std::vector<vec3> euler;
+    std::vector<char> dirty;
+    int selJoint = -1, clipIdx = 0, baseMode = 0;
+    float frameF = 0;
+    std::string filter, poseName, status, statusErr;
+    std::vector<std::string> poseFiles;
+    bool poseScanned = false;
+    int poseSel = -1;
+};
+static PoseSession poseS;
+static Entity* poseTarget() {
+    if (!ed.showPose || world.playing) return nullptr;
+    Entity* e = cur();
+    if (!e || !e->get<CModel>()) e = nullptr;
+    if (!e) for (auto& x : world.ents) if (auto cm = x->get<CModel>()) { auto* g = renderer.model(cm->path); if (g && !g->joints.empty()) { e = x.get(); break; } }
+    if (!e) return nullptr;
+    auto* g = renderer.model(e->get<CModel>()->path);
+    return (g && !g->joints.empty()) ? e : nullptr;
+}
+static void poseLoadBase(Model* g) {
+    int nj = (int)g->joints.size();
+    poseS.base.assign(nj, quat());
+    const Clip* clip = nullptr;
+    int fr = 0;
+    if (poseS.baseMode == 1 && !g->clips.empty()) {
+        poseS.clipIdx = std::clamp(poseS.clipIdx, 0, (int)g->clips.size() - 1);
+        clip = &g->clips[poseS.clipIdx];
+        fr = std::clamp((int)std::lround(poseS.frameF), 0, (int)clip->frames - 1);
+    }
+    for (int j = 0; j < nj; j++) {
+        quat q;
+        if (clip && (size_t)(fr * nj + j) < clip->q.size()) q = clip->q[fr * nj + j];
+        else q = quat(g->joints[j].q[0], g->joints[j].q[1], g->joints[j].q[2], g->joints[j].q[3]);
+        float l2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        poseS.base[j] = l2 > 1e-8f ? normalize(q) : quat();
+    }
+    poseS.euler.assign(nj, {});
+    poseS.dirty.assign(nj, 0);
+    for (int j = 0; j < nj; j++) poseS.euler[j] = matEuler(trs({0, 0, 0}, poseS.base[j], {1, 1, 1}));
+}
+static void poseWin() {
+    if (!ed.showPose) return;
+    ImGui::SetNextWindowSize({430, 580}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_BONE "  Pose editor###pose", &ed.showPose)) { ImGui::End(); return; }
+    Entity* e = poseTarget();
+    if (!e) { textC(DIM, "Select an entity with a skeletal Model (CModel), or open a scene that has one."); ImGui::End(); return; }
+    auto* cm = e->get<CModel>();
+    Model* g = renderer.model(cm->path);
+    int nj = (int)g->joints.size();
+    if (poseS.entId != e->id || (int)poseS.base.size() != nj) {
+        poseS.entId = e->id; poseS.clipIdx = 0; poseS.frameF = 0; poseS.baseMode = 0; poseS.selJoint = -1; poseS.status.clear(); poseS.statusErr.clear();
+        poseLoadBase(g);
+    }
+    char hb[256]; snprintf(hb, sizeof hb, "%s  ·  %s  ·  %d joints", e->name.c_str(), cm->path.c_str(), nj); textC(TXT, hb);
+    { const char* bm[] = {"Rest pose", "Clip frame"}; ImGui::SetNextItemWidth(150); if (ImGui::Combo("Base pose", &poseS.baseMode, bm, 2)) poseLoadBase(g); }
+    if (poseS.baseMode == 1) {
+        if (!g->clips.empty()) {
+            poseS.clipIdx = std::clamp(poseS.clipIdx, 0, (int)g->clips.size() - 1);
+            ImGui::SetNextItemWidth(220);
+            if (ImGui::BeginCombo("Clip", g->clips[poseS.clipIdx].name.c_str())) { for (int i = 0; i < (int)g->clips.size(); i++) if (ImGui::Selectable(g->clips[i].name.c_str(), i == poseS.clipIdx)) { poseS.clipIdx = i; poseS.frameF = 0; poseLoadBase(g); } ImGui::EndPopup(); }
+            float mf = (float)std::max(0, (int)g->clips[poseS.clipIdx].frames - 1);
+            ImGui::SetNextItemWidth(220);
+            if (ImGui::DragFloat("Frame", &poseS.frameF, 1, 0, mf, "%.0f")) poseLoadBase(g);
+        } else textC(DIM, "Model has no clips - rest pose only.");
+    }
+    ImGui::SetNextItemWidth(230); ImGui::InputTextWithHint("##jfilter", "Filter joints...", &poseS.filter); ImGui::SameLine(); textC(DIM, "changing base resets edits");
+    ImGui::BeginChild("pjoints", {0, 170}, true);
+    for (int j = 0; j < nj; j++) {
+        const std::string& nm = g->joints[j].name;
+        if (!poseS.filter.empty() && nm.find(poseS.filter) == std::string::npos) continue;
+        int depth = 0; for (int p = g->joints[j].parent; p >= 0; p = g->joints[p].parent) depth++;
+        std::string lab = std::string(depth * 2, ' ') + nm + (poseS.dirty[j] ? " *" : "");
+        if (ImGui::Selectable(lab.c_str(), poseS.selJoint == j)) poseS.selJoint = j;
+    }
+    ImGui::EndChild();
+    if (poseS.selJoint >= 0 && poseS.selJoint < nj) {
+        int j = poseS.selJoint;
+        char jb[160]; snprintf(jb, sizeof jb, "Joint: %s%s", g->joints[j].name, poseS.dirty[j] ? " *" : ""); textC(TXT, jb);
+        vec3 eu = poseS.euler[j];
+        if (ImGui::DragFloat3("Rotation (deg XYZ)", &eu.x, .5f, -180, 180, "%.1f")) { poseS.euler[j] = eu; poseS.dirty[j] = 1; }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset joint")) { poseS.euler[j] = matEuler(trs({0, 0, 0}, poseS.base[j], {1, 1, 1})); poseS.dirty[j] = 0; }
+    } else textC(DIM, "Pick a joint, then rotate it. The pose previews live in the viewport.");
+    if (ImGui::SmallButton("Reset all edits")) { for (int j = 0; j < nj; j++) { poseS.euler[j] = matEuler(trs({0, 0, 0}, poseS.base[j], {1, 1, 1})); poseS.dirty[j] = 0; } }
+    ImGui::Separator();
+    textC(TXT, "Pose library (content/poses/)");
+    ImGui::SetNextItemWidth(210); ImGui::InputTextWithHint("##poname", "Pose name", &poseS.poseName);
+    ImGui::SameLine();
+    if (ImGui::Button("Save pose")) {
+        std::string nm = poseS.poseName;
+        for (char& c : nm) if (c == '/' || c == '\\') c = '_';
+        if (nm.empty()) { poseS.status = "Name the pose first."; poseS.statusErr = "1"; }
+        else {
+            json pj = json::object();
+            int cnt = 0;
+            for (int j = 0; j < nj; j++) if (poseS.dirty[j]) { quat q = normalize(fromEuler(poseS.euler[j])); pj[g->joints[j].name] = {{"q", {q.x, q.y, q.z, q.w}}}; cnt++; }
+            std::error_code ec; fs::create_directories(projectRoot() + "/content/poses", ec);
+            std::string path = projectRoot() + "/content/poses/" + nm + ".pose.json";
+            if (bpWriteAbs(path, pj.dump(2))) { poseS.status = "Saved " + nm + ".pose.json (" + std::to_string(cnt) + " joints)"; poseS.statusErr.clear(); poseS.poseScanned = false; }
+            else { poseS.status = "Could not write " + path; poseS.statusErr = "1"; }
+        }
+    }
+    if (!poseS.poseScanned) {
+        poseS.poseFiles.clear(); poseS.poseSel = -1;
+        std::error_code ec;
+        for (auto& de : fs::directory_iterator(projectRoot() + "/content/poses", ec)) { std::string fn = de.path().filename().string(); if (ends(fn, ".pose.json")) poseS.poseFiles.push_back(fn); }
+        std::sort(poseS.poseFiles.begin(), poseS.poseFiles.end());
+        poseS.poseScanned = true;
+    }
+    if (!poseS.poseFiles.empty()) {
+        poseS.poseSel = std::clamp(poseS.poseSel, 0, (int)poseS.poseFiles.size() - 1);
+        ImGui::SetNextItemWidth(230);
+        if (ImGui::BeginCombo("##poselist", poseS.poseFiles[poseS.poseSel].c_str())) { for (int i = 0; i < (int)poseS.poseFiles.size(); i++) if (ImGui::Selectable(poseS.poseFiles[i].c_str(), i == poseS.poseSel)) poseS.poseSel = i; ImGui::EndPopup(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Load pose")) {
+            json pj = json::parse(bpReadAbs(projectRoot() + "/content/poses/" + poseS.poseFiles[poseS.poseSel]), nullptr, false);
+            int cnt = 0;
+            if (pj.is_object()) for (auto& [name, v] : pj.items()) {
+                int idx = g->joint(name);
+                if (idx < 0 || !v.is_object() || !v.contains("q") || v["q"].size() != 4) continue;
+                quat q((float)v["q"][0], (float)v["q"][1], (float)v["q"][2], (float)v["q"][3]);
+                poseS.euler[idx] = matEuler(trs({0, 0, 0}, normalize(q), {1, 1, 1})); poseS.dirty[idx] = 1; cnt++;
+            }
+            poseS.status = "Loaded " + std::to_string(cnt) + " joints from " + poseS.poseFiles[poseS.poseSel]; poseS.statusErr = cnt ? "" : "1";
+        }
+    }
+    if (!poseS.status.empty()) { if (!poseS.statusErr.empty()) ImGui::TextColored(ImVec4(.9f, .4f, .4f, 1), "%s", poseS.status.c_str()); else ImGui::TextColored(ImVec4(.4f, .85f, .5f, 1), "%s", poseS.status.c_str()); }
+    ImGui::Separator();
+    textC(DIM, "Saved poses play via the Animator's Pose (json) + Pose weight fields. Pose edits are session-only (not undoable, not saved into the level).");
+    ImGui::End();
+}
+static void posePreviewSubmit() {
+    Entity* e = poseTarget();
+    if (!e || poseS.entId != e->id) return;
+    auto* cm = e->get<CModel>();
+    Model* g = renderer.model(cm->path);
+    if (!g) return;
+    int nj = (int)g->joints.size();
+    if ((int)poseS.base.size() != nj || (int)poseS.euler.size() != nj) return;
+    std::vector<quat> G(nj);
+    std::vector<vec3> P(nj);
+    std::vector<mat4> pal(nj);
+    for (int j = 0; j < nj; j++) {
+        quat lq = poseS.dirty[j] ? normalize(fromEuler(poseS.euler[j])) : poseS.base[j];
+        vec3 lt{g->joints[j].t[0], g->joints[j].t[1], g->joints[j].t[2]};
+        int p = g->joints[j].parent;
+        if (p < 0) { G[j] = lq; P[j] = lt; } else { G[j] = normalize(G[p] * lq); P[j] = P[p] + rotate(G[p], lt); }
+        mat4 ib; memcpy(ib.m, g->joints[j].ibm, 64);
+        pal[j] = trs(P[j], G[j], {1, 1, 1}) * ib;
+    }
+    InstanceData i; i.model = e->world; i.tint = vec4(cm->tint, 1); i.misc = {(float)renderer.joints(pal), 0, e->flash, 0};
+    if (auto* a = e->get<CAnimator>()) i.misc.y = a->blink;
+    vec3 c = xfPoint(e->world, g->mesh.center);
+    float ms = std::max({length(e->world.col(0)), length(e->world.col(1)), length(e->world.col(2))});
+    for (size_t s = 0; s < g->mesh.subs.size(); s++) renderer.draw(&g->mesh, (int)s, &g->mats[g->mesh.subs[s].mat], i, cm->shadows, c, g->mesh.radius * ms);
+}
 static void outline(Entity& x) { if (x.get<CMesh>() || x.get<CModel>()) { vec3 lo, hi; world.bounds(x, lo, hi); renderer.box(x.world, lo, hi, rgba(.85f, .87f, .9f, .75f)); }
     if (auto ch = x.get<CCharacter>()) for (int k = 0; k < 24; k++) { float a = k * PI / 12, b = a + PI / 12; for (float y : {0.f, ch->height}) { auto P = [&](float t) { return x.world.pos() + vec3(std::cos(t) * ch->radius, y, std::sin(t) * ch->radius); }; renderer.line(P(a), P(b), rgba(.95f, .48f, .36f, .9f), true); } }
     if (auto l = x.get<CLight>()) for (int ax = 0; ax < 3; ax++) for (int k = 0; k < 48; k++) { auto P = [&](int j) { float a = j * PI / 24; vec3 v; v[ax] = std::cos(a) * l->radius; v[(ax + 1) % 3] = std::sin(a) * l->radius; return x.world.pos() + v; }; renderer.line(P(k), P(k + 1), rgba(.95f, .78f, .4f, .35f)); }
     if (auto cm = x.get<CCamera>()) { float f = std::tan(cm->fov * DEG * .5f); uint32_t c = rgba(.75f, .5f, .95f, .9f); vec3 q[4]; for (int k = 0; k < 4; k++) { q[k] = xfPoint(x.world, {(k == 0 || k == 3 ? -1 : 1) * f * 1.6f, (k < 2 ? 1 : -1) * f, 1}); renderer.line(x.world.pos(), q[k], c); } for (int k = 0; k < 4; k++) renderer.line(q[k], q[(k + 1) % 4], c); } for (int k : x.kids) if (auto c = world.get(k)) outline(*c); }
-void overlayLines() { if (world.playing && !ed.eject) return; for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
+void overlayLines() { if (world.playing && !ed.eject) return; posePreviewSubmit(); for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
     for (auto& e : world.ents) if (e->get<CPath>()) { auto s = splineOf(*e); if (s.p.size() < 2) continue; vec3 prev = s.pointAt(0); for (int i = 1; i <= 48; i++) { vec3 cur = s.pointAt(i / 48.f); renderer.streak(prev, cur, .025f, vec3(.2f, .85f, .75f), 1); prev = cur; } for (auto& pt : s.p) renderer.streak(pt + vec3(-.09f, 0, 0), pt + vec3(.09f, 0, 0), .03f, vec3(1, .7f, .3f), 1); } if (ed.grid) { vec3 c{std::round(ed.cam.p.x), .002f, std::round(ed.cam.p.z)}; int R = std::clamp(int(ed.cam.p.y * 3) + 24, 24, 180); for (int i = -R; i <= R; i++) { float fd = 1.f - std::pow(std::fabs((float)i) / R, 2.f) * .85f; bool M = std::fmod(std::fabs(c.x + i), 10.f) < .1f, N = std::fmod(std::fabs(c.z + i), 10.f) < .1f; renderer.line({c.x + i, .002f, c.z - R}, {c.x + i, .002f, c.z + R}, rgba(1, 1, 1, (M ? .17f : .055f) * fd)); renderer.line({c.x - R, .002f, c.z + i}, {c.x + R, .002f, c.z + i}, rgba(1, 1, 1, (N ? .17f : .055f) * fd)); } } if (ed.wire) for (int id : ed.sel) if (auto e = world.get(id)) outline(*e);
     if (ed.wire) { static MaterialGpu hullMat; static bool hullOk = false; if (!hullOk) { MaterialPush p; p.base = {1, .52f, .16f, 1}; p.shading = 5; hullMat = renderer.material("", "", "", p); hullOk = true; }
         for (int id : ed.sel) if (auto e = world.get(id)) { vec3 lo, hi; world.bounds(*e, lo, hi); float hw = std::clamp(length(hi - lo) * .02f, .008f, .2f);
