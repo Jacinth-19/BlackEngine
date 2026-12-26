@@ -18,12 +18,24 @@ those).
 
 ## 1. Editor windows & tools
 
-- ❌ **Animation window** — dopesheet editing with key tangents, recording
+- ◐ **Animation window** — dopesheet editing with key tangents, recording
   Scene/Inspector edits to keys, Reduce Keys dialog (timeline window +
   curve graph shipped — Batch N + animation curve UI `bbdd786`; we have an
-  Animator *graph* editor, no clip editor)
-- ❌ **Pose editor** — pose-to-pose humanoid authoring (drag hands/feet with IK,
-  onion skin, feel presets); pose *runtime* exists, editor does not
+  Animator *graph* editor, no clip editor). **Batch ER:** Timeline window
+  gained a dopesheet (per-track key diamonds on a scrub ruler — drag to
+  retime, double-click to insert an interpolated key, right-click a segment
+  for its ease/tangent, delete row) and **Reduce Keys** (tolerance-based
+  removal of redundant interior keys per track). Still no standalone clip
+  editor: keys live on Timeline tracks / Animator graphs, clips are cooked.
+- ◐ **Pose editor** — pose-to-pose humanoid authoring (drag hands/feet with IK,
+  onion skin, feel presets); pose *runtime* exists, editor does not.
+  **Batch ER:** Pose editor window targets the selected skeletal entity
+  (joint tree, per-joint Euler XYZ drags from rest pose or current clip
+  frame, live FK preview in Scene view), saves/loads
+  `content/poses/*.pose.json` (dirty joints only); runtime `CAnimator`
+  **Pose (json)** + **Pose weight** nlerp-blends the authored pose over the
+  sampled clip pose by joint name. Missing vs Jasper: IK hand/foot dragging,
+  onion skin, feel presets.
 - ❌ **Avatar window / Humanoid Convert dialog** (cook-time retarget exists)
 - ❌ **Terrain editors** — sculpt brushes, foliage painter, terrain generate,
   quality/clipmap panels (terrain *runtime* exists)
