@@ -323,9 +323,27 @@ static void voxelPaint3D(bool hov, bool giz) {
     voxS.lastCell[0] = tc[0]; voxS.lastCell[1] = tc[1]; voxS.lastCell[2] = tc[2]; voxS.hasLast = true;
     if (voxelSet(*v, tc[0], tc[1], tc[2], voxS.mat)) { voxS.dirtyStroke = true; voxelEnsure(*ve, true); }
 }
-void overlayLines() { if (world.playing && !ed.eject) return; posePreviewSubmit();
+
+// ---- Particle/VFX designer session (Batch EV): module-stack editing over
+// the fx graph JSON (resolved by fxResolve at runtime).
+struct FxModEd { bool on = true; float a = 0, b = 0; };
+struct FxSess {
+    int entId = -1; std::string graph; bool live = false;
+    FxModEd emitter{true, 24, 0}, velocity{true, 2.2f, 1}, lifetime{true, .8f, 0}, sizem{true, .06f, 0}, gravitym{true, 3, 0}, burst{false, 0, 40};
+    bool colorOn = true; vec3 color{1, .75f, .35f};
+    char pathBuf[128] = "";
+};
+static FxSess fxS;
+static Entity* selVfxEnt() {
+    Entity* t = nullptr;
+    for (int id : ed.sel) if (auto e = world.get(id); e && e->get<CVfx>()) t = e;
+    if (!t) for (auto& e : world.ents) if (e->get<CVfx>()) { t = e.get(); break; }
+    return t;
+}
+void overlayLines() { if (ed.showParticles && fxS.live && !world.playing) world.fxUpdate(std::min(ImGui::GetIO().DeltaTime, .05f)); if (world.playing && !ed.eject) return; posePreviewSubmit();
     if (brushRingOn) if (auto* te = world.get(brushRingEnt)) if (auto* tc = te->get<CTerrain>()) { vec3 prev; vec3 rc{brushRingErase ? 1.f : 1.f, brushRingErase ? .4f : .85f, .3f}; for (int i = 0; i <= 48; i++) { float a = i * PI / 24; vec3 lp{brushRingC.x + std::cos(a) * brushRingR, 0, brushRingC.z + std::sin(a) * brushRingR}; lp.y = terrainHeightAt(*tc, lp.x, lp.z) + .07f; vec3 wp = xfPoint(te->world, lp); if (i) renderer.streak(prev, wp, .035f, rc, 1); prev = wp; } }
     if (voxS.hoverValid) if (auto* ve = world.get(voxS.hoverEnt)) if (auto* vc = ve->get<CVoxel>()) { vec3 mn{-vc->gx * vc->cell * .5f + voxS.hoverCell[0] * vc->cell, voxS.hoverCell[1] * vc->cell, -vc->gz * vc->cell * .5f + voxS.hoverCell[2] * vc->cell}; vec3 mx = mn + vec3(vc->cell); uint32_t hcol = rgba(1.f, voxS.mat == 0 ? .35f : .9f, .35f, 1); auto P = [&](int i2) { return xfPoint(ve->world, {(i2 & 1) ? mx.x : mn.x, (i2 & 2) ? mx.y : mn.y, (i2 & 4) ? mx.z : mn.z}); }; const int E12[12][2] = {{0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3}, {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}}; for (auto& e2 : E12) renderer.line(P(e2[0]), P(e2[1]), hcol); }
+    if (ed.showParticles) if (auto* ve2 = selVfxEnt()) if (auto* fx2 = ve2->get<CVfx>()) { json fj2 = json::parse(readText(fx2->graph), nullptr, false); if (!fj2.is_object()) fj2 = json::object(); FxParams P2 = fxResolve(*fx2, fj2); vec3 o2 = ve2->world.pos(); uint32_t gc = rgba(P2.color.x, P2.color.y, P2.color.z, 1); float hgt = std::min(P2.speed * P2.life * .8f, 6.f); renderer.line(o2, o2 + vec3(0, hgt, 0), gc, true); for (int k = 0; k < 4; k++) { float an = k * 1.5708f + .785f; renderer.line(o2, o2 + vec3(std::cos(an) * P2.spread * hgt * .7f, hgt, std::sin(an) * P2.spread * hgt * .7f), gc, true); } float rr = std::max(P2.size * 8, .2f); for (int k = 0; k < 16; k++) { float a1 = k * .3927f, a2 = a1 + .3927f; renderer.line(o2 + vec3(std::cos(a1) * rr, 0, std::sin(a1) * rr), o2 + vec3(std::cos(a2) * rr, 0, std::sin(a2) * rr), gc, true); } float gl = std::clamp(std::fabs(P2.gravity) * .35f, 0.f, 3.f); if (gl > .01f) renderer.line(o2, o2 + vec3(0, P2.gravity >= 0 ? -gl : gl, 0), P2.gravity >= 0 ? rgba(1, .5f, .25f, 1) : rgba(.4f, .8f, 1, 1), true); }
     for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
     for (auto& e : world.ents) if (e->get<CPath>()) { auto s = splineOf(*e); if (s.p.size() < 2) continue; vec3 prev = s.pointAt(0); for (int i = 1; i <= 48; i++) { vec3 cur = s.pointAt(i / 48.f); renderer.streak(prev, cur, .025f, vec3(.2f, .85f, .75f), 1); prev = cur; } for (auto& pt : s.p) renderer.streak(pt + vec3(-.09f, 0, 0), pt + vec3(.09f, 0, 0), .03f, vec3(1, .7f, .3f), 1); } if (ed.grid) { vec3 c{std::round(ed.cam.p.x), .002f, std::round(ed.cam.p.z)}; int R = std::clamp(int(ed.cam.p.y * 3) + 24, 24, 180); for (int i = -R; i <= R; i++) { float fd = 1.f - std::pow(std::fabs((float)i) / R, 2.f) * .85f; bool M = std::fmod(std::fabs(c.x + i), 10.f) < .1f, N = std::fmod(std::fabs(c.z + i), 10.f) < .1f; renderer.line({c.x + i, .002f, c.z - R}, {c.x + i, .002f, c.z + R}, rgba(1, 1, 1, (M ? .17f : .055f) * fd)); renderer.line({c.x - R, .002f, c.z + i}, {c.x + R, .002f, c.z + i}, rgba(1, 1, 1, (N ? .17f : .055f) * fd)); } } if (ed.wire) for (int id : ed.sel) if (auto e = world.get(id)) outline(*e);
     if (ed.wire) { static MaterialGpu hullMat; static bool hullOk = false; if (!hullOk) { MaterialPush p; p.base = {1, .52f, .16f, 1}; p.shading = 5; hullMat = renderer.material("", "", "", p); hullOk = true; }

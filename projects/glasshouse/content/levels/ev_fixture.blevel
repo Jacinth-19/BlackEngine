@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "EmberFX",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [0, 0.5, 0],
+   "rot": [0, 0, 0],
+   "scale": [1, 1, 1],
+   "components": {
+    "Mesh": {},
+    "VFX Emitter": {
+     "Graph": "fx/ember.json",
+     "Rate (per s)": 2,
+     "Speed (m/s)": 0.4,
+     "Life (s)": 0.5,
+     "Size (m)": 0.03,
+     "Spread": 0.2,
+     "Gravity": 5,
+     "Burst every (s)": 0,
+     "Color": [0.2, 0.4, 1.0]
+    }
+   }
+  },
+  {
+   "id": 2,
+   "name": "Camera",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [2.8, 2.4, -5.2],
+   "rot": [16, -28, 0],
+   "scale": [1, 1, 1],
+   "components": {
+    "Camera": {}
+   }
+  }
+ ]
+}

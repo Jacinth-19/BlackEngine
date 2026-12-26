@@ -289,8 +289,7 @@ void World::update(float dt) { BK_ZONE("World update"); frameDt = dt;
             else { vec3 tp = na->useTargetEntity ? (find(na->targetName) ? find(na->targetName)->world.col(3) : na->tgt) : na->tgt; navAgentTarget(na->agentId, tp); vec3 ap = navAgentPos(na->agentId); e->pos = {ap.x, ap.y, ap.z}; } }
         script->update(dt, rawDt); navUpdate(dt); audioUpdate(dt); platformUpdate(dt); saveUpdate(dt); analyticsUpdate(dt); for (auto& e : ents) if (auto v = e->get<CVideo>(); v && e->visible && !e->dead) { videoEnsure(*v); if (v->vp) { v->vp->setLoop(v->loop); v->vp->update(dt); } } spriteAnimUpdate(*this, dt); { View cv; if (camera(cv, 1.6f)) { vec3 cf{-cv.view.col(2).x, -cv.view.col(2).y, -cv.view.col(2).z}; audioSetListener(cv.cam, cf, vec3(0, 1, 0)); } } double t1 = now(); jointUpdate(*this); ragdollUpdate(*this, dt); phys->step(*this, dt); if (phys2d) phys2d->step(*this, dt); ragdollSync(*this); jointSync(*this); if (script) script->fixedTick(); updateTransforms(); double t2 = now(); for (auto& e : ents) if (e->get<CAnimator>() && !e->dead && e->visible) animate(*e, dt); updateTransforms(); double t3 = now(); for (auto& e : ents) if (!e->dead && e->visible && !e->pcomps.empty()) pluginCompUpdate(*e, dt); script->late(dt); purge(); netUpdate(dt); applyTimelines(dt); updateTransforms(); indicatorUpdate(); double t4 = now(); applySky(dt); stats.script = float((t1 - t0 + t4 - t3) * 1000); stats.phys = float((t2 - t1) * 1000); stats.anim = float((t3 - t2) * 1000);
     for (auto& e : ents) e->flash = std::max(0.f, e->flash - dt * 6);
-    for (auto& p : parts) { p.life -= dt; p.v.y -= p.g * dt; p.v = p.v * std::exp(-1.6f * dt); p.p += p.v * dt; if (p.p.y < .02f && p.g > 0) { p.p.y = .02f; p.v.y *= -.35f; } } parts.erase(std::remove_if(parts.begin(), parts.end(), [](auto& p) { return p.life <= 0; }), parts.end()); for (auto& t : tracers) t.life -= dt; tracers.erase(std::remove_if(tracers.begin(), tracers.end(), [](auto& p) { return p.life <= 0; }), tracers.end()); for (auto& t : flashes) t.life -= dt; flashes.erase(std::remove_if(flashes.begin(), flashes.end(), [](auto& p) { return p.life <= 0; }), flashes.end());
-    for (auto& e : ents) if (auto fx = e->get<CVfx>(); fx && e->visible && !e->dead) { static std::map<std::string, json> fcache; auto fi = fcache.find(fx->graph); if (fi == fcache.end()) { json fj = json::parse(readText(fx->graph), nullptr, false); fi = fcache.emplace(fx->graph, fj.is_object() ? fj : json::object()).first; } const json& fj = fi->second; float rate = fj.value("rate", fx->rate), spd = fj.value("speed", fx->speed), lif = fj.value("life", fx->life), siz = fj.value("size", fx->size), spr = fj.value("spread", fx->spread), grv = fj.value("gravity", fx->gravity); vec3 col = fx->color; if (fj.contains("color") && fj["color"].is_array() && fj["color"].size() == 3) col = vec3(fj["color"][0].get<float>(), fj["color"][1].get<float>(), fj["color"][2].get<float>()); fx->acc += rate * dt; int n = int(fx->acc); fx->acc -= n; if (n > 0) burst(e->world.pos(), vec3(0, 1, 0), n, col, spd, lif, siz, spr, grv); if (fx->burstEvery > 0) { fx->burstT += dt; if (fx->burstT >= fx->burstEvery) { fx->burstT = 0; burst(e->world.pos(), vec3(0, 1, 0), 40, col, spd * 2.2f, lif * 1.4f, siz * 1.6f, spr, grv); } } }
+    fxUpdate(dt);
     for (size_t i = 0; i < shards.size();) { shards[i].life -= dt; if (shards[i].life <= 0) { phys->remove(shards[i].body); shards[i] = shards.back(); shards.pop_back(); } else i++; } stats.shards = (int)shards.size(); stats.particles = (int)parts.size(); if (!pendingLevel.empty()) { std::string l = pendingLevel; pendingLevel.clear(); stop(); if (load(l)) play(); } int pls = saveTakePendingLoad(); if (pls >= 0) { stop(); if (saveLoadSlotNow(pls)) play(); }
 }
 void World::indicatorUpdate() {
@@ -440,6 +439,46 @@ void World::submit(bool editor) {
         for (auto& p : parts) { float k = p.life / p.max; renderer.sprite(p.p, p.size * (.4f + .6f * k), p.c, k); } for (auto& t : tracers) { float k = t.life / t.max; renderer.streak(t.a, t.b, t.w * k, t.c, k); } for (auto& f : flashes) renderer.light(f.p, f.r, f.c * (f.life / f.max)); (void)editor; giScene(*this); if (navDebugOn()) navDrawDebug();
 }
 static float rnd() { return rand() / float(RAND_MAX); }
+FxParams fxResolve(const CVfx& fx, const json& fj) {
+    FxParams P{fx.rate, fx.speed, fx.life, fx.size, fx.spread, fx.gravity, fx.burstEvery, fx.color, 40};
+    if (!fj.is_object()) return P;
+    P.rate = fj.value("rate", P.rate); P.speed = fj.value("speed", P.speed); P.life = fj.value("life", P.life);
+    P.size = fj.value("size", P.size); P.spread = fj.value("spread", P.spread); P.gravity = fj.value("gravity", P.gravity);
+    if (fj.contains("color") && fj["color"].is_array() && fj["color"].size() == 3) P.color = vec3(fj["color"][0].get<float>(), fj["color"][1].get<float>(), fj["color"][2].get<float>());
+    if (fj.contains("modules") && fj["modules"].is_array()) for (auto& m : fj["modules"]) {
+        if (!m.is_object() || !m.value("enabled", true)) continue;
+        std::string t = m.value("type", "");
+        if (t == "emitter") P.rate = m.value("rate", P.rate);
+        else if (t == "velocity") { P.speed = m.value("speed", P.speed); P.spread = m.value("spread", P.spread); }
+        else if (t == "lifetime") P.life = m.value("life", P.life);
+        else if (t == "size") P.size = m.value("size", P.size);
+        else if (t == "gravity") P.gravity = m.value("gravity", P.gravity);
+        else if (t == "color" && m.contains("color") && m["color"].is_array() && m["color"].size() == 3) P.color = vec3(m["color"][0].get<float>(), m["color"][1].get<float>(), m["color"][2].get<float>());
+        else if (t == "burst") { P.burstEvery = m.value("every", P.burstEvery); P.burstCount = m.value("count", P.burstCount); }
+    }
+    return P;
+}
+void World::fxUpdate(float dt) {
+    for (auto& p : parts) { p.life -= dt; p.v.y -= p.g * dt; p.v = p.v * std::exp(-1.6f * dt); p.p += p.v * dt; if (p.p.y < .02f && p.g > 0) { p.p.y = .02f; p.v.y *= -.35f; } }
+    parts.erase(std::remove_if(parts.begin(), parts.end(), [](auto& p) { return p.life <= 0; }), parts.end());
+    for (auto& t : tracers) t.life -= dt; tracers.erase(std::remove_if(tracers.begin(), tracers.end(), [](auto& t) { return t.life <= 0; }), tracers.end());
+    for (auto& t : flashes) t.life -= dt; flashes.erase(std::remove_if(flashes.begin(), flashes.end(), [](auto& t) { return t.life <= 0; }), flashes.end());
+    for (auto& e : ents) if (auto fx = e->get<CVfx>(); fx && e->visible && !e->dead) {
+        json fj = json::object();
+        if (!fx->graph.empty()) {
+            std::error_code ec; auto ft = std::filesystem::last_write_time(vfs().projectDir + "/" + fx->graph, ec);
+            int64_t mt = ec ? 0 : (int64_t)ft.time_since_epoch().count();
+            auto ci = fxCache.find(fx->graph);
+            if (ci == fxCache.end() || ci->second.second != mt) { json pj = json::parse(readText(fx->graph), nullptr, false); fj = pj.is_object() ? pj : json::object(); fxCache[fx->graph] = {fj, mt}; }
+            else fj = ci->second.first;
+        }
+        FxParams P = fxResolve(*fx, fj); 
+        fx->acc += P.rate * dt; int n = int(fx->acc); fx->acc -= n;
+        if (n > 0) burst(e->world.pos(), vec3(0, 1, 0), n, P.color, P.speed, P.life, P.size, P.spread, P.gravity);
+        if (P.burstEvery > 0) { fx->burstT += dt; if (fx->burstT >= P.burstEvery) { fx->burstT = 0; burst(e->world.pos(), vec3(0, 1, 0), P.burstCount, P.color, P.speed * 2.2f, P.life * 1.4f, P.size * 1.6f, P.spread, P.gravity); } }
+    }
+    stats.particles = (int)parts.size();
+}
 void World::burst(vec3 p, vec3 d, int n, vec3 c, float sp, float life, float size, float spread, float g) { for (int i = 0; i < n && parts.size() < 1500; i++) { vec3 r = normalize(vec3(rnd() - .5f, rnd() - .5f, rnd() - .5f)); vec3 v = length(d) > .01f ? normalize(normalize(d) + r * spread) : r; float l = life * (.5f + rnd() * .5f); parts.push_back({p, v * (sp * (.3f + .7f * rnd())), c, l, l, size * (.5f + rnd() * .5f), g}); } }
 void World::tracer(vec3 a, vec3 b, vec3 c, float l, float w) { tracers.push_back({a, b, c, l, l, w}); } void World::flashLight(vec3 p, vec3 c, float r, float l) { flashes.push_back({p, c, r, l, l}); }
 RayHit World::pick(vec3 o, vec3 d) { RayHit best; best.t = 1e9f; std::function<void(Entity&)> rec = [&](Entity& e) { if (!e.visible || e.isTemplate) return; if (e.get<CMesh>() || e.get<CModel>() || e.get<CCloth>() || e.get<CLight>() || e.get<CCamera>()) { vec3 lo, hi; bounds(e, lo, hi); mat4 inv = inverse(e.world); vec3 a = xfPoint(inv, o), b = xfDir(inv, d); float t0 = 0, t1 = 1e9f; bool ok = true; for (int i = 0; i < 3 && ok; i++) { if (hi[i] - lo[i] < .01f) { lo[i] -= .01f; hi[i] += .01f; } if (std::fabs(b[i]) < 1e-8f) ok = a[i] >= lo[i] && a[i] <= hi[i]; else { float x = (lo[i] - a[i]) / b[i], y = (hi[i] - a[i]) / b[i]; if (x > y) std::swap(x, y); t0 = std::max(t0, x); t1 = std::min(t1, y); ok = t0 <= t1; } } if (ok && t0 > 0 && t0 < best.t) { best.hit = true; best.t = t0; best.ent = e.id; best.p = o + d * t0; } } for (int k : e.kids) if (auto c = get(k)) rec(*c); }; for (auto& e : ents) if (!get(e->parent)) rec(*e); return best; }
