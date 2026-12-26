@@ -70,7 +70,11 @@ those).
 - ❌ **Texture Synthesis window/CLI** — extend/tileable/inpaint from examples
   with matching normal/roughness/height maps (CLI texture generation exists)
 - ❌ **Noise Graph editor window** (noise textures exist in runtime/tools)
-- ❌ **Skinning weight painter** (skinning runtime exists)
+- ✅ **Skinning weight painter** (skinning runtime exists) — **Batch EW:**
+  models retain CPU vertices; strokes paint one bone's influence (add/erase/
+  set-full, radius falloff, renormalized) in bind pose with a heat overlay
+  (blue→red) and brush ring, persisting to `<model>.weights.json` sidecars
+  (base64 j/w per vertex) that the runtime applies at load.
 - ❌ **Title Designer** — metal/bevel/glow/lens-flare title art baked to textures
 - ❌ **Built-in version control** — Git + Subversion panels
   (`docs/editor/version-control.md`, `docs/mcp/guide/vcs.md`)
