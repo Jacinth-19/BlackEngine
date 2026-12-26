@@ -38,7 +38,9 @@ those).
 - ❌ **Title Designer** — metal/bevel/glow/lens-flare title art baked to textures
 - ❌ **Built-in version control** — Git + Subversion panels
   (`docs/editor/version-control.md`, `docs/mcp/guide/vcs.md`)
-- ❌ **Scene-view Draw Modes** (Unlit/Albedo/Normals/Roughness/Metallic/AO/
+- ✅ **Scene-view Draw Modes** (Unlit/Albedo/Normals/Roughness/Metallic/AO/
+  Emission/Mipmaps; mesh pass only, Scene tab only) (Batch EQ) —
+  ❌ replaced:
   Emission/Mipmaps material inspection)
 - ❌ **Frame Debugger** (named draws per frame)
 - ◐ **Profiler window** — we have Tracy zones + Statistics rows; Jasper's full
@@ -282,7 +284,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS. Re-run after AI: 13/13 PASS. Re-run after AJ: 13/13 PASS. Re-run after EO: 13/13 PASS. Re-run after EP: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS. Re-run after AI: 13/13 PASS. Re-run after AJ: 13/13 PASS. Re-run after EO: 13/13 PASS. Re-run after EP: 13/13 PASS. Re-run after EQ: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -383,6 +385,9 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   recents in `~/.blackeditor.json`, folder discovery scan, new-project
   scaffold (black.project.json + starter level); opening a project
   spawns a fresh editor process on its start scene.
+- **EQ** — Scene-view draw modes (Unlit/Albedo/Normals/Roughness/
+  Metallic/AO/Emission/Mipmaps) via `F.dbg` frame uniform + mesh.frag
+  branch, editor Scene tab only, combo in viewport view popup.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
