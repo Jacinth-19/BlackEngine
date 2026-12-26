@@ -10,6 +10,7 @@
 #include "runtime/spline.h"
 #include "runtime/vsdbg.h"
 #include "runtime/terrain.h"
+#include "runtime/voxel.h"
 #include "core/phosphor.h"
 #include "runtime/plugins.h"
 #include "runtime/navmesh.h"
@@ -93,6 +94,15 @@ static CTilemap* tmEnt(lua_State* L) { Entity* e = E(L); return e ? &e->add<CTil
 static CTilemap* tmFind(lua_State* L) { Entity* e = E(L); if (!e) return nullptr; auto* t = e->get<CTilemap>(); if (t) tilemapEnsure(*t); return t; }
 static bool tmIn(const CTilemap* t, int cx, int cy) { return t && cx >= 0 && cy >= 0 && cx < t->gridW && cy < t->gridH; }
 static void tmResize(CTilemap* t) { if (t->gridW > 0 && t->gridH > 0 && (int)t->tiles.size() != t->gridW * t->gridH) t->tiles.resize((size_t)t->gridW * t->gridH, 0); }
+static CVoxel* vxEnt(lua_State* L) { Entity* e = E(L); return e ? &e->add<CVoxel>() : nullptr; }
+static CVoxel* vxFind(lua_State* L) { Entity* e = E(L); return e ? e->get<CVoxel>() : nullptr; }
+static void vxRebuild(lua_State* L) { Entity* e = E(L); if (!e) return; voxelRebuild(*e); if (e->get<CBody>()) { world.removeBody(*e); world.addBody(*e); } }
+F(vx_get) { auto* v = vxFind(L); if (!v || !voxelData(*v)) { lua_pushnil(L); return 1; } int m = voxelAt(*v, I(L, 2), I(L, 3), I(L, 4)); if (m < 0) lua_pushnil(L); else lua_pushinteger(L, m); return 1; }
+F(vx_set) { auto* v = vxEnt(L); if (!v) return B(L, false); voxelData(*v); bool ok = voxelSet(*v, I(L, 2), I(L, 3), I(L, 4), I(L, 5)); if (ok) vxRebuild(L); return B(L, ok); }
+F(vx_dig) { auto* v = vxEnt(L); if (!v) return B(L, false); voxelData(*v); bool ok = voxelSet(*v, I(L, 2), I(L, 3), I(L, 4), 0); if (ok) vxRebuild(L); return B(L, ok); }
+F(vx_count) { auto* v = vxFind(L); if (!v || !voxelData(*v)) { lua_pushinteger(L, 0); return 1; } lua_pushinteger(L, voxelSolids(*v)); return 1; }
+F(vx_size) { auto* v = vxFind(L); if (!v) { lua_pushinteger(L, 0); lua_pushinteger(L, 0); lua_pushinteger(L, 0); return 3; } lua_pushinteger(L, v->gx); lua_pushinteger(L, v->gy); lua_pushinteger(L, v->gz); return 3; }
+F(vx_fill) { auto* v = vxEnt(L); if (!v) return B(L, false); voxelData(*v); int m = I(L, 2); for (auto& c : v->vox) c = (uint8_t)std::clamp(m, 0, 255); vxRebuild(L); return B(L, true); }
 F(tm_get) { auto* t = tmFind(L); int cx = I(L, 2), cy = I(L, 3); if (!tmIn(t, cx, cy)) { lua_pushnil(L); return 1; } size_t i = (size_t)cy * t->gridW + cx; lua_pushinteger(L, (lua_Integer)(uint32_t)t->tiles[i]); return 1; }
 F(tm_set) { auto* t = tmEnt(L); if (!t) return B(L, false); int cx = I(L, 2), cy = I(L, 3); if (t->gridW <= 0 || t->gridH <= 0) { t->gridW = std::max(cx + 1, 1); t->gridH = std::max(cy + 1, 1); } tmResize(t); if (!tmIn(t, cx, cy)) return B(L, false); t->tiles[(size_t)cy * t->gridW + cx] = (int)(int32_t)(uint32_t)luaL_optinteger(L, 4, 0); return B(L, true); }
 F(tm_size) { auto* t = tmFind(L); if (!t) { lua_pushnil(L); return 1; } lua_pushinteger(L, t->gridW); lua_pushinteger(L, t->gridH); return 2; }
@@ -653,6 +663,7 @@ lib("video", {{"play", vd_play}, {"pause", vd_pause}, {"stop", vd_stop}, {"seek"
     lib("analytics", {{"track", an_track}, {"flush", an_flush}, {"pending", an_pending}, {"enabled", an_enabled}});
     lib("spline", {{"length", sp_length}, {"point", sp_point}, {"tangent", sp_tangent}, {"at", sp_at}, {"tangentAt", sp_tangentat}});
     lib("vsdbg", {{"decide", vs_decide}, {"log", vs_log}, {"setBreak", vs_setbreak}, {"isBreak", vs_isbreak}, {"breakMode", vs_breakmode}, {"step", vs_step}, {"trace", vs_trace}, {"clear", vs_clear}, {"reset", vs_reset}});
+    lib("voxel", {{"get", vx_get}, {"set", vx_set}, {"dig", vx_dig}, {"count", vx_count}, {"size", vx_size}, {"fill", vx_fill}});
     lua_newtable(L); lua_setglobal(L, "Time");
     luaL_dostring(L, "Time.deltaTime=0; Time.unscaledDeltaTime=0; Time.fixedDeltaTime=1/60; Time.time=0; Time.unscaledTime=0; Time.timeSinceLevelLoad=0; Time.frameCount=0; Time.timeScale=1");
     { lua_newtable(L); lua_pushcfunction(L, h_stop); lua_setfield(L, -2, "stop"); int meth = luaL_ref(L, LUA_REGISTRYINDEX);

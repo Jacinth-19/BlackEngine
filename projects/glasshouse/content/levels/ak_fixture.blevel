@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "VoxVol",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Mesh": {},
+    "Voxel Volume": {
+     "Grid X": 32,
+     "Grid Y": 24,
+     "Grid Z": 32,
+     "Cell size (m)": 1,
+     "Seed": 11,
+     "Surface relief (cells)": 6,
+     "Cave amount": 0.55,
+     "Collision": true
+    },
+    "Rigid Body": {},
+    "Script": {
+     "Path": "scripts/ak_probe.lua",
+     "Enabled": true
+    }
+   },
+   "children": []
+  },
+  {
+   "id": 2,
+   "name": "Camera",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": false,
+   "pos": [
+    0,
+    30,
+    -42
+   ],
+   "rot": [
+    24,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Camera": {
+     "Field of view": 60,
+     "Near": 0.08,
+     "Far": 600
+    }
+   },
+   "children": []
+  }
+ ]
+}

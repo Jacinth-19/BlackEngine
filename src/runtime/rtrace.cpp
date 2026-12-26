@@ -3,6 +3,7 @@
 // promoted here so GI, AO and Lua queries share one implementation).
 #include "runtime/rtrace.h"
 #include "runtime/terrain.h"
+#include "runtime/voxel.h"
 #include "runtime/world.h"
 #include "runtime/renderer.h"
 #include <cmath>
@@ -140,7 +141,7 @@ bool rtBuild(World& w, RtScene& s) {
         bool hasSlot = false;
         auto useSlot = [&]() { if (!hasSlot) { slot = (uint32_t)s.slotEntity.size(); s.slotEntity.push_back(e.id); hasSlot = true; } return slot; };
         if (auto m = e.get<CMesh>()) {
-            if (e.get<CTerrain>()) terrainEnsure(e);
+            if (e.get<CTerrain>()) terrainEnsure(e); if (e.get<CVoxel>()) voxelEnsure(e);
             if (m->gen) put(e.world, m->gen->mesh.cpuP, m->gen->mesh.cpuI, useSlot());
             else { auto* g = renderer.shape(m->shape); if (g) put(e.world, g->cpuP, g->cpuI, useSlot()); }
         }

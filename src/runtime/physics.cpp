@@ -1,5 +1,6 @@
 #include "runtime/world.h"
 #include "runtime/terrain.h"
+#include "runtime/voxel.h"
 #include "runtime/physics.h"
 #include "runtime/cloth.h"
 #include <Jolt/Physics/Collision/ManifoldBetweenTwoFaces.h>
@@ -27,14 +28,15 @@ static ShapeRefC pcgShape(Entity& e, CBody& b, vec3 s) {
 }
 // Imported models: their own triangles when they stand still, their convex hull when they move. Null: use a box.
 static ShapeRefC terrainShape(Entity& e, CBody& b, vec3 s) {
-    auto t = e.get<CTerrain>(); if (!t || !t->collision || b.box) return nullptr;
-    terrainEnsure(e);
+    auto t = e.get<CTerrain>(); auto vx = e.get<CVoxel>();
+    if (((!t || !t->collision) && (!vx || !vx->collision)) || b.box) return nullptr;
+    terrainEnsure(e); voxelEnsure(e);
     auto m = e.get<CMesh>(); if (!m || !m->gen || m->gen->col.p.empty()) return nullptr;
     auto& col = m->gen->col;
     if (b.type == 0) { VertexList v; IndexedTriangleList tr; for (auto& q : col.p) v.push_back(Float3(q.x * s.x, q.y * s.y, q.z * s.z)); for (size_t i = 0; i + 2 < col.f.size(); i += 3) tr.push_back(IndexedTriangle(col.f[i], col.f[i + 1], col.f[i + 2], 0)); auto r = MeshShapeSettings(v, tr).Create(); if (r.IsValid()) return r.Get(); LOGW("[terrain] collision mesh failed"); return nullptr; }
     Array<Vec3> v; for (auto& q : col.p) v.push_back(J3(q * s)); ConvexHullShapeSettings hs(v, .01f); auto r = hs.Create(); return r.IsValid() ? r.Get() : nullptr;
 }
-static ShapeRefC modelShape(Entity& e, CBody& b, vec3 s) { if (e.get<CPCG>()) return pcgShape(e, b, s); if (e.get<CTerrain>()) return terrainShape(e, b, s);
+static ShapeRefC modelShape(Entity& e, CBody& b, vec3 s) { if (e.get<CPCG>()) return pcgShape(e, b, s); if (e.get<CTerrain>() || e.get<CVoxel>()) return terrainShape(e, b, s);
     auto m = e.get<CModel>(); if (!m || b.box) return nullptr; static std::map<std::string, ShapeRefC> cache; char k[320]; snprintf(k, sizeof k, "%s %d %.4f %.4f %.4f", m->path.c_str(), b.type == 0, s.x, s.y, s.z); if (auto it = cache.find(k); it != cache.end()) return it->second; auto& out = cache[k]; std::vector<vec3> p; std::vector<uint32_t> f; if (!modelTriangles(m->path, p, f)) return nullptr;
     if (b.type == 0) { VertexList v; IndexedTriangleList t; for (auto& q : p) v.push_back(Float3(q.x * s.x, q.y * s.y, q.z * s.z)); for (size_t i = 0; i < f.size(); i += 3) t.push_back(IndexedTriangle(f[i], f[i + 1], f[i + 2], 0)); auto r = MeshShapeSettings(v, t).Create(); if (r.IsValid()) out = r.Get(); else LOGW("collision: %s keeps its box, %s", m->path.c_str(), r.GetError().c_str()); }
     else { Array<Vec3> v; for (auto& q : p) v.push_back(J3(q * s)); ConvexHullShapeSettings hs(v, .01f); hs.mHullTolerance = .004f; auto r = hs.Create(); if (r.IsValid()) out = r.Get(); else LOGW("collision: %s keeps its box, %s", m->path.c_str(), r.GetError().c_str()); } return out;
