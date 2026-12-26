@@ -69,9 +69,13 @@ those).
 
 ## 2. Animation
 
-- ❌ **Vertex Animation (VAT)** — bake-to-texture crowds on GPU: runtime,
-  baker window, `bake-vat` CLI all missing
-- ❌ **GPU crowd instancing** (rides on VAT)
+- ✅ **Vertex Animation (VAT)** — runtime bake of a clip into texture
+  crowds: CVatCrowd skins the clip once on CPU (same FK path as the
+  animator), caches `<model>.vat<clip>_<fps>.bin` beside the model,
+  renders instanced via vat.vert with per-instance phase/speed
+  (Batch AJ). Baker window / `bake-vat` CLI ❌ (runtime bake instead)
+- ✅ **GPU crowd instancing** — VAT Crowd component: count/seeded
+  disc placement, yaw/scale/tint jitter, shadow casting (Batch AJ)
 - ❌ **Lattice deformers** (FFD cages: bend/squash/twist/wobble in Scene view)
 - ❌ **Avatar Masks** (`.mask` files: humanoid body-part + bone-path masks on
   Animator layers; layers/weights exist, masks don't)
@@ -274,7 +278,7 @@ jobs/threads rows · Assets scroll-wheel item sizing.
 ## 14. Partials closed (Batches A–V, Dec 2026)
 
 Every ◐ above was closed in the "fix all partials" sequence; full CI
-re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS. Re-run after AI: 13/13 PASS.
+re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after Batch V: 13/13 PASS. Re-run after animation curve UI: 13/13 PASS. Re-run after Batch W: 13/13 PASS. Re-run after AA+AB+AC: 13/13 PASS. Re-run after AD: 13/13 PASS. Re-run after AE: 13/13 PASS (golden re-recorded). Re-run after AF: 13/13 PASS (golden re-recorded). Re-run after AG: 13/13 PASS. Re-run after AH: 13/13 PASS. Re-run after AI: 13/13 PASS. Re-run after AJ: 13/13 PASS.
 
 - **A** (`33e6891`) — MonoBehaviour lifecycle parity, coroutine `wait*`
   family, PlayerPrefs layer, tweens/easing, Time + Timer + Invoke.
@@ -365,6 +369,9 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   modules cached by name; persistent on-disk pipeline cache in
   `~/.cache/blackengine/` (BLACK_PIPE_SYNC / BLACK_PIPE_CACHE env
   kill-switches).
+- **AJ** (`a715dd0`) — VAT crowds: `CVatCrowd` + runtime clip bake
+  (RGBA32F positions + octahedral normal/tangent, disk-cached),
+  `vat.vert` instanced fetch pipeline with shadows, LOD0-pinned.
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
