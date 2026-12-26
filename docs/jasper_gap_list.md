@@ -52,9 +52,10 @@ those).
   under a Foliage folder). Terrain generate = seed/resolution/height-scale
   in the inspector (pre-existing). Still open: clipmap LOD, quality/clipmap
   panels, true grass-blade rendering.
-- ◐ **Voxel editor + runtime** — voxel volumes, slice view (`docs/voxels.md`).
-  **Batch AK:** voxel *runtime* shipped (§4 below). Slice view / painting
-  editor is Batch EU.
+- ✅ **Voxel editor + runtime** — voxel volumes, slice view (`docs/voxels.md`).
+  **Batch AK:** voxel runtime (§4). **Batch EU:** Voxel Editor window —
+  slice-view grid painting (X/Y/Z axes, material swatches) + 3D surface
+  painting with hover cell highlight.
 - ❌ **Particle Effect designer** + module rows + Scene-view overlay (runtime
   bursts/sparks exist, no designer window)
 - ❌ **Visual Effect Designer** (graph-based VFX authoring)
@@ -166,11 +167,11 @@ those).
 - ◐ **Terrain sculpting/clipmap LOD/grass+tree painting** (runtime terrain +
   height import exist). Sculpt brushes + foliage (tree/prop) painting shipped
   (Batch ET, see §1); clipmap LOD and grass-blade rendering still missing.
-- ◐ **Voxel volumes** (caves/digging) — **Batch AK:** `CVoxel` component
+- ✅ **Voxel volumes** (caves/digging) — **Batch AK:** `CVoxel` component
   (material-per-cell grid, seeded fbm surface + 3D-noise caves, base64
   persistence), face-culled meshing into the terrain-style GenMesh path
   (render/collision/raycast/GI all work), Lua `voxel.get/set/dig/count/size/fill`
-  with body rebuild on edit. Editor (slice view, paint) is Batch EU.
+  with body rebuild on edit. **Batch EU:** slice-view + 3D painting editor.
 - ◐ **Navigation crowds** — navmesh + NPC steering exist; Jasper's crowd
   simulation + grid A* presentation missing
 - (Present: splines for roads/walls/rivers, PCG buildings/layouts — ours go
