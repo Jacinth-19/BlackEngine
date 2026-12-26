@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/orm/brick_wall_001_orm.png",
+  "sourceSize": 577126,
+  "sourceFnv1a": "33758421c8b2969f",
+  "output": "brick_wall_001_orm.btex"
+}

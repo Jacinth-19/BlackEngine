@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "content/textures/neon_bar.png",
+  "sourceSize": 48160,
+  "sourceFnv1a": "4fd901cc546a5778",
+  "output": "neon_bar_col.btex"
+}

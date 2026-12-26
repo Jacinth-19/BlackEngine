@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/dark_wood_nor_gl_1k.jpg",
+  "sourceSize": 344338,
+  "sourceFnv1a": "5f3245c1fa050180",
+  "output": "dark_wood_nrm.btex"
+}

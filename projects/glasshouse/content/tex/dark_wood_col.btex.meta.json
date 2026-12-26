@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/dark_wood_diff_1k.jpg",
+  "sourceSize": 754754,
+  "sourceFnv1a": "60f720d2092ed2e6",
+  "output": "dark_wood_col.btex"
+}

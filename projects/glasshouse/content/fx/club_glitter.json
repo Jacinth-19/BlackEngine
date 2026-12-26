@@ -1,0 +1,12 @@
+{ "rate": 90, "speed": 0.25, "life": 3.2, "size": 0.045, "spread": 0.6, "gravity": 1.1,
+  "color": [1.0, 0.8, 0.45],
+  "modules": [
+    { "type": "emitter",  "enabled": true,  "rate": 90 },
+    { "type": "velocity", "enabled": true,  "speed": 0.25, "spread": 0.6 },
+    { "type": "lifetime", "enabled": true,  "life": 3.2 },
+    { "type": "size",     "enabled": true,  "size": 0.045 },
+    { "type": "gravity",  "enabled": true,  "gravity": 1.1 },
+    { "type": "color",    "enabled": true,  "color": [1.0, 0.8, 0.45] },
+    { "type": "burst",    "enabled": false, "every": 3.0, "count": 30 }
+  ]
+}

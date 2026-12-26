@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/orm/dark_wood_orm.png",
+  "sourceSize": 755527,
+  "sourceFnv1a": "99403c378629fd17",
+  "output": "dark_wood_orm.btex"
+}

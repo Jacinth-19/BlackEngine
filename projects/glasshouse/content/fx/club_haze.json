@@ -1,0 +1,56 @@
+{
+ "rate": 6,
+ "speed": 0.35,
+ "life": 7.0,
+ "size": 2.4,
+ "spread": 0.8,
+ "gravity": -0.05,
+ "color": [
+  0.16,
+  0.13,
+  0.3
+ ],
+ "modules": [
+  {
+   "type": "emitter",
+   "enabled": true,
+   "rate": 6
+  },
+  {
+   "type": "velocity",
+   "enabled": true,
+   "speed": 0.35,
+   "spread": 0.8
+  },
+  {
+   "type": "lifetime",
+   "enabled": true,
+   "life": 7.0
+  },
+  {
+   "type": "size",
+   "enabled": true,
+   "size": 2.4
+  },
+  {
+   "type": "gravity",
+   "enabled": true,
+   "gravity": -0.05
+  },
+  {
+   "type": "color",
+   "enabled": true,
+   "color": [
+    0.16,
+    0.13,
+    0.3
+   ]
+  },
+  {
+   "type": "burst",
+   "enabled": false,
+   "every": 3.0,
+   "count": 30
+  }
+ ]
+}

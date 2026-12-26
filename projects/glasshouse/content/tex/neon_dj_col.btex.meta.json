@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "content/textures/neon_dj.png",
+  "sourceSize": 78399,
+  "sourceFnv1a": "5aa1d6dacbf8602b",
+  "output": "neon_dj_col.btex"
+}

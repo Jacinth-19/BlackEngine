@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/orm/marble_01_orm.png",
+  "sourceSize": 264983,
+  "sourceFnv1a": "300b6ce6dcfcffd",
+  "output": "marble_01_orm.btex"
+}

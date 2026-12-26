@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/brick_wall_001_diffuse_1k.jpg",
+  "sourceSize": 574381,
+  "sourceFnv1a": "968f1ea6b4dd92c9",
+  "output": "brick_wall_001_col.btex"
+}

@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph/marble_01_diff_1k.jpg",
+  "sourceSize": 305029,
+  "sourceFnv1a": "560c2727210e9b6e",
+  "output": "marble_01_col.btex"
+}
