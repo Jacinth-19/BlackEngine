@@ -43,7 +43,7 @@ static struct Ed {
     bool paused = false, step = false, eject = false, dirty = false, laid = false; std::string snapshot; std::vector<std::string> hist; int hi = -1; char hSearch[96] = "", pSearch[96] = "", aSearch[96] = "", cSearch[96] = "", palette[128] = ""; bool palOpen = false; int palSel = 0; float assetSize = 84; bool sgOpen = false; std::string sgPath; json sg; bool dlgOpen = false; std::string dlgPath, dlgSel; json dlg; bool vsOpen = false; std::string vsPath = "scripts/test_vs.vs.json"; json vs; float sgBase[3] = {.95f, .92f, .86f}, sgAmt = 1, sgRough = .3f;
     bool leave = false; bool autoSave = true; float autoEvery = 120, autoT = 0; bool confirmOpen = false; std::string confirmPath, confirmKind; std::string dir = "levels"; int aFilter = 0, logFilter = 0; int newTemplate = 1; bool navShow = false; bool sculpt = false, sculpting = false; int sculptMode = 0; float brushSize = 6, brushStrength = 4, sculptFlatY = 0; bool scrollLog = true; std::string codePath, code, codeSaved; bool codeOpen = false; bool bpOpen = false, bpLoaded = false;
     /* Project Settings dialog buffers (synced from black.project.json on open) + Preferences + tutorial */
-    bool projOpen = false, prefsOpen = false, tutOpen = false, hubOpen = false; bool tutOnOpen = false;
+    bool projOpen = false, prefsOpen = false, tutOpen = false, hubOpen = false; bool tutOnOpen = false; int drawMode = 0;
     int theme = 0; /* 0 dark, 1 light: Preferences > Appearance; BLACK_EDITOR_THEME overrides */
     float uiScale = 1.0f; bool gizmo = true;
     bool undoOpen = false, bkOpen = false;
@@ -395,9 +395,9 @@ static void prefsLoad() { json j = json::parse(bpReadAbs(prefsFile()), nullptr, 
     ed.autoSave = j.value("autoSave", ed.autoSave); ed.autoEvery = std::clamp(j.value("autoEvery", ed.autoEvery), 10.f, 1800.f);
     ed.snapT = j.value("snapT", ed.snapT); ed.snapR = j.value("snapR", ed.snapR); ed.snapS = j.value("snapS", ed.snapS);
     ed.grid = j.value("grid", ed.grid); ed.icons = j.value("icons", ed.icons); ed.tutOnOpen = j.value("tutOnOpen", ed.tutOnOpen);
-    ed.theme = std::clamp(j.value("theme", ed.theme), 0, 1); ed.uiScale = std::clamp(j.value("uiScale", ed.uiScale), 0.8f, 1.5f);
+    ed.theme = std::clamp(j.value("theme", ed.theme), 0, 1); ed.drawMode = std::clamp(j.value("drawMode", ed.drawMode), 0, 8); ed.uiScale = std::clamp(j.value("uiScale", ed.uiScale), 0.8f, 1.5f);
     if (j.contains("bookmarks") && j["bookmarks"].is_array()) { ed.bk.clear(); for (auto& b : j["bookmarks"]) { Cam c; c.p = {b.value("x", 0.f), b.value("y", 0.f), b.value("z", 0.f)}; c.yaw = b.value("yaw", 0.f); c.pitch = b.value("pitch", 0.f); c.speed = b.value("speed", 5.f); ed.bk.push_back({b.value("name", std::string("Bookmark")), c}); } } }
-static void prefsSave() { json j; j["autoSave"] = ed.autoSave; j["autoEvery"] = ed.autoEvery; j["snapT"] = ed.snapT; j["snapR"] = ed.snapR; j["snapS"] = ed.snapS; j["grid"] = ed.grid; j["icons"] = ed.icons; j["tutOnOpen"] = ed.tutOnOpen; j["theme"] = ed.theme; j["uiScale"] = ed.uiScale; j["bookmarks"] = json::array();
+static void prefsSave() { json j; j["autoSave"] = ed.autoSave; j["autoEvery"] = ed.autoEvery; j["drawMode"] = ed.drawMode; j["snapT"] = ed.snapT; j["snapR"] = ed.snapR; j["snapS"] = ed.snapS; j["grid"] = ed.grid; j["icons"] = ed.icons; j["tutOnOpen"] = ed.tutOnOpen; j["theme"] = ed.theme; j["uiScale"] = ed.uiScale; j["bookmarks"] = json::array();
     for (auto& b : ed.bk) { json o; o["name"] = b.first; o["x"] = b.second.p.x; o["y"] = b.second.p.y; o["z"] = b.second.p.z; o["yaw"] = b.second.yaw; o["pitch"] = b.second.pitch; o["speed"] = b.second.speed; j["bookmarks"].push_back(o); }
     bpWriteAbs(prefsFile(), j.dump(2)); }
 // ---- Engine AI provider config: saved/ai_config.json (the key is NEVER written; use the field or BLACK_AI_API_KEY) ----

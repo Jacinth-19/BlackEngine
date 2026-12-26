@@ -23,7 +23,7 @@ struct SpriteVertex { vec3 p; vec2 uv, nuv; vec4 c; };
 struct SpriteQuad { mat4 model; vec2 size{1, 1}, pivot{.5f, .5f}; vec4 rect{0, 0, 1, 1}, color{1, 1, 1, 1}; std::string tex; bool nearest = false; bool transpose = false; int layer = 0, order = 0; };
 inline uint32_t un8(float f) { return (uint32_t)(clamp01(f) * 255 + .5f); }
 struct ColorVertex { vec3 p; vec2 uv; uint32_t c; };
-struct Environment { vec3 sunDir{0.4f, 0.7f, 0.5f}, sunColor{1, 1, 1}; float sunIntensity = 3, ambient = 1, time = 0; float fog = 1, ao = 1, ssr = 0.6f, outline = 1; vec3 outlineColor{0.03f, 0.03f, 0.05f}; float bloomThreshold = 1.0f, bloom = 0.8f, saturation = 1.08f, contrast = 1.04f, vignette = 0.12f, exposure = 1.0f, autoExposure = .7f; vec3 tint{1.0f, 0.99f, 0.97f}; float cloud = 0, wet = 0, rain = 0; float grain = 1, ca = 0; };
+struct Environment { vec3 sunDir{0.4f, 0.7f, 0.5f}, sunColor{1, 1, 1}; float sunIntensity = 3, ambient = 1, time = 0; float fog = 1, ao = 1, ssr = 0.6f, outline = 1; vec3 outlineColor{0.03f, 0.03f, 0.05f}; float bloomThreshold = 1.0f, bloom = 0.8f, saturation = 1.08f, contrast = 1.04f, vignette = 0.12f, exposure = 1.0f, autoExposure = .7f; vec3 tint{1.0f, 0.99f, 0.97f}; float cloud = 0, wet = 0, rain = 0; float grain = 1, ca = 0; float debugView = 0; /* editor Scene-view draw modes (Batch EQ); 0 = shaded */ };
 struct View { mat4 view, proj; vec3 cam; vec3 shadowFocus; };
 struct Quality { float scale = 1; int shadowSize = 2048; int pcf = 8; bool mobile = false; bool shadows = true; float sharpen = 0.2f; float cascade[3] = {5, 16, 58}; bool taa = true; int fsr = 0; float fsrSharp = 0.2f; };
 struct RenderStats { int draws = 0, instances = 0, lights = 0; size_t tris = 0; float cpuMs = 0, exposure = 1, sceneLight = 0; };

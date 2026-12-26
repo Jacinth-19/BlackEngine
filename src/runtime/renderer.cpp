@@ -15,7 +15,7 @@
 namespace blk {
 Renderer renderer;
 constexpr uint32_t MAX_INST = 16384, MAX_JOINT = 4096, MAX_DYN = 60000, MAX_SPRV = 60000, ENV = 64, ENV_MIPS = 5;
-struct FrameU { mat4 vp, lvp[3]; vec4 cam, sunDir, sunColor, params; struct { vec4 a, b, c; } lights[16]; int32_t counts[4]; vec4 cascade, giMin, giInv, mood; mat4 mirVP; vec4 mirP; vec4 globals[32]; };
+struct FrameU { mat4 vp, lvp[3]; vec4 cam, sunDir, sunColor, params; struct { vec4 a, b, c; } lights[16]; int32_t counts[4]; vec4 cascade, giMin, giInv, mood; mat4 mirVP; vec4 mirP; vec4 globals[32]; vec4 dbg; };
 struct OutlineU { mat4 invVP, lvp; vec3 cam; float time; vec3 ldir; float lint; vec3 lcol; float thick; vec2 texel; float dth, nth; vec3 ocol; float ao; float ssr, fog, exposure, pad; };
 static_assert(sizeof(OutlineU) == 224);
 static VkDescriptorSetLayoutBinding B(uint32_t b, VkDescriptorType t, VkShaderStageFlags s) { return {b, t, 1, s, nullptr}; }
@@ -342,7 +342,7 @@ void Renderer::render(VkCommandBuffer c, const View& v_) { BK_ZONE("Render");
             mat4 bias; for (int k = 0; k < 16; k++) bias.m[k] = 0; bias.m[0] = .5f; bias.m[5] = -.5f; bias.m[10] = .5f; bias.m[12] = .5f; bias.m[13] = .5f; bias.m[14] = .5f; bias.m[15] = 1;
             u.mirVP = bias * mirVPm; u.mirP = {1, 0, 0, 0};
         }
-        memcpy(ubo[fr].map, &u, sizeof u);
+        u.dbg = {env.debugView, 0, 0, 0}; memcpy(ubo[fr].map, &u, sizeof u);
         if (doMir) {
             FrameU mu = u; mu.vp = mirVPm; mu.cam = vec4(mirCam, 1); memcpy(mirUbo[fr].map, &mu, sizeof mu);
             vec4 mpl[4]; for (int i = 0; i < 4; i++) { float sg = (i & 1 ? -1.f : 1.f), rn = (float)(i / 2); mpl[i] = {mirVPm.m[3] + sg * mirVPm.m[(int)rn], mirVPm.m[7] + sg * mirVPm.m[4 + (int)rn], mirVPm.m[11] + sg * mirVPm.m[8 + (int)rn], mirVPm.m[15] + sg * mirVPm.m[12 + (int)rn]}; } for (int i = 0; i < 4; i++) { float n = length(mpl[i].xyz()); mpl[i] = {mpl[i].x / n, mpl[i].y / n, mpl[i].z / n, mpl[i].w / n}; }

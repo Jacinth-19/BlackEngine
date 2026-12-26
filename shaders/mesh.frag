@@ -88,6 +88,27 @@ void main() {
     // geometric specular anti-aliasing (Tokuyoshi & Kaplanyan): keeps thin normal detail from sparkling at mobile resolutions
     vec3 dx = dFdx(N), dy = dFdy(N); float k = min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.18); rough = clamp(sqrt(sqrt(clamp(pow(rough, 4.0) + k, 0.0, 1.0))), 0.045, 1.0);
     vec3 alb = base.rgb * (1.0 - metal), f0 = mix(vec3(M.mode.x == 1u ? 0.028 : M.mode.x == 3u ? 0.055 : 0.04), base.rgb, metal), L = normalize(F.sunDir.xyz); float nv = max(dot(N, V), 1e-3); vec3 kdAlb = M.mode.x == 2u ? base.rgb : M.mode.x == 4u ? vec3(0.0) : alb;
+    int dv = int(F.dbg.x + 0.5);
+    if (dv != 0) { // editor Scene-view draw modes (Batch EQ): raw material inspection, no lighting/post except the normal/depth buffer still feeds SSAO/SSR
+        vec3 dc;
+        if (dv == 1) dc = base.rgb + M.emissive.rgb; // Unlit: albedo + emission as authored
+        else if (dv == 2) dc = base.rgb; // Albedo
+        else if (dv == 3) dc = N * 0.5 + 0.5; // Normals (world space, normal-mapped)
+        else if (dv == 4) dc = vec3(rough); // Roughness
+        else if (dv == 5) dc = vec3(metal); // Metallic
+        else if (dv == 6) dc = vec3(ao); // AO (material ORM.r; not the SSAO pass)
+        else if (dv == 7) dc = M.emissive.rgb; // Emission
+        else { // Mipmaps: estimated mip level ramp (blue = sharp .. red = minified)
+            vec2 ts = vec2(textureSize(tAlbedo, 0));
+            float mip = clamp(log2(max(length(vec2(dFdx(vUV.x) * ts.x, dFdy(vUV.y) * ts.y)), 1.0)), 0.0, 12.0);
+            float t = mip / 12.0;
+            dc = mix(vec3(0.10, 0.10, 0.85), vec3(0.00, 0.80, 0.85), smoothstep(0.00, 0.35, t));
+            dc = mix(dc, vec3(0.20, 0.90, 0.20), smoothstep(0.35, 0.60, t));
+            dc = mix(dc, vec3(1.00, 0.85, 0.00), smoothstep(0.60, 0.80, t));
+            dc = mix(dc, vec3(1.00, 0.10, 0.10), smoothstep(0.80, 1.00, t));
+        }
+        oColor = vec4(dc, base.a); oNormalDepth = vec4(N * 0.5 + 0.5, distance(F.camPos.xyz, vPos)); return;
+    }
     if (M.mode.x == 7u) { vec4 mc = F.mirVP * vec4(vPos, 1.0); vec3 mir = textureLod(tMirror, mc.xy / max(mc.w, 1e-5), 0.0).rgb; oColor = vec4(F.mirP.x > 0.5 ? mir : mir * 0.15, 1.0); oNormalDepth = vec4(Ng * 0.5 + 0.5, distance(F.camPos.xyz, vPos)); return; } /* planar mirror: projective sample of the reflected render */
     if (M.mode.x == 5u) { oColor = vec4(base.rgb + M.emissive.rgb + (M.fx.z > 0.5 ? F.globals[int(M.fx.z - 0.5)].rgb * M.fx.w : vec3(0.0)), base.a); oNormalDepth = vec4(Ng * 0.5 + 0.5, distance(F.camPos.xyz, vPos)); return; }
     float sh = F.sunColor.w > 0.0 ? shadow(Ng, clamp(dot(Ng, L), 0.0, 1.0)) : 0.0; vec3 c = lightBRDF(N, V, L, T, kdAlb, f0, rough, metal, F.sunColor.rgb * PI, sh);
