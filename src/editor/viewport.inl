@@ -13,6 +13,11 @@ static void flyCamera(float dt, bool hov, bool act) { auto& io = ImGui::GetIO();
 static void toolbar(V2 o) { V2 t{o.x + 9, o.y + 8}, b{24, 22}; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(t, {t.x + 283, t.y + 30}, C(0x141416, .94f), 7); auto at = [&](float x) { ImGui::SetCursorScreenPos({t.x + x, t.y + 4}); }; at(4); if (iconBtn("mv", PH_ARROWS_OUT_CARDINAL, b, ed.op == ImGuizmo::TRANSLATE)) ed.op = ImGuizmo::TRANSLATE; tip("Move (W)"); at(31); if (iconBtn("ro", PH_ARROWS_CLOCKWISE, b, ed.op == ImGuizmo::ROTATE)) ed.op = ImGuizmo::ROTATE; tip("Rotate (E)"); at(58); if (iconBtn("sc", PH_ARROWS_OUT_SIMPLE, b, ed.op == ImGuizmo::SCALE)) ed.op = ImGuizmo::SCALE; tip("Scale (3)"); at(90); if (iconBtn("wo", ed.local ? PH_CUBE_FOCUS "  Local" : PH_GLOBE "  World", {66, 22}, false)) ed.local = !ed.local; tip("Gizmo space (X)"); at(162); if (iconBtn("sn", PH_MAGNET, b, ed.snap)) ed.snap = !ed.snap; tip("Snap. Hold Ctrl to invert"); at(186); if (iconBtn("sm", PH_CARET_DOWN, {18, 22}, false)) ImGui::OpenPopup("snapm"); at(210); if (iconBtn("wf", PH_CUBE, b, ed.wire)) ed.wire = !ed.wire; tip("Selection bounds"); at(236); if (iconBtn("sh", PH_CUBE_FOCUS, b, ed.shade == 0)) ed.shade = !ed.shade; tip("Post effects on or off"); at(261); if (iconBtn("sv", PH_CARET_DOWN, {18, 22}, false)) ImGui::OpenPopup("viewm");
     if (ImGui::BeginPopup("snapm")) { ImGui::SetNextItemWidth(90); ImGui::DragFloat("Move (m)", &ed.snapT, .01f, .01f, 10, "%.3g"); ImGui::SetNextItemWidth(90); ImGui::DragFloat("Rotate", &ed.snapR, .5f, 1, 90, "%.3g"); ImGui::SetNextItemWidth(90); ImGui::DragFloat("Scale", &ed.snapS, .01f, .01f, 2, "%.3g"); ImGui::EndPopup(); }
     if (ImGui::BeginPopup("viewm")) { ImGui::MenuItem("Grid", "G", &ed.grid); ImGui::MenuItem("Light and camera icons", nullptr, &ed.icons); ImGui::MenuItem("Selection bounds", nullptr, &ed.wire); { const char* dmN[] = {"Shaded", "Unlit", "Albedo", "Normals", "Roughness", "Metallic", "AO", "Emission", "Mipmaps"}; ImGui::SetNextItemWidth(130); if (ImGui::Combo("Draw mode", &ed.drawMode, dmN, 9)) prefsSave(); if (ImGui::IsItemHovered()) tip("Scene-view material inspection (Scene tab only)"); } ImGui::Separator(); ImGui::SetNextItemWidth(130); ImGui::SliderFloat("Render scale", &renderer.quality.scale, .4f, 1.f, "%.2f"); ImGui::SetNextItemWidth(130); { const char* fm[] = {"Off", "Ultra quality 1.3x", "Quality 1.5x", "Balanced 1.7x", "Performance 2x", "Ultra perf. 3x"}; int m = fsrMode(); if (ImGui::Combo("FSR upscale", &m, fm, 6)) fsrSetMode(m); } if (fsrMode()) { ImGui::SetNextItemWidth(130); float sh = fsrSharpness(); if (ImGui::SliderFloat("FSR sharpen", &sh, 0.f, 1.f, "%.2f")) fsrSetSharpness(sh); } ImGui::SetNextItemWidth(130); ImGui::DragFloat("Camera speed", &ed.cam.speed, .1f, .3f, 60, "%.1f m/s"); ImGui::MenuItem("Sculpt terrain", nullptr, &ed.sculpt); if (ed.sculpt) { const char* sm[] = {"Raise", "Lower", "Smooth", "Flatten"}; ImGui::SetNextItemWidth(130); ImGui::Combo("Brush mode", &ed.sculptMode, sm, 4); ImGui::SetNextItemWidth(130); ImGui::SliderFloat("Brush size", &ed.brushSize, 1, 60, "%.1f m"); ImGui::SetNextItemWidth(130); ImGui::SliderFloat("Brush strength", &ed.brushStrength, .1f, 30, "%.1f"); } ImGui::EndPopup(); } }
+static bool brushRingOn = false, brushRingErase = false;
+static int brushRingEnt = -1;
+static vec3 brushRingC;
+static float brushRingR = 6;
+static void foliagePaint(bool hov, bool giz);
 void viewport(float dt) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, V2(0, 0)); ImGuiWindowClass wc; wc.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoWindowMenuButton; ImGui::SetNextWindowClass(&wc); bool open = ImGui::Begin(PH_CUBE "  Viewport###Viewport", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); ImGui::PopStyleVar(); if (!open) { ImGui::End(); return; }
     auto& io = ImGui::GetIO(); auto d = ImGui::GetWindowDrawList(); V2 o = ed.vpPos = ImGui::GetCursorScreenPos(), s = ImGui::GetContentRegionAvail(); s.x = std::max(64.f, s.x); s.y = std::max(64.f, s.y); ed.vpSize = s; renderer.resize((uint32_t)s.x, (uint32_t)s.y); float asp = s.x / s.y;
@@ -27,6 +32,9 @@ void viewport(float dt) {
     flyCamera(dt, hov, act); auto& c = ed.cam; ed.view.cam = c.p; ed.view.view = lookAt(c.p, c.p + c.f(), {0, 1, 0}); ed.view.proj = perspective(60 * DEG, asp, .05f, 500);
     int iconHit = 0; if (ed.icons) for (auto& e : world.ents) { bool L = e->get<CLight>(), S = e->get<CSky>(), K = e->get<CCamera>(); if ((!L && !S && !K) || !e->visible) continue; vec3 wp = S ? vec3(0, 3, 0) + e->world.pos() : e->world.pos(); V2 p; if (length(wp - c.p) > 40 || length(wp - c.p) < .3f || !proj(wp, p)) continue; float al = isSel(e->id) ? 1.f : .82f; d->AddCircleFilled(p, 11, C(0x0b0b0c, al)); d->AddCircle(p, 11, isSel(e->id) ? GREEN : C(0xd8d8d8, .85f), 0, 1.3f); const char* ic = S ? PH_SUN : L ? PH_SUN_DIM : PH_VIDEO_CAMERA; V2 t = ImGui::CalcTextSize(ic); d->AddText({p.x - t.x / 2, p.y - t.y / 2}, L || S ? C(0xffe9b8) : C(0xe0c4ff), ic); float dx = io.MousePos.x - p.x, dy = io.MousePos.y - p.y; if (dx * dx + dy * dy < 121) iconHit = e->id; }
     bool giz = gizmo(o, s); if (hov && ImGui::IsMouseClicked(0) && !giz && !io.KeyAlt) { int id = iconHit ? iconHit : world.pick(c.p, mouseRay()).ent; if (!io.KeyCtrl) ed.sel.clear(); if (id) { ed.sel.push_back(id); ed.scrollTo = id; for (auto p = world.get(world.get(id)->parent); p; p = world.get(p->parent)) p->open = true; } } if (ed.sculpt && hov && !io.KeyAlt) { Entity* te = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te = e2; if (te) { auto tc = te->get<CTerrain>(); auto hit = world.pick(c.p, mouseRay()); bool down = ImGui::IsMouseDown(0) && !giz && hit.hit && hit.ent == te->id; if (down) { vec3 lp = xfPoint(inverse(te->world), hit.p); if (!ed.sculpting) { ed.sculpting = true; ed.sculptFlatY = terrainHeightAt(*tc, lp.x, lp.z); } terrainBrush(*tc, lp.x, lp.z, ed.brushSize, ed.sculptMode, ed.brushStrength * dt, io.KeyShift, ed.sculptFlatY); terrainEnsure(*te, true); } else if (ed.sculpting) { ed.sculpting = false; terrainEncode(*tc); terrainEnsure(*te, true); if (te->get<CBody>()) { world.removeBody(*te); world.addBody(*te); } commit(); } } }
+    brushRingOn = false;
+    if (ed.sculpt && hov && !io.KeyAlt) { Entity* te2 = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te2 = e2; if (te2) { auto hit2 = world.pick(c.p, mouseRay()); if (hit2.hit && hit2.ent == te2->id) { brushRingOn = true; brushRingEnt = te2->id; brushRingC = xfPoint(inverse(te2->world), hit2.p); brushRingR = ed.brushSize; brushRingErase = false; } } }
+    foliagePaint(hov, giz);
     d->PopClipRect(); toolbar(o); axisGizmo({o.x + s.x - 48, o.y + 48}); bool h1, h2, h3; roundBtn("pan", PH_ARROWS_OUT_CARDINAL, {o.x + s.x - 48, o.y + 108}, h1); if (h1) c.p += c.r() * (-io.MouseDelta.x * .01f) + c.u() * (io.MouseDelta.y * .01f); tip("Drag to pan"); roundBtn("zoom", PH_MAGNIFYING_GLASS, {o.x + s.x - 48, o.y + 141}, h2); if (h2) c.p += c.f() * (-io.MouseDelta.y * .03f); tip("Drag to zoom"); if (roundBtn("keys", PH_KEYBOARD, {o.x + s.x - 48, o.y + 174}, h3)) ed.keysOpen = !ed.keysOpen; tip("Shortcuts"); if (world.playing) d->AddText({o.x + 10, o.y + s.y - 22}, GREEN, "Flying around a running game. F8 returns to the player."); ImGui::End();
 }
 // ---- Pose editor (Batch ER): pose-to-pose authoring over a skeletal model ----
@@ -197,7 +205,78 @@ static void outline(Entity& x) { if (x.get<CMesh>() || x.get<CModel>()) { vec3 l
     if (auto ch = x.get<CCharacter>()) for (int k = 0; k < 24; k++) { float a = k * PI / 12, b = a + PI / 12; for (float y : {0.f, ch->height}) { auto P = [&](float t) { return x.world.pos() + vec3(std::cos(t) * ch->radius, y, std::sin(t) * ch->radius); }; renderer.line(P(a), P(b), rgba(.95f, .48f, .36f, .9f), true); } }
     if (auto l = x.get<CLight>()) for (int ax = 0; ax < 3; ax++) for (int k = 0; k < 48; k++) { auto P = [&](int j) { float a = j * PI / 24; vec3 v; v[ax] = std::cos(a) * l->radius; v[(ax + 1) % 3] = std::sin(a) * l->radius; return x.world.pos() + v; }; renderer.line(P(k), P(k + 1), rgba(.95f, .78f, .4f, .35f)); }
     if (auto cm = x.get<CCamera>()) { float f = std::tan(cm->fov * DEG * .5f); uint32_t c = rgba(.75f, .5f, .95f, .9f); vec3 q[4]; for (int k = 0; k < 4; k++) { q[k] = xfPoint(x.world, {(k == 0 || k == 3 ? -1 : 1) * f * 1.6f, (k < 2 ? 1 : -1) * f, 1}); renderer.line(x.world.pos(), q[k], c); } for (int k = 0; k < 4; k++) renderer.line(q[k], q[(k + 1) % 4], c); } for (int k : x.kids) if (auto c = world.get(k)) outline(*c); }
-void overlayLines() { if (world.playing && !ed.eject) return; posePreviewSubmit(); for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
+
+// ---- Foliage painter (Batch ET): scatter/erase model instances on the
+// selected terrain. Instances are real CModel entities under a "Foliage"
+// folder child of the terrain entity; heights sampled with terrainHeightAt.
+struct FolSess {
+    int mode = 0; // 0 paint, 1 erase
+    bool active = false, alignSlope = false, scanned = false, stroking = false, hasStamp = false, statusErr = false;
+    std::string model = "models/potted_plant_04.bmdl", status;
+    float radius = 6, scaleMin = .8f, scaleMax = 1.3f;
+    int density = 3, painted = 0, erased = 0;
+    vec3 lastStamp;
+    std::vector<std::string> bmdls;
+};
+static FolSess folS;
+static float folRand() { static uint32_t s = 987654321u; s = s * 1664525u + 1013904223u; return (s >> 8) * (1.f / 16777216.f); }
+static Entity* selTerrainEnt() {
+    Entity* t = nullptr;
+    for (int id : ed.sel) if (auto e = world.get(id); e && e->get<CTerrain>()) t = e;
+    if (!t) for (auto& e : world.ents) if (e->get<CTerrain>()) { t = e.get(); break; }
+    return t;
+}
+static Entity* foliageFolder(Entity* te, bool create) {
+    for (auto& x : world.ents) if (x->parent == te->id && x->name == "Foliage") return x.get();
+    return create ? world.create("Foliage", te->id) : nullptr;
+}
+static void foliageStamp(Entity* te, CTerrain* tc, Entity* folder, vec3 lp) {
+    float half = tc->size * .5f - .3f;
+    std::string base = folS.model;
+    size_t sl = base.rfind('/'); if (sl != std::string::npos) base = base.substr(sl + 1);
+    if (ends(base, ".bmdl")) base.resize(base.size() - 5);
+    for (int i = 0; i < folS.density; i++) {
+        float a = folRand() * 2 * PI, rr = folS.radius * sqrtf(folRand());
+        float lx = std::clamp(lp.x + std::cos(a) * rr, -half, half), lz = std::clamp(lp.z + std::sin(a) * rr, -half, half);
+        Entity* n = world.create(base, folder->id);
+        n->pos = {lx, terrainHeightAt(*tc, lx, lz), lz};
+        vec3 rot{0, folRand() * 360.f, 0};
+        if (folS.alignSlope) {
+            float e = std::max(tc->size / 128.f, .05f);
+            float dhx = terrainHeightAt(*tc, lx + e, lz) - terrainHeightAt(*tc, lx - e, lz), dhz = terrainHeightAt(*tc, lx, lz + e) - terrainHeightAt(*tc, lx, lz - e);
+            rot.x = -std::atan2(dhz, 2 * e) * 57.29578f;
+            rot.z = std::atan2(dhx, 2 * e) * 57.29578f;
+        }
+        n->rot = rot;
+        float s = lerp(folS.scaleMin, folS.scaleMax, folRand());
+        n->scale = {s, s, s};
+        n->add<CModel>().path = folS.model;
+        folS.painted++;
+    }
+}
+static void foliagePaint(bool hov, bool giz) {
+    if (!folS.active || world.playing) { folS.stroking = false; return; }
+    Entity* te = hov ? selTerrainEnt() : nullptr;
+    if (!te || ImGui::GetIO().KeyAlt) { if (folS.stroking) { folS.stroking = false; commit(); } return; }
+    auto* tc = te->get<CTerrain>();
+    auto hit = world.pick(ed.cam.p, mouseRay());
+    if (!(hit.hit && hit.ent == te->id)) { if (folS.stroking) { folS.stroking = false; commit(); } return; }
+    vec3 lp = xfPoint(inverse(te->world), hit.p);
+    brushRingOn = true; brushRingEnt = te->id; brushRingC = lp; brushRingR = folS.radius; brushRingErase = folS.mode == 1;
+    if (!(ImGui::IsMouseDown(0) && !giz)) { if (folS.stroking) { folS.stroking = false; commit(); } return; }
+    if (!folS.stroking) { folS.stroking = true; folS.painted = 0; folS.erased = 0; folS.hasStamp = false; }
+    if (folS.mode == 0) {
+        if (!renderer.model(folS.model)) { folS.status = "Could not load foliage model: " + folS.model; folS.statusErr = true; return; }
+        vec3 d = lp - folS.lastStamp;
+        if (!folS.hasStamp || sqrtf(d.x * d.x + d.z * d.z) > folS.radius * .55f) { foliageStamp(te, tc, foliageFolder(te, true), lp); folS.lastStamp = lp; folS.hasStamp = true; folS.status.clear(); folS.statusErr = false; }
+    } else {
+        Entity* f = foliageFolder(te, false);
+        if (f) { auto kids = f->kids; for (int id : kids) { auto* k = world.get(id); if (!k) continue; vec3 wp = k->world.pos(); vec3 dd = wp - hit.p; if (dd.x * dd.x + dd.z * dd.z <= folS.radius * folS.radius) { world.destroy(id); folS.erased++; } } }
+    }
+}
+void overlayLines() { if (world.playing && !ed.eject) return; posePreviewSubmit();
+    if (brushRingOn) if (auto* te = world.get(brushRingEnt)) if (auto* tc = te->get<CTerrain>()) { vec3 prev; vec3 rc{brushRingErase ? 1.f : 1.f, brushRingErase ? .4f : .85f, .3f}; for (int i = 0; i <= 48; i++) { float a = i * PI / 24; vec3 lp{brushRingC.x + std::cos(a) * brushRingR, 0, brushRingC.z + std::sin(a) * brushRingR}; lp.y = terrainHeightAt(*tc, lp.x, lp.z) + .07f; vec3 wp = xfPoint(te->world, lp); if (i) renderer.streak(prev, wp, .035f, rc, 1); prev = wp; } }
+    for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
     for (auto& e : world.ents) if (e->get<CPath>()) { auto s = splineOf(*e); if (s.p.size() < 2) continue; vec3 prev = s.pointAt(0); for (int i = 1; i <= 48; i++) { vec3 cur = s.pointAt(i / 48.f); renderer.streak(prev, cur, .025f, vec3(.2f, .85f, .75f), 1); prev = cur; } for (auto& pt : s.p) renderer.streak(pt + vec3(-.09f, 0, 0), pt + vec3(.09f, 0, 0), .03f, vec3(1, .7f, .3f), 1); } if (ed.grid) { vec3 c{std::round(ed.cam.p.x), .002f, std::round(ed.cam.p.z)}; int R = std::clamp(int(ed.cam.p.y * 3) + 24, 24, 180); for (int i = -R; i <= R; i++) { float fd = 1.f - std::pow(std::fabs((float)i) / R, 2.f) * .85f; bool M = std::fmod(std::fabs(c.x + i), 10.f) < .1f, N = std::fmod(std::fabs(c.z + i), 10.f) < .1f; renderer.line({c.x + i, .002f, c.z - R}, {c.x + i, .002f, c.z + R}, rgba(1, 1, 1, (M ? .17f : .055f) * fd)); renderer.line({c.x - R, .002f, c.z + i}, {c.x + R, .002f, c.z + i}, rgba(1, 1, 1, (N ? .17f : .055f) * fd)); } } if (ed.wire) for (int id : ed.sel) if (auto e = world.get(id)) outline(*e);
     if (ed.wire) { static MaterialGpu hullMat; static bool hullOk = false; if (!hullOk) { MaterialPush p; p.base = {1, .52f, .16f, 1}; p.shading = 5; hullMat = renderer.material("", "", "", p); hullOk = true; }
         for (int id : ed.sel) if (auto e = world.get(id)) { vec3 lo, hi; world.bounds(*e, lo, hi); float hw = std::clamp(length(hi - lo) * .02f, .008f, .2f);
