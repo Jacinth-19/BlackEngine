@@ -452,7 +452,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
         ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T(PH_MOUNTAINS "  Terrain tools", &ed.showTerrain); T(PH_CUBE "  Voxel editor", &ed.showVoxel); T("  Getting started", &ed.tutOpen); }
-    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
+    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
     at(160); if (iconBtn("sel", PH_CURSOR, {22, 18}, !ed.gizmo)) ed.gizmo = false; tip("Select tool (Q)");
@@ -916,7 +916,7 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     { static std::string iniPath = projectRoot() + "/.blackeditor/imgui.ini"; std::error_code ec; fs::create_directories(fs::path(iniPath).parent_path(), ec); ImGui::GetIO().IniFilename = iniPath.c_str(); if (fs::exists(iniPath, ec)) ed.laid = true; }
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
-        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true;
+        if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true; else if (!strcmp(ep, "texture")) { ed.showTexS = true; ed.showNoiseG = true; }
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
     openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
@@ -1537,6 +1537,249 @@ static void skinWin() {
     }
     ImGui::End();
 }
+
+// ---- Batch EX: texture synthesis + noise graph ----
+// Pixel ops on RGBA8 images (tileable crossfade, edge-extend upscale,
+// diffusion inpaint) + derived height/normal/roughness maps, and a
+// stack-based noise graph (value/fbm/ridge/billow nodes with combine
+// modes) evaluated to a heightfield. Outputs save as PNGs under textures/.
+struct PxImg { int w = 0, h = 0; std::vector<uint8_t> px; };
+static PxImg pxLoad(const std::string& rel) {
+    PxImg im; std::string bytes = readText(rel); if (bytes.empty()) return im;
+    int w = 0, h = 0, c = 0; uint8_t* d = stbi_load_from_memory((const uint8_t*)bytes.data(), (int)bytes.size(), &w, &h, &c, 4);
+    if (!d) return im; im.w = w; im.h = h; im.px.assign(d, d + (size_t)w * h * 4); stbi_image_free(d); return im;
+}
+static bool pxSave(const std::string& rel, const PxImg& im) {
+    std::string full = vfs().projectDir + "/" + rel;
+    std::error_code ec; fs::create_directories(fs::path(full).parent_path(), ec);
+    return stbi_write_png(full.c_str(), im.w, im.h, 4, im.px.data(), im.w * 4) != 0;
+}
+static PxImg pxTileable(const PxImg& in) {
+    PxImg o = in; int w = in.w, h = in.h; if (!w || !h) return o;
+    auto at = [&](int x, int y, int ch) { return in.px[((y + h) % h) * w * 4 + ((x + w) % w) * 4 + ch]; };
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        float ed = std::min(std::min(x, y), std::min(w - 1 - x, h - 1 - y)) / std::max(1.f, .25f * std::min(w, h));
+        float t = std::clamp(ed, 0.f, 1.f); t = t * t * (3 - 2 * t);
+        for (int ch = 0; ch < 4; ch++) { float a = at(x + w / 2, y + h / 2, ch), b = at(x, y, ch); o.px[(y * w + x) * 4 + ch] = (uint8_t)(a + (b - a) * t + .5f); }
+    }
+    return o;
+}
+static PxImg pxExtend(const PxImg& in, int factor) {
+    PxImg o; o.w = in.w * factor; o.h = in.h * factor; o.px.resize((size_t)o.w * o.h * 4); if (!in.w) return o;
+    auto samp = [&](float fx, float fy, int ch) {
+        fx = std::clamp(fx, 0.f, in.w - 1.f); fy = std::clamp(fy, 0.f, in.h - 1.f);
+        int x0 = (int)fx, y0 = (int)fy, x1 = std::min(x0 + 1, in.w - 1), y1 = std::min(y0 + 1, in.h - 1);
+        float tx = fx - x0, ty = fy - y0;
+        auto P = [&](int X, int Y) { return (float)in.px[(Y * in.w + X) * 4 + ch]; };
+        return P(x0, y0) + (P(x1, y0) - P(x0, y0)) * tx + (P(x0, y1) - P(x0, y0)) * ty + (P(x0, y0) - P(x1, y0) - P(x0, y1) + P(x1, y1)) * tx * ty;
+    };
+    for (int y = 0; y < o.h; y++) for (int x = 0; x < o.w; x++) for (int ch = 0; ch < 4; ch++) o.px[(y * o.w + x) * 4 + ch] = (uint8_t)(samp((x + .5f) / factor - .5f, (y + .5f) / factor - .5f, ch) + .5f);
+    return o;
+}
+static PxImg pxInpaint(PxImg in) {
+    int w = in.w, h = in.h; if (!w || !h) return in;
+    const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
+    std::vector<uint8_t> hole((size_t)w * h), filled((size_t)w * h);
+    for (size_t i = 0; i < (size_t)w * h; i++) { hole[i] = in.px[i * 4 + 3] < 128 ? 1 : 0; filled[i] = hole[i] ? 0 : 1; }
+    // phase A: grow the filled region inward layer by layer (BFS dilation)
+    for (int it = 0; it < w + h; it++) {
+        bool progress = false;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            size_t i2 = (size_t)y * w + x; if (!hole[i2] || filled[i2]) continue;
+            float acc[3] = {0, 0, 0}; int n2 = 0;
+            for (int k = 0; k < 4; k++) { int nx = x + dx[k], ny = y + dy[k]; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; size_t ni = (size_t)ny * w + nx; if (!filled[ni]) continue; n2++; for (int ch = 0; ch < 3; ch++) acc[ch] += in.px[ni * 4 + ch]; }
+            if (n2) { for (int ch = 0; ch < 3; ch++) in.px[i2 * 4 + ch] = (uint8_t)(acc[ch] / n2 + .5f); filled[i2] = 1; progress = true; }
+        }
+        if (!progress) break;
+    }
+    // phase B: diffusion smoothing inside the filled hole so seams blend
+    for (int it = 0; it < 160; it++) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        size_t i2 = (size_t)y * w + x; if (!hole[i2]) continue;
+        float acc[3] = {0, 0, 0}; int n2 = 0;
+        for (int k = 0; k < 4; k++) { int nx = x + dx[k], ny = y + dy[k]; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; size_t ni = (size_t)ny * w + nx; n2++; for (int ch = 0; ch < 3; ch++) acc[ch] += in.px[ni * 4 + ch]; }
+        if (n2) for (int ch = 0; ch < 3; ch++) in.px[i2 * 4 + ch] = (uint8_t)(acc[ch] / n2 + .5f);
+    }
+    for (size_t i = 0; i < (size_t)w * h; i++) in.px[i * 4 + 3] = 255;
+    return in;
+}
+static PxImg pxHeight(const PxImg& in) {
+    PxImg o; o.w = in.w; o.h = in.h; o.px.resize(in.px.size());
+    for (size_t i = 0; i + 3 < in.px.size(); i += 4) { float l = .2126f * in.px[i] + .7152f * in.px[i + 1] + .0722f * in.px[i + 2]; o.px[i] = o.px[i + 1] = o.px[i + 2] = (uint8_t)(l + .5f); o.px[i + 3] = 255; }
+    return o;
+}
+static PxImg pxNormal(const PxImg& hgt, float strength) {
+    PxImg o; o.w = hgt.w; o.h = hgt.h; o.px.resize(hgt.px.size()); int w = hgt.w, h = hgt.h; if (!w || !h) return o;
+    auto H = [&](int x, int y) { return hgt.px[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255.f; };
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+        vec3 n = normalize(vec3(-(H(x + 1, y) - H(x - 1, y)) * strength, -(H(x, y + 1) - H(x, y - 1)) * strength, 1));
+        size_t i2 = ((size_t)y * w + x) * 4;
+        o.px[i2] = (uint8_t)((n.x * .5f + .5f) * 255); o.px[i2 + 1] = (uint8_t)((n.y * .5f + .5f) * 255); o.px[i2 + 2] = (uint8_t)((n.z * .5f + .5f) * 255); o.px[i2 + 3] = 255;
+    }
+    return o;
+}
+static PxImg pxRough(const PxImg& hgt) {
+    PxImg o; o.w = hgt.w; o.h = hgt.h; o.px.resize(hgt.px.size());
+    for (size_t i = 0; i + 3 < hgt.px.size(); i += 4) { o.px[i] = o.px[i + 1] = o.px[i + 2] = 255 - hgt.px[i]; o.px[i + 3] = 255; }
+    return o;
+}
+struct ExPrev { Image img; ImTextureID id = 0; int w = 0, h = 0; bool valid = false; };
+static void exSetPreview(ExPrev& pv, const PxImg& im) {
+    if (!im.w || !im.h) return;
+    int tw = std::min(im.w, 224), th = std::max(1, im.h * tw / im.w);
+    std::vector<uint8_t> small((size_t)tw * th * 4);
+    for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) { int sx = x * im.w / tw, sy = y * im.h / th; memcpy(&small[((size_t)y * tw + x) * 4], &im.px[((size_t)sy * im.w + sx) * 4], 4); }
+    if (pv.valid) { vkDeviceWaitIdle(gpu.dev); gpu.destroy(pv.img); }
+    pv.img = gpu.image(tw, th, VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    gpu.uploadImage(pv.img, small.data(), small.size(), {0});
+    pv.id = (ImTextureID)ImGui_ImplVulkan_AddTexture(pv.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    pv.w = tw; pv.h = th; pv.valid = true;
+}
+static bool exSaveSet(const std::string& base, const PxImg& main2, float nStr) {
+    PxImg hg = pxHeight(main2);
+    bool ok = pxSave(base + ".png", main2);
+    ok = pxSave(base + "_height.png", hg) && ok;
+    ok = pxSave(base + "_normal.png", pxNormal(hg, nStr)) && ok;
+    ok = pxSave(base + "_roughness.png", pxRough(hg)) && ok;
+    if (ok) LOGI("[ex] saved %s (+height/normal/roughness)", base.c_str());
+    return ok;
+}
+// ---- noise graph evaluation ----
+struct NoiseNode { int type = 1, combine = 0; float scale = 4, gain = .5f, lac = 2, lo = 0, hi = 1; int oct = 4; bool invert = false, tile = false; uint32_t seed = 1; };
+static float exHash(int x, int y, uint32_t s) { uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u + s * 974634321u; h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xFFFFFFu) / 16777215.f; }
+static float exValNoise(float x, float y, uint32_t s, bool tile, int period) {
+    int ix = (int)std::floor(x), iy = (int)std::floor(y);
+    float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    auto H = [&](int ax, int ay) { if (tile && period > 0) { ax %= period; if (ax < 0) ax += period; ay %= period; if (ay < 0) ay += period; } return exHash(ax, ay, s); };
+    float a = H(ix, iy), b = H(ix + 1, iy), c = H(ix, iy + 1), d = H(ix + 1, iy + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+static PxImg exEvalNoise(const std::vector<NoiseNode>& nodes, uint32_t baseSeed, int size) {
+    std::vector<float> field((size_t)size * size, 0);
+    for (auto& nd : nodes) {
+        float f = std::max(nd.scale, .01f), amp = 1, norm = 0;
+        std::vector<float> nf((size_t)size * size);
+        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+            float u = (x + .5f) / size * f, v = (y + .5f) / size * f, acc = 0, a2 = 1, n2 = 0;
+            if (nd.type == 0) { acc = exValNoise(u, v, baseSeed + nd.seed, nd.tile, (int)std::lround(f)); n2 = 1; }
+            else { float cf = f; for (int o = 0; o < std::max(nd.oct, 1); o++) {
+                int per = (int)std::lround(cf);
+                float nv = exValNoise(u, v, baseSeed + nd.seed + o * 131u, nd.tile, per);
+                float shaped = nd.type == 2 ? 1 - std::fabs(nv * 2 - 1) : nd.type == 3 ? std::fabs(nv * 2 - 1) : nv;
+                acc += shaped * a2; n2 += a2; a2 *= std::clamp(nd.gain, 0.f, 1.f); u *= nd.lac; v *= nd.lac; cf *= nd.lac;
+            } }
+            float val = n2 > 0 ? acc / n2 : 0;
+            float lo = nd.lo, hi = nd.hi; val = hi > lo ? std::clamp((val - lo) / (hi - lo), 0.f, 1.f) : val;
+            if (nd.invert) val = 1 - val;
+            nf[(size_t)y * size + x] = val;
+            (void)amp; (void)norm;
+        }
+        for (size_t i = 0; i < nf.size(); i++) field[i] = nd.combine == 0 ? nf[i] : nd.combine == 1 ? std::clamp(field[i] + nf[i], 0.f, 1.f) : nd.combine == 2 ? field[i] * nf[i] : field[i] + (nf[i] - field[i]) * .5f;
+    }
+    PxImg o; o.w = o.h = size; o.px.resize((size_t)size * size * 4);
+    for (size_t i = 0; i < field.size(); i++) { uint8_t g = (uint8_t)(std::clamp(field[i], 0.f, 1.f) * 255 + .5f); o.px[i * 4] = o.px[i * 4 + 1] = o.px[i * 4 + 2] = g; o.px[i * 4 + 3] = 255; }
+    return o;
+}
+struct ExSess {
+    std::vector<NoiseNode> nodes{{1, 0, 6, .5f, 2, 0, 1, 4, false, true, 1}};
+    int nSizeIdx = 1; uint32_t nSeed = 7; PxImg noiseImg; ExPrev noisePrev;
+    std::vector<std::string> srcFiles; std::string srcPath; PxImg srcImg, synthImg; ExPrev srcPrev, synthPrev;
+    int synthOp = 0; float normalStrength = 2; char outName[64] = "ex_out"; bool scanned = false;
+};
+static ExSess exS;
+static void exScanSources() {
+    exS.srcFiles.clear(); std::error_code ec;
+    std::string root = vfs().projectDir;
+    for (auto& de : fs::recursive_directory_iterator(root, ec)) {
+        if (!de.is_regular_file(ec)) continue;
+        std::string ext = de.path().extension().string();
+        for (auto& c : ext) c = std::tolower(c);
+        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg") exS.srcFiles.push_back(fs::relative(de.path(), root, ec).generic_string());
+    }
+    std::sort(exS.srcFiles.begin(), exS.srcFiles.end());
+    exS.scanned = true;
+}
+static void noiseWin() {
+    if (!ed.showNoiseG) return;
+    ImGui::SetNextWindowSize({560, 720}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(PH_WIND "  Noise Graph###noiseg", &ed.showNoiseG)) {
+        textC(DIM, "Stack of noise nodes evaluated to a heightfield. Tile wraps the\nlattice for seamless textures. Save writes height+normal+roughness.");
+        ImGui::SetNextItemWidth(120); static const char* SZ[] = {"128", "256", "512", "1024"};
+        ImGui::Combo("Size", &exS.nSizeIdx, SZ, 4); ImGui::SameLine();
+        ImGui::SetNextItemWidth(120); ImGui::InputScalar("Seed", ImGuiDataType_U32, &exS.nSeed);
+        const char* NT[] = {"Value", "FBM", "Ridge", "Billow"}; const char* CB[] = {"Replace", "Add", "Multiply", "Blend 50%"};
+        for (size_t i = 0; i < exS.nodes.size(); i++) {
+            auto& nd = exS.nodes[i];
+            ImGui::PushID((int)i);
+            ImGui::Separator();
+            char hd[48]; snprintf(hd, sizeof(hd), "Node %zu", i + 1); textC(TXT, hd);
+            ImGui::SameLine(); if (ImGui::Button("Remove")) { exS.nodes.erase(exS.nodes.begin() + i); ImGui::PopID(); break; }
+            ImGui::SetNextItemWidth(110); ImGui::Combo("##type", &nd.type, NT, 4); ImGui::SameLine();
+            ImGui::SetNextItemWidth(110); ImGui::Combo("##comb", &nd.combine, CB, 4);
+            if (nd.type > 0) { ImGui::SetNextItemWidth(200); ImGui::SliderInt("##oct", &nd.oct, 1, 8); ImGui::SameLine(); textC(DIM, "Octaves"); ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##gain", &nd.gain, 0, 1); ImGui::SameLine(); textC(DIM, "Gain"); ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##lac", &nd.lac, 1.2f, 4); ImGui::SameLine(); textC(DIM, "Lacunarity"); }
+            ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##scale", &nd.scale, .5f, 32); ImGui::SameLine(); textC(DIM, "Scale (cells)");
+            ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##lo", &nd.lo, -1, 1); ImGui::SameLine(); textC(DIM, "Remap min");
+            ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##hi", &nd.hi, 0, 2); ImGui::SameLine(); textC(DIM, "Remap max");
+            ImGui::Checkbox("Invert", &nd.invert); ImGui::SameLine(); ImGui::Checkbox("Tileable (wrap)", &nd.tile); ImGui::SameLine();
+            ImGui::SetNextItemWidth(100); ImGui::InputScalar("Node seed", ImGuiDataType_U32, &nd.seed);
+            ImGui::PopID();
+        }
+        if (ImGui::Button(PH_PLUS "  Add node")) exS.nodes.push_back(NoiseNode{});
+        ImGui::Separator();
+        if (ImGui::Button(PH_SPARKLE "  Generate")) {
+            int sz = 128 << exS.nSizeIdx;
+            exS.noiseImg = exEvalNoise(exS.nodes, exS.nSeed, sz);
+            exSetPreview(exS.noisePrev, exS.noiseImg);
+            LOGI("[ex] noise generated %dx%d (%zu nodes)", sz, sz, exS.nodes.size());
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Send to synthesis")) if (exS.noiseImg.w) { exS.synthImg = exS.noiseImg; exSetPreview(exS.synthPrev, exS.synthImg); exS.srcPath = "(noise graph)"; }
+        if (exS.noisePrev.valid) { ImGui::Image(exS.noisePrev.id, {(float)exS.noisePrev.w, (float)exS.noisePrev.h}); textC(DIM, (std::to_string(exS.noiseImg.w) + "x" + std::to_string(exS.noiseImg.h)).c_str()); }
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(220); ImGui::InputTextWithHint("##outn", "Output name", exS.outName, sizeof(exS.outName)); ImGui::SameLine(); textC(DIM, "→ textures/<name>.png");
+        ImGui::SetNextItemWidth(200); ImGui::SliderFloat("Normal strength", &exS.normalStrength, .25f, 8);
+        if (ImGui::Button(PH_FLOPPY_DISK "  Save height set")) { if (exS.noiseImg.w) exSaveSet(std::string("textures/") + exS.outName, exS.noiseImg, exS.normalStrength); else textC(DIM, "Generate first."); }
+    }
+    ImGui::End();
+}
+static void texSynthWin() {
+    if (!ed.showTexS) return;
+    if (!exS.scanned) exScanSources();
+    ImGui::SetNextWindowSize({580, 740}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(PH_MAGIC_WAND "  Texture Synthesis###texsynth", &ed.showTexS)) {
+        textC(DIM, "Extend / tileable / inpaint a source texture, then save with matching\nheight, normal and roughness maps (PNGs under textures/).");
+        if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Rescan content")) exScanSources();
+        ImGui::SameLine(); textC(DIM, (std::to_string(exS.srcFiles.size()) + " images").c_str());
+        if (ImGui::BeginChild("srcs", {0, 150}, true)) {
+            for (auto& f : exS.srcFiles) if (ImGui::Selectable(f.c_str(), f == exS.srcPath)) {
+                exS.srcPath = f; exS.srcImg = pxLoad(f); exSetPreview(exS.srcPrev, exS.srcImg);
+                exS.synthImg = exS.srcImg; exSetPreview(exS.synthPrev, exS.synthImg);
+                textC(TXT, f.c_str());
+            }
+            ImGui::EndChild();
+        }
+        if (exS.srcPath.empty()) textC(DIM, "Select a source image above (PNG/JPG anywhere under content/).");
+        else {
+            textC(TXT, ("Source: " + exS.srcPath + "  " + std::to_string(exS.srcImg.w) + "x" + std::to_string(exS.srcImg.h)).c_str());
+            if (exS.srcPrev.valid) ImGui::Image(exS.srcPrev.id, {(float)exS.srcPrev.w, (float)exS.srcPrev.h});
+        }
+        ImGui::Separator(); textC(TXT, "Operation");
+        ImGui::RadioButton("None (derive maps only)", &exS.synthOp, 0); ImGui::SameLine();
+        ImGui::RadioButton("Make tileable", &exS.synthOp, 1); ImGui::SameLine();
+        ImGui::RadioButton("Extend 2x", &exS.synthOp, 2); ImGui::SameLine();
+        ImGui::RadioButton("Inpaint transparent", &exS.synthOp, 3);
+        if (ImGui::Button(PH_SPARKLE "  Apply operation")) if (exS.srcImg.w) {
+            exS.synthImg = exS.synthOp == 1 ? pxTileable(exS.srcImg) : exS.synthOp == 2 ? pxExtend(exS.srcImg, 2) : exS.synthOp == 3 ? pxInpaint(exS.srcImg) : exS.srcImg;
+            exSetPreview(exS.synthPrev, exS.synthImg);
+            LOGI("[ex] applied op %d -> %dx%d", exS.synthOp, exS.synthImg.w, exS.synthImg.h);
+        }
+        if (exS.synthPrev.valid) { ImGui::Image(exS.synthPrev.id, {(float)exS.synthPrev.w, (float)exS.synthPrev.h}); textC(DIM, (std::to_string(exS.synthImg.w) + "x" + std::to_string(exS.synthImg.h)).c_str()); }
+        ImGui::Separator();
+        ImGui::SetNextItemWidth(220); ImGui::InputTextWithHint("##outs", "Output name", exS.outName, sizeof(exS.outName)); ImGui::SameLine(); textC(DIM, "→ textures/<name>.png");
+        ImGui::SetNextItemWidth(200); ImGui::SliderFloat("Normal strength", &exS.normalStrength, .25f, 8);
+        if (ImGui::Button(PH_FLOPPY_DISK "  Save texture set")) { if (exS.synthImg.w) exSaveSet(std::string("textures/") + exS.outName, exS.synthImg, exS.normalStrength); else textC(DIM, "Load a source first."); }
+    }
+    ImGui::End();
+}
 static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSize({620, 740}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_FILM_STRIP "  Timeline (Tweens & Tracks)###timeline", &ed.showTimeline)) {
     CTimeline* tl = nullptr; Entity* tle = nullptr;
     if (auto* c0 = cur(); c0 && c0->get<CTimeline>()) { tle = c0; tl = c0->get<CTimeline>(); }
@@ -1842,7 +2085,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
