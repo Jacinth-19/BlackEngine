@@ -130,9 +130,9 @@ for k, gz in enumerate((-1.5, -.2, 1.4, 2.8)):
     E(f"Glassware{k}", (11.3,1.3,gz), (0,0,0), (1,1,1), {"Model Instance": {"Path": "models/wine_glass.bmdl", "Tint": [1,1,1], "Cast shadows": False}})
 
 # ---------- lounge (left) ----------
-def sofa(name, cx, cz, ry):
-    g = E(name, (cx,0,cz), (0,ry,0), (1,1,1), {})
-    M = mesh(color=(.30,.26,.40), tex="cloth_silk", rough=.95, tiling=1.2)
+def sofa(name, cx, cz, ry, y=0):
+    g = E(name, (cx,y,cz), (0,ry,0), (1,1,1), {})
+    M = mesh(color=(.42,.30,.30), tex="fabric_leather_02", rough=.85, tiling=1.6)
     box(name+"Seat", (0,.34,.1), (2.5,.5,1.0), M, parent=g)
     box(name+"Back", (0,.78,-.42), (2.5,.65,.24), M, parent=g)
     box(name+"ArmL", (-1.14,.62,.05), (.24,.7,.95), M, parent=g)
@@ -181,13 +181,141 @@ light("DanceWash", (0,4.2,3.5), (.6,.5,1), 22, 12)
 light("FloorGlowL", (-3.4,1.6,4.6), (1,.3,.8), 14, 9)
 light("FloorGlowR", (3.4,1.6,4.6), (.25,.7,1), 14, 9)
 E("Sky", (0,3,0), (0,0,0), (1,1,1), {"Sky and sun": {"Time of day": 23.6, "Sun yaw": 0, "Day length (s)": 0,
-    "Sun strength": .04, "Ambient": .5, "Volumetric fog": .5, "Cloud cover": 0, "Ambient occlusion": .9,
-    "Reflections": .9, "Bloom": 1.15, "Saturation": 1.14, "Contrast": 1.08, "Exposure": 1.05, "Auto exposure": 0,
+    "Sun strength": .04, "Ambient": .5, "Volumetric fog": .62, "Cloud cover": 0, "Ambient occlusion": .9,
+    "Reflections": .9, "Bloom": 1.3, "Saturation": 1.14, "Contrast": 1.08, "Exposure": 1.08, "Auto exposure": 0,
     "Film grain": .25, "Outline width": 0, "Wind (m/s)": 1.2, "Gusts": 0}})
 E("GlitterFall", (0,4.9,2), (0,0,0), (7.5,1,5.5), {"VFX Emitter": {"Graph": "fx/club_glitter.json"}})
 for i, cx in enumerate((-5.5, 5.5)):
     E(f"Confetti{i}", (cx,.7,-5.2), (0,0,0), (1,1,1), {"VFX Emitter": {"Graph": "fx/club_confetti.json"}})
 # HazeGlow removed: additive haze stack blew out to a white dome; Sky volumetric fog + beams carry atmosphere
+
+
+# ---------- polish: speakers, podium dancers, VIP tier, lasers, CO2, patrons ----------
+import math as _math
+import os as _os
+_OFF = set(_os.environ.get("NC_OFF","").split(","))
+if "speakers" not in _OFF:
+    # speaker stacks flanking the stage
+    for sgn in (-1, 1):
+        box(f"Sub{sgn}", (sgn*5.3, 1.05, -6.0), (1.25, 1.1, 1.0), mesh(color=(.09,.09,.10), rough=.85, tiling=1), shadows=False)
+        box(f"Top{sgn}", (sgn*5.15, 2.12, -6.05), (1.0, .95, .85), mesh(color=(.11,.11,.12), rough=.8, tiling=1), rot=(0, sgn*-16, 0), shadows=False)
+        for ci, cy in ((0, .78), (1, 1.32)):
+            E(f"SubCone{sgn}_{ci}", (sgn*5.3, cy, -5.47), (90,0,0), (.55,.07,.55),
+              {"Mesh": mesh(shape="Cylinder", color=(.17,.17,.19), rough=.65, metal=.25, tiling=1, shadows=False)})
+    # DJ booth monitor wedges
+    for sgn in (-1, 1):
+        box(f"BoothMon{sgn}", (sgn*1.45, 1.94, -6.6), (.52,.34,.3), mesh(color=(.08,.08,.09), rough=.6, metal=.3, tiling=1), rot=(-26, sgn*-12, 0), shadows=False)
+if "podiums" not in _OFF:
+    # podium dancers flanking the booth
+    for sgn in (-1, 1):
+        E(f"Podium{sgn}", (sgn*3.1, 1.07, -5.95), (0,0,0), (.62, 1.15, .62),
+          {"Mesh": mesh(shape="Cylinder", color=(.22,.20,.26), rough=.4, metal=.4, tiling=1)})
+        E(f"PodiumRim{sgn}", (sgn*3.1, 1.66, -5.95), (0,0,0), (.66,.06,.66),
+          {"Mesh": mesh(shape="Cylinder", shading="Emission", emissive=(.85,.22,.6) if sgn < 0 else (.22,.5,.85), shadows=False)})
+        E(f"PodiumDancer{sgn}", (sgn*3.1, 2.5, -5.95), (0, 180 - sgn*30, 0), (1,1,1),
+          {"Model Instance": {"Path": "models/dancer.bmdl", "Tint": [1,1,1], "Cast shadows": True},
+           "Animator": {"Always update": True, "Graph": "anim/dancer.json", "Speed": 1.0}})
+if "eq" not in _OFF:
+    # LED equalizer bars flanking the hero sign (chased by the director)
+    eqi = 0
+    for sgn in (-1, 1):
+        for hh in (.9, 1.6, 2.2, 1.4, 1.9, 1.1):
+            box(f"EQ{eqi}", (sgn*(4.9 + (eqi % 6)*.34), 1.0 + hh/2, -9.92), (.17, hh, .07),
+                mesh(shading="Emission", emissive=(1.1,.3,.85), glow=1.1), shadows=False)
+            eqi += 1
+if "pars" not in _OFF:
+    # PAR cans on the front/back trusses (lens discs chased by the director)
+    pari = 0
+    for tz, xs in ((-4, (-6,-3,0,3,6)), (4, (-4.5,0,4.5))):
+        for px_ in xs:
+            E(f"Par{pari}", (px_, 5.16, tz), (24,0,0), (.24,.3,.24),
+              {"Mesh": mesh(shape="Cylinder", color=(.1,.1,.11), rough=.5, metal=.6, tiling=1, shadows=False)})
+            E(f"ParLens{pari}", (px_, 5.0, tz + (.34 if tz < 0 else -.34)), (24,0,0), (.18,.03,.18),
+              {"Mesh": mesh(shape="Cylinder", shading="Emission", emissive=(1,.4,.8), shadows=False)})
+            pari += 1
+if "lasers" not in _OFF:
+    # sweeping lasers above the crowd (pivots animated by the director)
+    for nm, lx, col in (("LaserL", -6.5, (0.3,1.7,0.7)), ("LaserR", 6.5, (1.7,0.35,0.55))):
+        piv = E(nm, (lx, 5.25, -4), (14,0,0), (1,1,1), {})
+        box(nm+"Body", (0,0,0), (.34,.2,.4), mesh(color=(.1,.1,.12), rough=.5, metal=.5, tiling=1, shadows=False), parent=piv)
+        E(nm+"Beam", (0,0,6), (0,0,0), (.045,.045,12),
+          {"Mesh": mesh(shape="Box", shading="Unlit", color=col, opacity=.32, shadows=False)}, parent=piv)
+if "panels" not in _OFF:
+    # glossy ceiling panels over the dance floor (env-reflective; true Mirror shading re-renders the scene per strip - too costly on mobile)
+    for mz in (-1.5, 2.5):
+        box("MirrorStrip", (0, 5.93, mz), (5.5,.05,1.4), mesh(color=(.42,.42,.48), rough=.32, metal=.75, tiling=2), shadows=False)
+if "co2" not in _OFF:
+    # CO2 jets on the stage lip (burst synced to the drop by graph + director)
+    for sgn in (-1, 1):
+        E(f"CO2Jet{sgn}", (sgn*4.2, .78, -5.05), (0,0,0), (.18,.55,.18),
+          {"Mesh": mesh(shape="Cylinder", color=(.35,.35,.38), rough=.3, metal=.85, tiling=1, shadows=False)})
+        E(f"CO2FX{sgn}", (sgn*4.2, 1.05, -5.05), (0,0,0), (1,1,1), {"VFX Emitter": {"Graph": "fx/club_co2.json"}})
+
+if "vip" not in _OFF:
+    # ---------- VIP tier: raised platform, bottle service, rope barrier ----------
+    box("VipPlatform", (-11.2,.18,6.5), (3.6,.36,4.8), mesh(color=(.22,.2,.24), tex="marble_01", rough=.35, tiling=2.5))
+    box("VipCarpet", (-11.2,.375,6.5), (3.3,.03,4.5), mesh(color=(.34,.06,.08), rough=1, tiling=2), shadows=False)
+    box("VipStep", (-9.25,.09,6.5), (.5,.18,2.2), mesh(color=(.22,.2,.24), tex="marble_01", rough=.4, tiling=1.5), shadows=False)
+    sofa("VipSofa1", -12.25, 5.15, 90, .36)
+    sofa("VipSofa2", -12.25, 7.85, 90, .36)
+    for k, tz in enumerate((5.15, 7.85)):
+        box(f"VipTable{k}", (-11.15,.72,tz), (1.15,.06,.65), mesh(color=(.45,.45,.48), tex="marble_01", rough=.25, tiling=1), shadows=False)
+        box(f"VipTableLeg{k}", (-11.15,.52,tz), (.12,.36,.12), mesh(color=(.2,.2,.22), rough=.5, metal=.6, tiling=1), shadows=False)
+        E(f"IceBucket{k}", (-11.3,.9,tz), (0,0,0), (.34,.3,.34),
+          {"Mesh": mesh(shape="Cylinder", color=(.72,.73,.76), rough=.18, metal=.95, tiling=1, shadows=False)})
+        E(f"BucketBottle{k}", (-11.3,1.08,tz), (8,0,6), (.11,.42,.11),
+          {"Mesh": mesh(shape="Cylinder", color=(.7,.55,.18), rough=.15, metal=.2, shading="Glass", tiling=1, shadows=False)})
+        E(f"Spark{k}", (-11.24,1.34,tz+.05), (0,0,0), (.09,.09,.09),
+          {"Mesh": mesh(shape="Sphere", shading="Emission", emissive=(2.2,1.4,.5), glow=2.2, shadows=False)})
+    for ri, rz in enumerate((4.3, 5.9, 7.5, 8.9)):
+        E(f"RopePost{ri}", (-9.35, .84, rz), (0,0,0), (.09,.95,.09),
+          {"Mesh": mesh(shape="Cylinder", color=(.75,.65,.3), rough=.25, metal=.95, tiling=1, shadows=False)})
+        E(f"RopeBall{ri}", (-9.35, 1.35, rz), (0,0,0), (.13,.13,.13),
+          {"Mesh": mesh(shape="Sphere", color=(.78,.68,.32), rough=.2, metal=.95, tiling=1, shadows=False)})
+        if ri:
+            E(f"Rope{ri}", (-9.35, 1.24, (rz + (4.3,5.9,7.5,8.9)[ri-1])/2), (90,0,0), (.055,1.55,.055),
+              {"Mesh": mesh(shape="Cylinder", color=(.38,.07,.1), rough=.95, tiling=1, shadows=False)})
+    E("VipSign", (-12.95, 3.3, 6.5), (90,90,0), (3.4,1,1.7), {"Mesh": mesh(shape="Plane", shading="Unlit", tex="neon_vip", color=(1.3,1.3,1.3), tiling=0, shadows=False)})
+    light("VipGlow", (-11.2, 2.5, 6.5), (1,.7,.45), 16, 8)
+if "entrance" not in _OFF:
+    # event posters on the east wall
+    for pi, pz in enumerate((-3.5, 5.5)):
+        E(f"Poster{pi}", (12.95, 2.6, pz), (90,-90,0), (1.35,1,1.8), {"Mesh": mesh(shape="Plane", shading="Unlit", tex="poster_club", color=(1.05,1.05,1.05), tiling=0, shadows=False)})
+    # entrance: host stand, security, hostess
+    box("HostStand", (1.9,.55,8.2), (.75,1.1,.5), mesh(color=(.3,.24,.18), tex="dark_wood", rough=.7, tiling=1.2))
+    box("HostStandTop", (1.9,1.12,8.2), (.85,.05,.6), mesh(color=(.5,.45,.4), tex="marble_01", rough=.3, tiling=1), shadows=False)
+
+if "patrons" not in _OFF:
+    # ---------- patrons (dressed figures, social groups, couples) ----------
+    def patron(name, model, pos, ry, tint, scale=(1,1,1), graph="anim/harbour.json", speed=.55):
+        E(name, pos, (0,ry,0), scale, {"Model Instance": {"Path": f"models/{model}.bmdl", "Tint": list(tint), "Cast shadows": False},
+            "Animator": {"Always update": True, "Graph": graph, "Speed": speed}})
+    patron("Security", "petite_street", (-2.1,.9,8.55), 180, (.5,.52,.58), (1.18,1.05,1.18))
+    patron("Hostess", "petite_casual", (1.9,.85,7.45), 15, (1,.92,.88))
+    # at the bar, drinks on the counter
+    patron("BarMan1", "dancer", (10.55,.87,-1.3), 90, (.34,.36,.44), (1.16,1.0,1.16), graph="anim/dancer.json", speed=.35)
+    patron("BarWoman1", "dancer", (10.55,.85,.5), 90, (1,.92,.9), graph="anim/dancer.json", speed=.4)
+    patron("BarDancer", "dancer", (10.55,.85,2.6), 90, (1,1,1), graph="anim/dancer.json", speed=.4)
+    E("BarDrink1", (11.1,1.3,-1.3), (0,0,0), (1,1,1), {"Model Instance": {"Path": "models/wine_glass.bmdl", "Tint": [1,1,1], "Cast shadows": False}})
+    E("BarDrink2", (11.1,1.3,.5), (0,0,0), (1,1,1), {"Model Instance": {"Path": "models/tequila.bmdl", "Tint": [1,1,1], "Cast shadows": False}})
+    # VIP social circle on the platform
+    for k, (mdl, tint, sc, gr, sp) in enumerate((
+            ("petite_street", (.75,.72,.8), (1.14,1.03,1.14), "anim/harbour.json", .55),
+            ("petite_casual", (1,.88,.82), (1,1,1), "anim/harbour.json", .55),
+            ("dancer", (1,1,1), (1,1,1), "anim/dancer.json", .45),
+            ("petite_street", (.62,.66,.72), (1.1,1.02,1.1), "anim/harbour.json", .55))):
+        a = _math.radians(35 + k*90)
+        vx, vz = -11.0 + _math.cos(a)*.85, 6.5 + _math.sin(a)*.85
+        ry = _math.degrees(_math.atan2(-11.0 - vx, 6.5 - vz))
+        patron(f"VipGuest{k}", mdl, (vx, 1.21, vz), ry, tint, sc, gr, sp)
+    # lounge conversation pair by Sofa1
+    pass  # lounge pair cut: petite skinned cost
+    pass
+    # couples dancing at the floor corners (women animated by the director)
+    patron("CoupleM1", "dancer", (-3.35,.9,4.3), 90, (.3,.32,.4), (1.16,1.0,1.16), graph="anim/dancer.json", speed=.55)
+    patron("CoupleW1", "dancer", (-2.8,.93,4.3), -90, (1,1,1), graph="anim/dancer.json", speed=.9)
+    patron("CoupleM2", "dancer", (3.35,.9,-.3), -90, (.38,.4,.48), (1.16,1.0,1.16), graph="anim/dancer.json", speed=.55)
+    patron("CoupleW2", "dancer", (2.8,.93,-.3), 90, (1,1,1), graph="anim/dancer.json", speed=.9)
 
 # ---------- people: player ----------
 pid = E("Player", (0,.3,8.6), (0,180,0), (1,1,1),
@@ -196,6 +324,8 @@ E("Body", (0,0,0), (0,0,0), (1,1,1), {
     "Model Instance": {"Path": "models/petite_casual.bmdl", "Tint": [1,1,1], "Cast shadows": True},
     "Animator": {"Always update": True, "Graph": "anim/harbour.json", "Speed": 1.0},
     "Foot IK": {}}, parent=pid)
+E("PlayerGlass", (.38,-.28,.42), (10,20,0), (1,1,1), {"Model Instance": {"Path": "models/wine_glass.bmdl", "Tint": [1,1,1], "Cast shadows": False}}, parent=ents[-1]["id"])
+ents[-1]["visible"] = False
 E("Eyes", (0,2.2,12), (0,0,0), (1,1,1), {"Camera": {"Field of view": 58, "Near": .08, "Far": 120}})
 E("ClubDirector", (0,3,0), (0,0,0), (1,1,1), {"Script": {"Path": "scripts/nightclub.lua"}})
 

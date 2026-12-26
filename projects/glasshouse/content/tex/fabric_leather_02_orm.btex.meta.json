@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph2/orm/fabric_leather_02_orm.png",
+  "sourceSize": 1126641,
+  "sourceFnv1a": "726be443569c6d0e",
+  "output": "fabric_leather_02_orm.btex"
+}

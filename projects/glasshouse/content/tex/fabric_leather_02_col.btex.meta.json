@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph2/fabric_leather_02_diff.jpg",
+  "sourceSize": 663390,
+  "sourceFnv1a": "a6780534100c570d",
+  "output": "fabric_leather_02_col.btex"
+}

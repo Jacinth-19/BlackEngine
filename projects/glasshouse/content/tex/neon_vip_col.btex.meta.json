@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "content/textures/neon_vip.png",
+  "sourceSize": 18122,
+  "sourceFnv1a": "83be3f65cd878ecd",
+  "output": "neon_vip_col.btex"
+}

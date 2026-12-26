@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "/tmp/ph2/fabric_leather_02_nor_gl.jpg",
+  "sourceSize": 170918,
+  "sourceFnv1a": "7cbdb41b5fdc4b8",
+  "output": "fabric_leather_02_nrm.btex"
+}

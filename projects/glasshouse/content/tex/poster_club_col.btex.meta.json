@@ -1,0 +1,9 @@
+{
+  "tool": "blackcook",
+  "version": 1,
+  "kind": "texture",
+  "source": "content/textures/poster_club.png",
+  "sourceSize": 42534,
+  "sourceFnv1a": "4e557a18b3a8c004",
+  "output": "poster_club_col.btex"
+}

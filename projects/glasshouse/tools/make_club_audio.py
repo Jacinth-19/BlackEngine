@@ -1,134 +1,210 @@
 #!/usr/bin/env python3
-"""Generate the nightclub audio loops: a 128 BPM techno track (16 bars, loopable)
-and a crowd ambience bed. Original synthesis, see levels/nightclub.blevel."""
+"""Synthesize Club Mirage audio (original, no samples):
+  content/audio/club_techno.wav — 32-bar 128 BPM techno loop (60 s):
+    bars 0-7 groove, 8-15 full (+stabs/arp), 16-23 breakdown (pad, riser),
+    24-31 drop. Am-F-C-G, sidechain-pumped music bus.
+  content/audio/club_crowd.wav  — 60 s crowd bed with swells, cheers, whistles.
+  content/audio/club_clink.wav  — short glass-clink for the bar interaction.
+Run: python3 tools/make_club_audio.py"""
 import numpy as np
-from scipy.io.wavfile import write as wavwrite
-from scipy.signal import butter, sosfilt
+from scipy import signal
+import wave, os
 
 SR = 44100
 BPM = 128.0
 BEAT = 60.0 / BPM
-BARS = 16
-N = int(SR * BEAT * 4 * BARS)
-rng = np.random.default_rng(42)
-L = np.zeros(N); R = np.zeros(N)
+BAR = BEAT * 4
+NBARS = 32
+DUR = BAR * NBARS
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+rng = np.random.default_rng(128)
 
-def add(sig, at, pan=0.0, gain=1.0):
-    n = len(sig); i0 = int(at)
-    if i0 >= N: return
-    n = min(n, N - i0)
-    L[i0:i0+n] += sig[:n] * gain * (1 - max(pan, 0) * 0.7)
-    R[i0:i0+n] += sig[:n] * gain * (1 - max(-pan, 0) * 0.7)
+def lp(x, fc, order=3):
+    sos = signal.butter(order, fc, btype='low', fs=SR, output='sos')
+    return signal.sosfilt(sos, x)
 
-def env(n, a, d):
-    t = np.arange(n) / SR
-    e = np.ones(n); ai = int(a * SR)
-    if ai > 0: e[:ai] = np.linspace(0, 1, ai)
-    e *= np.exp(-t / d)
+def bp(x, lo, hi=None, order=3):
+    if hi is None: lo, hi = lo
+    sos = signal.butter(order, [lo, hi], btype='band', fs=SR, output='sos')
+    return signal.sosfilt(sos, x)
+
+def hp(x, fc, order=3):
+    sos = signal.butter(order, fc, btype='high', fs=SR, output='sos')
+    return signal.sosfilt(sos, x)
+
+def adsr_env(n, a, d, s=0.7, level=1.0):
+    e = np.ones(n) * level
+    na = min(n - 1, max(1, int(a * SR))); nd = max(1, min(n - na, int(d * SR)))
+    e[:na] = np.linspace(0, level, na)
+    e[na:na+nd] = np.linspace(level, level * s, nd)
     return e
 
-def kick():
-    n = int(0.28 * SR); t = np.arange(n) / SR
-    f = 42 + 110 * np.exp(-t * 28)
-    ph = np.cumsum(f) / SR * 2 * np.pi
-    s = np.sin(ph) * env(n, 0.002, 0.085)
-    s[:120] += rng.normal(0, .35, 120) * np.linspace(1, 0, 120)
-    sos = butter(2, 900, 'low', fs=SR, output='sos')
-    return sosfilt(sos, s)
+def place(buf, sig, t0):
+    i = int(t0 * SR)
+    if i >= len(buf): return
+    j = min(len(buf), i + len(sig))
+    buf[i:j] += sig[:j - i]
 
-def hat(dur, hp=9000):
-    n = int(dur * SR)
-    s = rng.normal(0, 1, n)
-    sos = butter(2, hp, 'high', fs=SR, output='sos')
-    return sosfilt(sos, s) * env(n, 0.001, dur * 0.4)
+def tone(freq, t, kind='saw'):
+    n = max(2, int(t * SR)); ph = 2 * np.pi * freq * np.arange(n) / SR
+    if kind == 'saw': return 2 * (ph / (2 * np.pi) % 1) - 1
+    if kind == 'square': return np.sign(np.sin(ph)) * .7
+    if kind == 'sine': return np.sin(ph)
+    return np.sin(ph)
 
-def clap():
-    parts = []
-    for k, off in enumerate((0, 0.012, 0.024)):
-        n = int(0.28 * SR) + int(off * SR)
-        s = rng.normal(0, 1, n)
-        sos1 = butter(2, [900, 3200], 'bandpass', fs=SR, output='sos')
-        s = sosfilt(sos1, s)
-        s = s * env(len(s), .018, .09 if k < 2 else .16)
-        parts.append(s)
-    n = max(len(p) for p in parts)
-    out = np.zeros(n)
-    for p in parts: out[:len(p)] += p
-    return out
+# ---------- techno ----------
+song = np.zeros(int(DUR * SR))
+kickbus = np.zeros_like(song)
+CHORDS = [  # (root Hz, chord tones Hz) Am F C G
+    (110.00, [220.00, 261.63, 329.63]),   # Am: A3? tones A C E (octaves below)
+    (87.31,  [174.61, 220.00, 261.63]),   # F
+    (130.81, [196.00, 261.63, 329.63]),   # C (G3 C4 E4)
+    (65.41,  [196.00, 246.94, 293.66]),   # G (root one octave down for weight)
+]
+CHORDS[3] = (98.00, CHORDS[3][1])
 
-def saw(freq, dur):
-    n = int(dur * SR); t = np.arange(n) / SR
-    ph = (t * freq) % 1.0
-    return 2 * ph - 1
+def kick(t0):
+    n = int(.30 * SR); tt = np.arange(n) / SR
+    f = 48 + 110 * np.exp(-tt * 22)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt * 9)
+    x += rng.standard_normal(n) * np.exp(-tt * 90) * .25
+    place(song, x * .95, t0); place(kickbus, x, t0)
 
-def one_pole_lp(s, coef):
-    out = np.empty_like(s); acc = 0.0
-    for i, x in enumerate(s):
-        acc += coef * (x - acc); out[i] = acc
-    return out
+def clap(t0, gain=.5):
+    for off in (0, .018, .045):
+        n = int(.22 * SR)
+        x = bp(rng.standard_normal(n), [900, 3200]) * np.exp(-np.arange(n) / SR * 16) * gain
+        place(song, x, t0 + off)
 
-K = kick(); HC = hat(0.055); HO = hat(0.42); CL = clap()
-roots = [55.0, 43.65, 65.41, 49.0]
-BASSLEN = BEAT / 2
-for bar in range(BARS):
-    bt = bar * 4 * BEAT
-    root = roots[(bar // 4) % 4]
+def hat(t0, open_=False, gain=.16):
+    n = int((.30 if open_ else .055) * SR)
+    x = hp(rng.standard_normal(n), 7500) * np.exp(-np.arange(n) / SR * (10 if open_ else 70)) * gain
+    place(song, x, t0)
+
+def ride(t0, gain=.10):
+    n = int(.20 * SR); tt = np.arange(n) / SR
+    x = hp(rng.standard_normal(n), 9000) * .6 + np.sin(2 * np.pi * 6200 * tt) * .25 + np.sin(2 * np.pi * 8400 * tt) * .12
+    place(song, x * np.exp(-tt * 16) * gain, t0)
+
+def bass(t0, f0, t=.22, gain=.5):
+    x = lp(tone(f0, t, 'saw') + tone(f0 * 2, t, 'sine') * .5, 320)
+    place(song, x * adsr_env(len(x), .004, .16, .55, gain), t0)
+
+def stab(t0, tones, gain=.16):
+    x = np.zeros(int(.28 * SR))
+    for f in tones:
+        for det in (-4, 0, 4):
+            x += lp(tone(f * (1 + det / 1200), .28, 'saw'), 2600)
+    x = lp(x, 1800) * adsr_env(len(x), .003, .14, .25, gain)
+    place(song, x, t0)
+
+def arp(t0, f, gain=.11):
+    x = lp(tone(f, .16, 'square'), 2400) * adsr_env(int(.16 * SR), .002, .1, .3, gain)
+    place(song, x, t0)
+
+def pad(t0, tones, gain=.05):
+    n = int(BAR * SR)
+    x = np.zeros(n)
+    for f in tones:
+        for det in (-6, 0, 6):
+            x += tone(f * (1 + det / 1200), BAR, 'saw')
+    x = lp(x, 700)
+    env = np.ones(n); na = int(.5 * SR)
+    env[:na] = np.linspace(0, 1, na); env[-na:] = np.linspace(1, .3, na)
+    place(song, x * env * gain, t0)
+
+PENTA = [440.0, 523.25, 587.33, 659.25, 783.99, 880.0]  # A minor pentatonic sparkle
+ARP_PAT = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 4, 5, 4, 2, 3, 1]
+
+for bar in range(NBARS):
+    root, tones = CHORDS[bar % 4]
+    b0 = bar * BAR
+    breakdown = 16 <= bar < 24
+    intro = bar < 8
+    full = bar >= 8 and not breakdown
+    if breakdown:
+        pad(b0, tones)
+        if bar >= 18:
+            for s16 in range(16):
+                arp(b0 + s16 * BEAT / 4, PENTA[ARP_PAT[(s16 + bar) % 16]] * (1 if tones[0] < 250 else .5))
+        if bar in (16, 18, 20, 22):
+            bass(b0, root / 2 if root > 100 else root, t=BAR * .9, gain=.35)
+        if bar >= 22:  # riser over last 2 bars
+            n = int(BAR * (2 if bar == 22 else 1) * SR) if bar == 22 else int(BAR * SR)
+            x = hp(rng.standard_normal(n), 900 + (bar - 22) * 1600) * np.linspace(.02, .2, n)
+            place(song, x, b0 if bar == 22 else b0)
+        if bar == 23:
+            for s16 in range(0, 16, 2): hat(b0 + s16 * BEAT / 4, gain=.07)
+        continue
+    # groove sections
     for b in range(4):
-        add(K, (bt + b * BEAT) * SR, 0, 1.0)
-    for b in (1, 3):
-        add(CL, (bt + b * BEAT) * SR, 0, 0.75)
-    vel16 = [1, .4, .7, .4, 1, .4, .8, .5, 1, .4, .7, .4, 1, .5, .85, .5]
-    for s16 in range(16):
-        at = (bt + s16 * BEAT / 4) * SR
-        if s16 % 4 == 2:
-            add(HO, at, 0.15, 0.5)
+        kick(b0 + b * BEAT)
+        if b in (1, 3) and bar >= 1: clap(b0 + b * BEAT)
+        hat(b0 + b * BEAT + BEAT / 2, open_=full, gain=.16 if full else .11)
+        if full:
+            stab(b0 + b * BEAT + BEAT / 2, tones)
+            bass(b0 + b * BEAT + BEAT / 2, root, gain=.42)
+            bass(b0 + b * BEAT + BEAT * .75, root * (2 if b in (1, 3) else 1.5), t=.16, gain=.34)
         else:
-            add(HC, at, -0.1, 0.34 * vel16[s16])
-    octpat = [1, 1, 2, 1, 1, 1, 2, 1.5]
-    for e8 in range(8):
-        f = root * octpat[e8]
-        s = saw(f, BASSLEN) + 0.7 * saw(f / 2, BASSLEN)
-        s = one_pole_lp(s, 0.09) * env(len(s), 0.004, BASSLEN * 2.2)
-        add(s, (bt + e8 * BASSLEN) * SR, 0, 0.5)
-    if bar % 2 == 0:
-        tri = {0: [220.0, 261.63, 329.63], 1: [174.61, 220.0, 261.63],
-               2: [261.63, 329.63, 392.0], 3: [196.0, 246.94, 293.66]}[(bar // 4) % 4]
-        for f in tri:
-            for det in (-4, 4):
-                s = saw(f * (1 + det / 1200.0), BEAT * 0.9)
-                s = one_pole_lp(s, 0.5) * env(len(s), 0.005, 0.16)
-                add(s, (bt + 0.5 * BEAT) * SR, det / 8, 0.10)
+            bass(b0 + b * BEAT + BEAT / 2, root, gain=.48)
+        if not intro:
+            ride(b0 + b * BEAT + BEAT * .75, gain=.09)
+    for s16 in range(16):
+        hat(b0 + s16 * BEAT / 4, gain=.045 if s16 % 2 else .0)
+        if full and s16 % 2 == 0:
+            base = tones[0] * 2
+            arp(b0 + s16 * BEAT / 4, PENTA[ARP_PAT[(s16 + bar * 3) % 16]] * (base / 440.0) ** .5)
 
-def echo(sig, delay, fb, wet):
-    n = len(sig); out = sig.copy(); d = int(delay * SR)
-    for k in range(1, 4):
-        sh = np.zeros(n + 3 * d); sh[k * d:k * d + n] += sig * (fb ** k)
-        out += sh[:n] * wet
-    return out
+# sidechain pump: duck everything but the kick bus after each kick hit
+duck = np.ones_like(song)
+kidx = np.where(np.abs(kickbus) > 1e-4)[0]
+if len(kidx):
+    rel = np.exp(-np.arange(int(.24 * SR)) / SR * 11)
+    for i in range(0, len(kidx), int(.2 * SR)):
+        j = min(len(duck), i + len(rel))
+        duck[i:j] = np.minimum(duck[i:j], 1 - .38 * rel[:j - i])
+# song already contains the kicks; duck the whole mix, then reinforce the kick transient
+techno = song * duck + kickbus * .5
+techno = lp(techno, 16000) * .9
+techno /= max(1e-9, np.max(np.abs(techno)) / .88)
 
-L = echo(L, BEAT * 0.75, 0.35, 0.12); R = echo(R, BEAT * 0.75, 0.35, 0.12)
-mix = np.stack([L, R], axis=1)
-mix = np.tanh(mix * 1.15)
-mix *= 0.89 / max(1e-6, np.abs(mix).max())
-wavwrite('content/audio/club_techno.wav', SR, (mix * 32767).astype(np.int16))
-print('techno', mix.shape, 'duration', mix.shape[0] / SR)
+# ---------- crowd ----------
+crowd = np.zeros(int(DUR * SR))
+bed = lp(rng.standard_normal(len(crowd)), 420) * .045
+mur = bp(rng.standard_normal(len(crowd)), [700, 2600]) * .02
+t_all = np.arange(len(crowd)) / SR
+mur *= (.6 + .4 * np.sin(2 * np.pi * .07 * t_all) ** 2)
+crowd += bed + mur
+for bt in (8.5, 16.5, 24.5, 28.5, 31.0):  # cheers on the drops (bars)
+    t0 = bt * BAR
+    n = int(2.4 * SR); tt = np.arange(n) / SR
+    env = np.sin(np.minimum(tt / 2.4, 1) * np.pi) ** 1.5
+    x = bp(rng.standard_normal(n), [900, 3400]) * env * .16
+    place(crowd, x, t0 - 1.2)
+    for _ in range(3):  # whistles
+        f0 = rng.uniform(1700, 2100); t1 = t0 + rng.uniform(-.4, 1.4)
+        nn = int(.28 * SR); ttt = np.arange(nn) / SR
+        w = np.sin(2 * np.pi * (f0 * ttt + 350 * ttt ** 2 * SR / SR)) * np.exp(-ttt * 9) * .028
+        place(crowd, w, t1)
+crowd /= max(1e-9, np.max(np.abs(crowd)) / .6)
 
-# crowd ambience loop (noise bed + swells, crossfaded ends)
-n = int(SR * 30)
-white = rng.normal(0, 1, n + SR * 4)
-sos = butter(2, 650, 'low', fs=SR, output='sos')
-bed = sosfilt(sos, white)[:n]
-t = np.arange(n) / SR
-bed *= 0.75 + 0.25 * np.sin(2 * np.pi * t / 17.0)
-for ct, dur in ((4, 3), (11, 4), (19, 3), (25, 5)):
-    i0 = int(ct * SR); nn = int(dur * SR)
-    swell = rng.normal(0, 1, nn)
-    swell = sosfilt(butter(2, [500, 3200], 'bandpass', fs=SR, output='sos'), swell)
-    swell *= np.sin(np.pi * np.arange(nn) / nn) ** 2 * 0.8
-    bed[i0:i0+nn] += swell
-xf = int(SR * 2)
-bed[:xf] = bed[:xf] * np.linspace(0, 1, xf) + bed[-xf:] * np.linspace(1, 0, xf)
-bed *= 0.5 / max(1e-6, np.abs(bed).max())
-st = np.stack([bed, np.roll(bed, 997)], axis=1)
-wavwrite('content/audio/club_crowd.wav', SR, (st * 32767).astype(np.int16))
-print('crowd done')
+def write_wav(path, x, gain=1.0):
+    x = np.clip(x * gain, -1, 1)
+    inter = np.stack([x, x], axis=1)
+    pcm = (inter * 32767).astype('<i2')
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    print('wrote', path, os.path.getsize(path) // 1024, 'KB')
+
+os.makedirs(os.path.join(ROOT, 'content/audio'), exist_ok=True)
+write_wav(os.path.join(ROOT, 'content/audio/club_techno.wav'), techno)
+write_wav(os.path.join(ROOT, 'content/audio/club_crowd.wav'), crowd)
+
+# ---------- glass clink ----------
+cl = np.zeros(int(1.0 * SR))
+for t0, g in ((.04, .30), (.20, .18), (.38, .10)):
+    n = int(.16 * SR); tt = np.arange(n) / SR
+    x = (np.sin(2 * np.pi * 5230 * tt) + .6 * np.sin(2 * np.pi * 7410 * tt) + .35 * np.sin(2 * np.pi * 9870 * tt))
+    place(cl, x * np.exp(-tt * 42) * g, t0)
+write_wav(os.path.join(ROOT, 'content/audio/club_clink.wav'), cl * .8)
