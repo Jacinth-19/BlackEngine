@@ -36,7 +36,14 @@ those).
   **Pose (json)** + **Pose weight** nlerp-blends the authored pose over the
   sampled clip pose by joint name. Missing vs Jasper: IK hand/foot dragging,
   onion skin, feel presets.
-- ❌ **Avatar window / Humanoid Convert dialog** (cook-time retarget exists)
+- ◐ **Avatar window / Humanoid Convert dialog** (cook-time retarget exists).
+  **Batch ES:** Avatar window with a humanoid rig checklist (20 required
+  bones + optional toes), source-skeleton picker, per-bone mapping table
+  (auto by normalized name, manual override), save/load
+  `content/retarget/*.bonemap.json`, and one-click Apply to the selected
+  entity's Animator (sets Retarget clips from / Retarget bone map; runtime
+  retargets). No .bmdl clip baking — retargeting stays runtime (see also
+  Avatar Masks item below, still open).
 - ❌ **Terrain editors** — sculpt brushes, foliage painter, terrain generate,
   quality/clipmap panels (terrain *runtime* exists)
 - ❌ **Voxel editor + runtime** — voxel volumes, slice view (`docs/voxels.md`)
