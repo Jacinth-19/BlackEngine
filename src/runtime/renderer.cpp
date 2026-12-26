@@ -1,6 +1,8 @@
 #include "runtime/renderer.h"
 #include "runtime/ktx2.h"
 #include "core/core.h"
+#include "json.hpp"
+using json = nlohmann::json;
 #include "core/zones.h"
 #include "imgui.h"
 #include "backends/imgui_impl_vulkan.h"
@@ -200,12 +202,47 @@ MaterialGpu Renderer::material(const std::string& a, const std::string& n, const
     
     MaterialGpu m; m.push = p; std::string k = a + "|" + n + "|" + o; auto& s = matSets[k]; if (!s) { s = gpu.set(matL);  gpu.bindImage(s, 0, texture(a, white), gpu.sampRepeat); gpu.bindImage(s, 1, texture(n, flat), gpu.sampRepeat); gpu.bindImage(s, 2, texture(o, white), gpu.sampRepeat); gpu.bindImage(s, 3, texture("", white), gpu.sampRepeat); gpu.bindImage(s, 4, texture("", white), gpu.sampRepeat); gpu.bindImage(s, 5, texture("", white), gpu.sampRepeat); } m.set = s; m.push.hasNormal = !n.empty(); m.id = ++matIds; return m;
 }
-Mesh Renderer::meshFrom(const std::vector<Vertex>& v, const std::vector<uint32_t>& i) { Mesh m; m.cpuI = i; m.cpuP.reserve(v.size()); for (auto& x : v) m.cpuP.push_back({x.p[0], x.p[1], x.p[2]}); m.vb = gpu.upload(v.data(), v.size() * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); m.ib = gpu.upload(i.data(), i.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT); BmdlSub s{}; for (int l = 0; l < 3; l++) s.count[l] = (uint32_t)i.size(); m.subs = {s}; m.bmin = vec3(1e9f); m.bmax = vec3(-1e9f); for (auto& x : v) { vec3 p{x.p[0], x.p[1], x.p[2]}; m.bmin = vmin(m.bmin, p); m.bmax = vmax(m.bmax, p); } m.center = (m.bmin + m.bmax) * .5f; m.radius = length(m.bmax - m.bmin) * .5f; return m; }
+Mesh Renderer::meshFrom(const std::vector<Vertex>& v, const std::vector<uint32_t>& i) { Mesh m; m.cpuI = i; m.cpuV = v; m.cpuP.reserve(v.size()); for (auto& x : v) m.cpuP.push_back({x.p[0], x.p[1], x.p[2]}); m.vb = gpu.upload(v.data(), v.size() * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); m.ib = gpu.upload(i.data(), i.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT); BmdlSub s{}; for (int l = 0; l < 3; l++) s.count[l] = (uint32_t)i.size(); m.subs = {s}; m.bmin = vec3(1e9f); m.bmax = vec3(-1e9f); for (auto& x : v) { vec3 p{x.p[0], x.p[1], x.p[2]}; m.bmin = vmin(m.bmin, p); m.bmax = vmax(m.bmax, p); } m.center = (m.bmin + m.bmax) * .5f; m.radius = length(m.bmax - m.bmin) * .5f; return m; }
+
+// ---- skin-weight sidecars (Batch EW): <model>.weights.json next to the
+// .bmdl holds base64 j[4]+w[4] per vertex, applied over the baked weights.
+static const char WB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static std::string wB64enc(const uint8_t* d, size_t n) {
+    std::string r; r.reserve((n + 2) / 3 * 4);
+    for (size_t i = 0; i < n; i += 3) { uint32_t v = (uint32_t)d[i] << 16; int k = 1; if (i + 1 < n) { v |= (uint32_t)d[i + 1] << 8; k++; } if (i + 2 < n) { v |= d[i + 2]; k++; } r += WB64[(v >> 18) & 63]; r += WB64[(v >> 12) & 63]; r += k > 1 ? WB64[(v >> 6) & 63] : '='; r += k > 2 ? WB64[v & 63] : '='; }
+    return r;
+}
+static bool wB64dec(const std::string& s, std::vector<uint8_t>& d) {
+    d.clear(); int val = 0, bits = -8;
+    for (char c : s) { if (c == '=') break; int v = -1; for (int i = 0; i < 64; i++) if (WB64[i] == c) { v = i; break; } if (v < 0) { if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue; return false; } val = (val << 6) | v; bits += 6; if (bits >= 0) { d.push_back((uint8_t)((val >> bits) & 255)); bits -= 8; } }
+    return true;
+}
+std::string weightsPathFor(const std::string& modelPath) {
+    size_t slash = modelPath.rfind('/'), dot = modelPath.rfind('.');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash)) return modelPath + ".weights.json";
+    return modelPath.substr(0, dot) + ".weights.json";
+}
+bool weightsApplySidecar(const std::string& modelPath, std::vector<Vertex>& verts) {
+    std::string wp = weightsPathFor(modelPath);
+    json wj = json::parse(readText(wp), nullptr, false);
+    if (!wj.is_object() || wj.value("verts", 0u) != (uint32_t)verts.size()) return false;
+    std::vector<uint8_t> raw;
+    if (!wB64dec(wj.value("data", ""), raw) || raw.size() != verts.size() * 8) return false;
+    for (size_t i = 0; i < verts.size(); i++) { memcpy(verts[i].j, raw.data() + i * 8, 4); memcpy(verts[i].w, raw.data() + i * 8 + 4, 4); }
+    return true;
+}
+
+bool weightsWriteSidecar(const std::string& modelPath, const std::vector<Vertex>& verts) {
+    std::vector<uint8_t> raw; raw.reserve(verts.size() * 8);
+    for (auto& v : verts) { raw.insert(raw.end(), v.j, v.j + 4); raw.insert(raw.end(), v.w, v.w + 4); }
+    json wj; wj["model"] = modelPath; wj["verts"] = (uint32_t)verts.size(); wj["data"] = wB64enc(raw.data(), raw.size());
+    return writeText(weightsPathFor(modelPath), wj.dump(2));
+}
 Model* Renderer::model(const std::string& path) {
     
     if (path.empty()) return nullptr; auto it = models.find(path); if (it != models.end()) return it->second.get(); auto& slot = models[path]; std::vector<uint8_t> f; bool rf = readFile(path, f);  if (!rf || f.size() < sizeof(BmdlHeader) || memcmp(f.data(), "BMDL", 4)) { LOGE("model not found: %s", path.c_str()); return nullptr; }
     
-    auto m = std::make_unique<Model>(); m->path = path; const uint8_t* p = f.data(); BmdlHeader h; memcpy(&h, p, sizeof h); p += sizeof h; m->mesh.cpuP.resize(h.nVerts); { const Vertex* vv = (const Vertex*)p; for (uint32_t vi = 0; vi < h.nVerts; vi++) m->mesh.cpuP[vi] = {vv[vi].p[0], vv[vi].p[1], vv[vi].p[2]}; }  m->mesh.vb = gpu.upload(p, h.nVerts * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);  p += h.nVerts * sizeof(Vertex); m->mesh.cpuI.assign((const uint32_t*)p, (const uint32_t*)p + h.nIdx); m->mesh.ib = gpu.upload(p, h.nIdx * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);  p += h.nIdx * 4; m->mesh.subs.resize(h.nSub); memcpy(m->mesh.subs.data(), p, h.nSub * sizeof(BmdlSub)); p += h.nSub * sizeof(BmdlSub); m->matDesc.resize(h.nMat); memcpy(m->matDesc.data(), p, h.nMat * sizeof(BmdlMat)); p += h.nMat * sizeof(BmdlMat); m->joints.resize(h.nJoint); if (h.nJoint) memcpy(m->joints.data(), p, h.nJoint * sizeof(BmdlJoint)); p += h.nJoint * sizeof(BmdlJoint); 
+    auto m = std::make_unique<Model>(); m->path = path; const uint8_t* p = f.data(); BmdlHeader h; memcpy(&h, p, sizeof h); p += sizeof h; m->mesh.cpuP.resize(h.nVerts); { const Vertex* vv = (const Vertex*)p; for (uint32_t vi = 0; vi < h.nVerts; vi++) m->mesh.cpuP[vi] = {vv[vi].p[0], vv[vi].p[1], vv[vi].p[2]}; m->mesh.cpuV.assign(vv, vv + h.nVerts); } if (weightsApplySidecar(path, m->mesh.cpuV)) LOGI("[weights] applied %s overrides for %s", weightsPathFor(path).c_str(), path.c_str()); m->mesh.vb = gpu.upload(m->mesh.cpuV.data(), h.nVerts * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);  p += h.nVerts * sizeof(Vertex); m->mesh.cpuI.assign((const uint32_t*)p, (const uint32_t*)p + h.nIdx); m->mesh.ib = gpu.upload(p, h.nIdx * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);  p += h.nIdx * 4; m->mesh.subs.resize(h.nSub); memcpy(m->mesh.subs.data(), p, h.nSub * sizeof(BmdlSub)); p += h.nSub * sizeof(BmdlSub); m->matDesc.resize(h.nMat); memcpy(m->matDesc.data(), p, h.nMat * sizeof(BmdlMat)); p += h.nMat * sizeof(BmdlMat); m->joints.resize(h.nJoint); if (h.nJoint) memcpy(m->joints.data(), p, h.nJoint * sizeof(BmdlJoint)); p += h.nJoint * sizeof(BmdlJoint); 
     m->mesh.bmin = {h.bmin[0], h.bmin[1], h.bmin[2]}; m->mesh.bmax = {h.bmax[0], h.bmax[1], h.bmax[2]}; m->mesh.center = (m->mesh.bmin + m->mesh.bmax) * .5f; m->mesh.radius = length(m->mesh.bmax - m->mesh.bmin) * .5f;
     for (uint32_t c = 0; c < h.nClip; c++) { BmdlClip bc; memcpy(&bc, p, sizeof bc); p += sizeof bc; Clip cl; cl.name = bc.name; cl.duration = bc.duration; cl.frames = bc.frames; for (uint32_t k = 0; k < bc.frames; k++) { vec3 r; memcpy(&r, p, 12); p += 12; cl.root.push_back(r); for (uint32_t j = 0; j < h.nJoint; j++) { int16_t q[4]; memcpy(q, p, 8); p += 8; cl.q.push_back(normalize(quat(q[0], q[1], q[2], q[3]))); } } m->clips.push_back(std::move(cl)); }
     

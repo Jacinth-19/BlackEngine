@@ -1,0 +1,59 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "Dancer",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/dancer.bmdl"
+    }
+   }
+  },
+  {
+   "id": 2,
+   "name": "Camera",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [
+    0.75,
+    1.15,
+    -2.1
+   ],
+   "rot": [
+    8,
+    -20,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Camera": {}
+   }
+  }
+ ]
+}

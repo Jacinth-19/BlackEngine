@@ -1,0 +1,65 @@
+{
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "Dancer",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Model Instance": {
+     "Path": "models/dancer.bmdl"
+    },
+    "Animator": {
+     "Graph": "anim/ew_dancer.json",
+     "Speed": 0.05,
+     "Pose (json)": "poses/ew_elbow.pose.json",
+     "Pose weight": 1
+    }
+   }
+  },
+  {
+   "id": 2,
+   "name": "Camera",
+   "parent": 0,
+   "visible": true,
+   "template": false,
+   "open": true,
+   "pos": [
+    0.5,
+    1.45,
+    -1.9
+   ],
+   "rot": [
+    6,
+    -14,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ],
+   "components": {
+    "Camera": {}
+   }
+  }
+ ]
+}

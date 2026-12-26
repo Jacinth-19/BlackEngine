@@ -13,7 +13,7 @@
 namespace blk {
 struct MaterialPush { vec4 base{1, 1, 1, 1}; vec4 emissive{0, 0, 0, 1}; vec4 mr{1, 1, 0, 0}; uint32_t shading = 0, flags = 0, hasNormal = 0, pad = 0; vec4 fx{0, 0, 0, 0}; /* fx.x dissolve amount, fx.y dissolve edge glow */ };
 struct MaterialGpu { VkDescriptorSet set = 0; MaterialPush push; uint32_t id = 0; };
-struct Mesh { Buffer vb, ib; std::vector<BmdlSub> subs; vec3 bmin, bmax, center; float radius = 1; std::vector<vec3> cpuP; std::vector<uint32_t> cpuI; }; // cpuP/cpuI: CPU triangles for navmesh bake and ray tracing
+struct Mesh { Buffer vb, ib; std::vector<BmdlSub> subs; vec3 bmin, bmax, center; float radius = 1; std::vector<vec3> cpuP; std::vector<uint32_t> cpuI; std::vector<Vertex> cpuV; }; // cpuP/cpuI: CPU triangles for navmesh bake and ray tracing; cpuV: full verts (weight painting)
 struct Clip { std::string name; float duration = 0; uint32_t frames = 0; std::vector<vec3> root; std::vector<quat> q; };  // q[frame*nJoint + j]
 struct Model { std::string path; Mesh mesh; std::vector<MaterialGpu> mats; std::vector<BmdlMat> matDesc; std::vector<BmdlJoint> joints; std::vector<Clip> clips; std::vector<std::string> morphNames; std::vector<vec3> morphDeltas; /* flat nMorph*nVerts */ std::unordered_map<std::string, int> jointIndex; int joint(const std::string& n) const { auto i = jointIndex.find(n); return i == jointIndex.end() ? -1 : i->second; } int clip(const std::string& n) const { for (size_t i = 0; i < clips.size(); i++) if (clips[i].name == n) return (int)i; return -1; } };
 // Geometry made by the engine at run time (PCG buildings). Owns its buffers.
@@ -27,6 +27,7 @@ struct Environment { vec3 sunDir{0.4f, 0.7f, 0.5f}, sunColor{1, 1, 1}; float sun
 struct View { mat4 view, proj; vec3 cam; vec3 shadowFocus; };
 struct Quality { float scale = 1; int shadowSize = 2048; int pcf = 8; bool mobile = false; bool shadows = true; float sharpen = 0.2f; float cascade[3] = {5, 16, 58}; bool taa = true; int fsr = 0; float fsrSharp = 0.2f; };
 struct RenderStats { int draws = 0, instances = 0, lights = 0; size_t tris = 0; float cpuMs = 0, exposure = 1, sceneLight = 0; };
+bool weightsWriteSidecar(const std::string& modelPath, const std::vector<Vertex>& verts); std::string weightsPathFor(const std::string& modelPath); /* Batch EW skin-weight sidecars */
 struct Renderer {
     Quality quality; Environment env; RenderStats stats;
     struct GlobalEntry { std::string name; vec4 v{0, 0, 0, 0}; int slot = -1; };

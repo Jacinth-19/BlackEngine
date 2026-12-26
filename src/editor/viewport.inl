@@ -19,6 +19,7 @@ static vec3 brushRingC;
 static float brushRingR = 6;
 static void foliagePaint(bool hov, bool giz);
 static void voxelPaint3D(bool hov, bool giz);
+static void skinPaint3D(bool hov, bool giz);
 void viewport(float dt) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, V2(0, 0)); ImGuiWindowClass wc; wc.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoWindowMenuButton; ImGui::SetNextWindowClass(&wc); bool open = ImGui::Begin(PH_CUBE "  Viewport###Viewport", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); ImGui::PopStyleVar(); if (!open) { ImGui::End(); return; }
     auto& io = ImGui::GetIO(); auto d = ImGui::GetWindowDrawList(); V2 o = ed.vpPos = ImGui::GetCursorScreenPos(), s = ImGui::GetContentRegionAvail(); s.x = std::max(64.f, s.x); s.y = std::max(64.f, s.y); ed.vpSize = s; renderer.resize((uint32_t)s.x, (uint32_t)s.y); float asp = s.x / s.y;
@@ -37,6 +38,7 @@ void viewport(float dt) {
     if (ed.sculpt && hov && !io.KeyAlt) { Entity* te2 = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te2 = e2; if (te2) { auto hit2 = world.pick(c.p, mouseRay()); if (hit2.hit && hit2.ent == te2->id) { brushRingOn = true; brushRingEnt = te2->id; brushRingC = xfPoint(inverse(te2->world), hit2.p); brushRingR = ed.brushSize; brushRingErase = false; } } }
     foliagePaint(hov, giz);
     voxelPaint3D(hov, giz);
+    skinPaint3D(hov, giz);
     d->PopClipRect(); toolbar(o); axisGizmo({o.x + s.x - 48, o.y + 48}); bool h1, h2, h3; roundBtn("pan", PH_ARROWS_OUT_CARDINAL, {o.x + s.x - 48, o.y + 108}, h1); if (h1) c.p += c.r() * (-io.MouseDelta.x * .01f) + c.u() * (io.MouseDelta.y * .01f); tip("Drag to pan"); roundBtn("zoom", PH_MAGNIFYING_GLASS, {o.x + s.x - 48, o.y + 141}, h2); if (h2) c.p += c.f() * (-io.MouseDelta.y * .03f); tip("Drag to zoom"); if (roundBtn("keys", PH_KEYBOARD, {o.x + s.x - 48, o.y + 174}, h3)) ed.keysOpen = !ed.keysOpen; tip("Shortcuts"); if (world.playing) d->AddText({o.x + 10, o.y + s.y - 22}, GREEN, "Flying around a running game. F8 returns to the player."); ImGui::End();
 }
 // ---- Pose editor (Batch ER): pose-to-pose authoring over a skeletal model ----
@@ -292,6 +294,77 @@ static Entity* selVoxelEnt() {
     if (!t) for (auto& e : world.ents) if (e->get<CVoxel>()) { t = e.get(); break; }
     return t;
 }
+
+// ---- Skinning weight painter (Batch EW): drag on a model in bind pose to
+// paint one bone's influence (mode add/erase/set), falloff by radius.
+// Results persist to <model>.weights.json (applied at load by the runtime).
+struct SkinSess {
+    bool active = false, stroking = false, showW = true, hoverValid = false;
+    int bone = 16, mode = 0, hoverEnt = -1;
+    float radius = .12f, strength = .5f;
+    vec3 hoverP, lastP; bool hasLast = false;
+    char boneFilter[64] = "";
+};
+static SkinSess skinS;
+static Entity* selSkinEnt(Model** outM = nullptr) {
+    Entity* t = nullptr;
+    for (int id : ed.sel) if (auto e = world.get(id); e && e->get<CModel>()) t = e;
+    if (!t) for (auto& e : world.ents) if (e->get<CModel>()) { t = e.get(); break; }
+    if (outM) *outM = nullptr;
+    if (t && outM) { auto* md = renderer.model(t->get<CModel>()->path); if (md && !md->mesh.cpuV.empty()) *outM = md; }
+    return t;
+}
+static float skinBoneW(const Vertex& v, int bone) { for (int k = 0; k < 4; k++) if (v.j[k] == bone) return v.w[k] / 255.f; return 0; }
+static void skinDab(Model* md, vec3 c, float radius, int bone, int mode, float amt) {
+    for (auto& v : md->mesh.cpuV) {
+        vec3 p{v.p[0], v.p[1], v.p[2]};
+        float d = length(p - c); if (d > radius) continue;
+        float fall = std::cos(std::min(d / radius, 1.f) * 1.5708f);
+        float w[4] = {v.w[0] / 255.f, v.w[1] / 255.f, v.w[2] / 255.f, v.w[3] / 255.f};
+        int j[4] = {v.j[0], v.j[1], v.j[2], v.j[3]};
+        int slot = -1; float sum = 0;
+        for (int k = 0; k < 4; k++) { if (j[k] == bone) slot = k; sum += w[k]; }
+        if (sum < .01f) { slot = 0; j[0] = bone; w[0] = 1; w[1] = w[2] = w[3] = 0; sum = 1; }
+        float cur = slot >= 0 ? w[slot] : 0;
+        float tgt = mode == 0 ? cur + amt * fall : mode == 1 ? cur - amt * fall : cur + (1 - cur) * fall * amt;
+        tgt = std::clamp(tgt, 0.f, 1.f);
+        if (slot < 0) { if (tgt <= .004f) continue; slot = 0; float mn = 2; for (int k = 0; k < 4; k++) if (w[k] < mn) { mn = w[k]; slot = k; } j[slot] = bone; }
+        float others = 0; for (int k = 0; k < 4; k++) if (k != slot) others += w[k];
+        w[slot] = tgt;
+        if (others > .001f) { float sc = (1 - tgt) / others; for (int k = 0; k < 4; k++) if (k != slot) w[k] *= sc; }
+        else if (tgt < .01f) w[slot] = 1;
+        for (int k = 0; k < 4; k++) if (w[k] < .004f) { w[k] = 0; }
+        int bi = 0; for (int k = 1; k < 4; k++) if (w[k] > w[bi]) bi = k;
+        if (w[bi] <= 0) { j[bi] = bone; w[bi] = 1; }
+        for (int a = 0; a < 4; a++) for (int b = a + 1; b < 4; b++) if (w[b] > w[a]) { std::swap(w[a], w[b]); std::swap(j[a], j[b]); }
+        for (int k = 0; k < 4; k++) { v.j[k] = (uint8_t)j[k]; v.w[k] = uint8_t(std::clamp(w[k], 0.f, 1.f) * 255.f + .5f); }
+    }
+}
+static void skinPaint3D(bool hov, bool giz) {
+    auto endStroke = [&]() {
+        if (!skinS.stroking) return; skinS.stroking = false; skinS.hasLast = false;
+        Model* md = nullptr; selSkinEnt(&md);
+        if (md) {
+            auto* cm = world.get(skinS.hoverEnt) ? world.get(skinS.hoverEnt)->get<CModel>() : nullptr;
+            if (cm && weightsWriteSidecar(cm->path, md->mesh.cpuV)) {
+                gpu.waitIdle(); gpu.destroy(md->mesh.vb);
+                md->mesh.vb = gpu.upload(md->mesh.cpuV.data(), md->mesh.cpuV.size() * sizeof(Vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+                LOGI("[skinw] saved %s", weightsPathFor(cm->path).c_str());
+            }
+        }
+    };
+    if (!skinS.active || world.playing || ed.sculpt || folS.active || voxS.active) { endStroke(); skinS.hoverValid = false; return; }
+    Model* md = nullptr; Entity* te = hov ? selSkinEnt(&md) : nullptr;
+    if (!te || !md || ImGui::GetIO().KeyAlt) { endStroke(); skinS.hoverValid = false; return; }
+    auto hit = world.pick(ed.cam.p, mouseRay());
+    if (!(hit.hit && hit.ent == te->id)) { endStroke(); skinS.hoverValid = false; return; }
+    vec3 lp = xfPoint(inverse(te->world), hit.p);
+    skinS.hoverValid = true; skinS.hoverEnt = te->id; skinS.hoverP = hit.p;
+    if (!(ImGui::IsMouseDown(0) && !giz)) { endStroke(); return; }
+    if (skinS.hasLast && length(lp - skinS.lastP) < skinS.radius * .25f) return;
+    skinS.lastP = lp; skinS.hasLast = true; skinS.stroking = true;
+    skinDab(md, lp, skinS.radius, skinS.bone, skinS.mode, skinS.strength);
+}
 static void voxelPaint3D(bool hov, bool giz) {
     auto endStroke = [&]() {
         if (!voxS.stroking) return;
@@ -299,7 +372,7 @@ static void voxelPaint3D(bool hov, bool giz) {
         if (auto* se = world.get(voxS.strokeEnt)) if (auto* v = se->get<CVoxel>()) { voxelEncode(*v); voxelEnsure(*se, true); }
         if (voxS.dirtyStroke) { voxS.dirtyStroke = false; commit(); }
     };
-    if (!voxS.active || world.playing || ed.sculpt || folS.active) { endStroke(); voxS.hoverValid = false; return; }
+    if (!voxS.active || world.playing || ed.sculpt || folS.active || skinS.active) { endStroke(); voxS.hoverValid = false; return; }
     Entity* ve = hov ? selVoxelEnt() : nullptr;
     if (!ve || ImGui::GetIO().KeyAlt) { endStroke(); voxS.hoverValid = false; return; }
     auto* v = ve->get<CVoxel>();
@@ -344,6 +417,8 @@ void overlayLines() { if (ed.showParticles && fxS.live && !world.playing) world.
     if (brushRingOn) if (auto* te = world.get(brushRingEnt)) if (auto* tc = te->get<CTerrain>()) { vec3 prev; vec3 rc{brushRingErase ? 1.f : 1.f, brushRingErase ? .4f : .85f, .3f}; for (int i = 0; i <= 48; i++) { float a = i * PI / 24; vec3 lp{brushRingC.x + std::cos(a) * brushRingR, 0, brushRingC.z + std::sin(a) * brushRingR}; lp.y = terrainHeightAt(*tc, lp.x, lp.z) + .07f; vec3 wp = xfPoint(te->world, lp); if (i) renderer.streak(prev, wp, .035f, rc, 1); prev = wp; } }
     if (voxS.hoverValid) if (auto* ve = world.get(voxS.hoverEnt)) if (auto* vc = ve->get<CVoxel>()) { vec3 mn{-vc->gx * vc->cell * .5f + voxS.hoverCell[0] * vc->cell, voxS.hoverCell[1] * vc->cell, -vc->gz * vc->cell * .5f + voxS.hoverCell[2] * vc->cell}; vec3 mx = mn + vec3(vc->cell); uint32_t hcol = rgba(1.f, voxS.mat == 0 ? .35f : .9f, .35f, 1); auto P = [&](int i2) { return xfPoint(ve->world, {(i2 & 1) ? mx.x : mn.x, (i2 & 2) ? mx.y : mn.y, (i2 & 4) ? mx.z : mn.z}); }; const int E12[12][2] = {{0, 1}, {0, 2}, {0, 4}, {1, 3}, {1, 5}, {2, 3}, {2, 6}, {3, 7}, {4, 5}, {4, 6}, {5, 7}, {6, 7}}; for (auto& e2 : E12) renderer.line(P(e2[0]), P(e2[1]), hcol); }
     if (ed.showParticles) if (auto* ve2 = selVfxEnt()) if (auto* fx2 = ve2->get<CVfx>()) { json fj2 = json::parse(readText(fx2->graph), nullptr, false); if (!fj2.is_object()) fj2 = json::object(); FxParams P2 = fxResolve(*fx2, fj2); vec3 o2 = ve2->world.pos(); uint32_t gc = rgba(P2.color.x, P2.color.y, P2.color.z, 1); float hgt = std::min(P2.speed * P2.life * .8f, 6.f); renderer.line(o2, o2 + vec3(0, hgt, 0), gc, true); for (int k = 0; k < 4; k++) { float an = k * 1.5708f + .785f; renderer.line(o2, o2 + vec3(std::cos(an) * P2.spread * hgt * .7f, hgt, std::sin(an) * P2.spread * hgt * .7f), gc, true); } float rr = std::max(P2.size * 8, .2f); for (int k = 0; k < 16; k++) { float a1 = k * .3927f, a2 = a1 + .3927f; renderer.line(o2 + vec3(std::cos(a1) * rr, 0, std::sin(a1) * rr), o2 + vec3(std::cos(a2) * rr, 0, std::sin(a2) * rr), gc, true); } float gl = std::clamp(std::fabs(P2.gravity) * .35f, 0.f, 3.f); if (gl > .01f) renderer.line(o2, o2 + vec3(0, P2.gravity >= 0 ? -gl : gl, 0), P2.gravity >= 0 ? rgba(1, .5f, .25f, 1) : rgba(.4f, .8f, 1, 1), true); }
+    if (ed.showSkinW && skinS.showW) { Model* smd = nullptr; if (auto* se2 = selSkinEnt(&smd)) { int stride = std::max(1, (int)smd->mesh.cpuV.size() / 6000); float sc2 = length(xfDir(se2->world, vec3(1, 0, 0))); for (size_t vi = 0; vi < smd->mesh.cpuV.size(); vi += stride) { float wb = skinBoneW(smd->mesh.cpuV[vi], skinS.bone); vec3 wp2 = xfPoint(se2->world, smd->mesh.cpuP[vi]); renderer.sprite(wp2, std::max(skinS.radius * .09f * sc2, .006f), {wb, .12f + .1f * (1 - wb), 1 - wb}, .35f + .6f * wb); } } }
+    if (skinS.hoverValid) { vec3 sc3 = ed.cam.r(), su3 = ed.cam.u(); float rr3 = skinS.radius; if (auto* he = world.get(skinS.hoverEnt)) rr3 *= std::max(length(xfDir(he->world, vec3(1, 0, 0))), .001f); vec3 prev3; for (int i = 0; i <= 32; i++) { float a = i * .19635f; vec3 pt = skinS.hoverP + (sc3 * std::cos(a) + su3 * std::sin(a)) * rr3; if (i) renderer.streak(prev3, pt, .02f, vec3(1, .55f, .2f), 1); prev3 = pt; } }
     for (int i : ed.sel) if (auto e = world.get(i); e && e->get<CCloth>()) clothDebug(*e);
     for (auto& e : world.ents) if (e->get<CPath>()) { auto s = splineOf(*e); if (s.p.size() < 2) continue; vec3 prev = s.pointAt(0); for (int i = 1; i <= 48; i++) { vec3 cur = s.pointAt(i / 48.f); renderer.streak(prev, cur, .025f, vec3(.2f, .85f, .75f), 1); prev = cur; } for (auto& pt : s.p) renderer.streak(pt + vec3(-.09f, 0, 0), pt + vec3(.09f, 0, 0), .03f, vec3(1, .7f, .3f), 1); } if (ed.grid) { vec3 c{std::round(ed.cam.p.x), .002f, std::round(ed.cam.p.z)}; int R = std::clamp(int(ed.cam.p.y * 3) + 24, 24, 180); for (int i = -R; i <= R; i++) { float fd = 1.f - std::pow(std::fabs((float)i) / R, 2.f) * .85f; bool M = std::fmod(std::fabs(c.x + i), 10.f) < .1f, N = std::fmod(std::fabs(c.z + i), 10.f) < .1f; renderer.line({c.x + i, .002f, c.z - R}, {c.x + i, .002f, c.z + R}, rgba(1, 1, 1, (M ? .17f : .055f) * fd)); renderer.line({c.x - R, .002f, c.z + i}, {c.x + R, .002f, c.z + i}, rgba(1, 1, 1, (N ? .17f : .055f) * fd)); } } if (ed.wire) for (int id : ed.sel) if (auto e = world.get(id)) outline(*e);
     if (ed.wire) { static MaterialGpu hullMat; static bool hullOk = false; if (!hullOk) { MaterialPush p; p.base = {1, .52f, .16f, 1}; p.shading = 5; hullMat = renderer.material("", "", "", p); hullOk = true; }
