@@ -70,7 +70,7 @@ void android_main(android_app* app) {
         while (ALooper_pollOnce(run ? 0 : -1, nullptr, nullptr, (void**)&s) >= 0) { if (s) s->process(app, s); if (app->destroyRequested) break; run = host.ready && host.window && host.focus; s = nullptr; }
         if (app->destroyRequested) break; if (!run) { last = now(); continue; }
         double t = now(); float dt = float(t - last); last = t; int w = ANativeWindow_getWidth(app->window), h = ANativeWindow_getHeight(app->window); if (w <= 0 || h <= 0) continue;
-        auto& io = ImGui::GetIO(); io.DisplaySize = {(float)w, (float)h}; io.DeltaTime = std::max(dt, 1e-4f); adaptResolution(dt, 15.5f, std::min(1.f, 864.f / h)); gamepad(); playerFrame(w, h, dt); if (requestQuit) { requestQuit = false; app->destroyRequested = true; }
+        auto& io = ImGui::GetIO(); io.DisplaySize = {(float)w, (float)h}; io.DeltaTime = std::max(dt, 1e-4f); adaptResolution(dt, 12.f, std::min(1.f, 864.f / h)); /* 12 ms GPU leaves room for CPU submit + present inside the 16.7 ms frame */ gamepad(); playerFrame(w, h, dt); if (requestQuit) { requestQuit = false; app->destroyRequested = true; }
     }
     if (host.ready) { gpu.waitIdle(); audioStopAll(); }
     _exit(0); // globals would otherwise survive into the next launch of the same process

@@ -26,7 +26,7 @@ extern Project project; extern Ui ui; extern TouchPad touchPad;
 // Player-facing user settings (main-menu Settings page): persisted to
 // <project>/saved/settings.json, applied live to renderer/audio, read at boot.
 struct UserSettings {
-    float scale = 1, fsrSharp = .2f; int fsr = 0;
+    float scale = 1, fsrSharp = .2f; int fsr = 0; bool fsrSet = false, sharpSet = false; /* true once the user picks these in Settings (or a profile): explicit choices beat mobile auto-defaults */
     int shadowSize = 2048; bool shadows = true, taa = true; int qualityPreset = 0; /*0 auto, 1 desktop, 2 mobile*/
     float master = .8f, sfx = 1, ui = 1, ambience = 1, music = 1; int gpuPref = 0; /*0 auto(best) 1 integrated 2 discrete; applies on restart*/
     bool effectiveMobile() const;

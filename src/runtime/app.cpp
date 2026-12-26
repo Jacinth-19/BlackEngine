@@ -26,7 +26,7 @@ void TouchPad::event(int id, int ph, float x, float y) { enabled = true; float k
 void TouchPad::apply(Input& in, float w, float h) { W = w; H = h; if (!enabled) return; float k = h / 720; stick = {}; uint32_t b = 0; in.touches.clear(); for (auto& p : pts) if (p.id >= 0) { int ph = p.phase == 2 ? 2 : p.phase == 0 ? 0 : (p.moved ? 1 : 3); in.touches.push_back({p.id, ph, p.at, {p.at.x - p.last.x, p.at.y - p.last.y}, {W > 0 ? p.at.x / W : 0, H > 0 ? p.at.y / H : 0}}); if (ph != 2) { if (p.role == 1) { float dx = (p.at.x - p.start.x) / (74 * k), dy = (p.at.y - p.start.y) / (74 * k), l = std::sqrt(dx * dx + dy * dy); if (l > 1) { dx /= l; dy /= l; } stick = {dx, -dy}; if (l > 1.35f && -dy > .7f) b |= B_SPRINT; } else { in.look.x += (p.at.x - p.last.x) / k * .0048f; in.look.y += (p.at.y - p.last.y) / k * .0048f; if (p.role >= 10) b |= TB[p.role - 10].bit; } } p.last = p.at; p.moved = false; if (ph == 0) p.phase = 3; else if (ph == 2) { p.id = -1; p.role = 0; p.phase = 3; } } in.touch = true; in.move = stick; in.down = b; in.pressed = b & ~prev; prev = b; }
 void TouchPad::draw(ImDrawList* d, float w, float h) { if (!enabled) return; float k = h / 720; ImVec2 c{150 * k, h - 150 * k}, n = c; for (auto& p : pts) if (p.id >= 0 && p.role == 1) { c = {p.start.x, p.start.y}; n = {c.x + stick.x * 74 * k, c.y - stick.y * 74 * k}; } d->AddCircleFilled(c, 78 * k, 0x26000000, 48); d->AddCircle(c, 78 * k, 0x59ffffff, 48, 2 * k); d->AddCircleFilled(n, 32 * k, 0x73ffffff, 32); for (auto& b : TB) { ImVec2 q{w + b.x * k, h + b.y * k}; bool on = prev & b.bit; d->AddCircleFilled(q, b.r * k, on ? 0x80ffffff : 0x40000000, 40); d->AddCircle(q, b.r * k, 0x66ffffff, 40, 2 * k); float s = b.r * k * .95f; ImVec2 t = ui.regular->CalcTextSizeA(s, 1e9f, 0, b.icon); d->AddText(ui.regular, s, {q.x - t.x / 2, q.y - t.y / 2}, 0xf0ffffff, b.icon); } }
 // Dynamic resolution: hold the frame budget by trading pixels, in coarse steps so targets are rarely rebuilt.
-void adaptResolution(float dt, float target, float mx) { static float t = 0, avg = 0; if (gpu.gpuMs <= 0) return; avg = avg == 0 ? gpu.gpuMs : lerp(avg, gpu.gpuMs, .05f); t += dt; if (t < 1.5f) return; float& s = renderer.quality.scale; float w = s; if (avg > target * .95f) w = std::max(mx * .5f, s - .1f * mx); else if (avg < target * .62f) w = std::min(mx, s + .1f * mx); if (std::fabs(w - s) > .01f) { s = w; t = 0; avg = 0; } }
+void adaptResolution(float dt, float target, float mx) { static float t = 0, avg = 0; float ms = gpu.gpuMs > 0 ? gpu.gpuMs : dt * 1000.f * .85f; /* CPU-frame fallback when the device exposes no GPU timestamps */ avg = avg == 0 ? ms : lerp(avg, ms, .08f); t += dt; if (t < .9f) return; float& s = renderer.quality.scale; float w = s; if (avg > target * .95f) { float step = avg > target * 1.6f ? .22f : avg > target * 1.2f ? .15f : .1f; w = std::max(mx * .45f, s - step * mx); } else if (avg < target * .68f) w = std::min(mx, s + .05f * mx); if (std::fabs(w - s) > .01f) { s = w; t = 0; avg = 0; } }
 // ---- performance readout ------------------------------------------------------------------------------------
 static const int SHEETS[] = {1, 2, 3, 4, 6, 8, 12, 16, 24, 32}; static const float BUDGET = 5;
 void Perf::startTest() { if (testing()) return; rows.clear(); verdict.clear(); open = true; stage = 0; clothUnlimited = true; build(); }
@@ -55,7 +55,7 @@ void UserSettings::load() { loaded = true; FILE* f = fopen(settingsPath().c_str(
     json j = json::parse(b, b + n, nullptr, false); if (!j.is_object()) return;
     scale = std::clamp(j.value("scale", scale), .25f, 1.f); fsr = std::clamp(j.value("fsr", fsr), 0, 5); if (!j.contains("fsrV") && fsr >= 1) fsr = std::min(5, fsr + 1); /* v1 settings predate Ultra Quality mode */ fsrSharp = clamp01f(j.value("fsrSharp", fsrSharp)); gpuPref = std::clamp(j.value("gpuPref", gpuPref), 0, 2);
     shadowSize = j.value("shadowSize", shadowSize); if (shadowSize != 1024 && shadowSize != 2048 && shadowSize != 4096) shadowSize = 2048;
-    shadows = j.value("shadows", shadows); taa = j.value("taa", taa); qualityPreset = std::clamp(j.value("qualityPreset", qualityPreset), 0, 2);
+    shadows = j.value("shadows", shadows); taa = j.value("taa", taa); qualityPreset = std::clamp(j.value("qualityPreset", qualityPreset), 0, 2); fsrSet = j.contains("fsr") && (fsr != 0 || qualityPreset == 1); sharpSet = j.contains("fsrSharp") && (std::fabs(fsrSharp - .2f) > 1e-4f || qualityPreset == 1); /* migrated defaults: a saved fsr=0/sharp=.2 under Auto/Mobile means "never chosen", not an explicit Off */
     master = clamp01f(j.value("master", master)); sfx = clamp01f(j.value("sfx", sfx)); ui = clamp01f(j.value("ui", ui)); ambience = clamp01f(j.value("ambience", ambience)); music = clamp01f(j.value("music", music));
     fullscreen = j.value("fullscreen", fullscreen); if (j.contains("keys") && j["keys"].is_object()) for (auto& [k, v] : j["keys"].items()) if (v.is_string()) keys[k] = v.get<std::string>(); }
 void UserSettings::save() const { json j; j["scale"] = scale; j["fsr"] = fsr; j["fsrSharp"] = fsrSharp; j["shadowSize"] = shadowSize; j["shadows"] = shadows; j["taa"] = taa; j["qualityPreset"] = qualityPreset;
@@ -67,10 +67,18 @@ bool UserSettings::effectiveMobile() const {
     if (project.quality == "mobile") return true; if (project.quality == "desktop") return false;
     return gpu.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;       /* Auto: real iGPUs get the mobile path */ }
 void UserSettings::apply() const { auto& q = renderer.quality;
-    q.shadowSize = shadowSize; q.shadows = shadows; q.taa = taa; fsrSetSharpness(fsrSharp);
-    if (qualityPreset == 2) { q.shadowSize = 1024; q.pcf = 4; } else if (qualityPreset == 1) q.pcf = 8;
-    bool wm = effectiveMobile(); if (wm != q.mobile) renderer.setMobile(wm, q.pcf);   /* live: rebuilds outline + PCF-baked mesh pipelines */
-    fsrSetMode(fsr); if (!fsr) { q.scale = scale; if (renderer.outW) renderer.resize(renderer.outW, renderer.outH); }
+    bool wm = effectiveMobile(); bool mob = wm && qualityPreset != 1; /* Auto on a mobile-class GPU (or explicit Mobile preset): perf defaults, unless the user explicitly set a value */
+    q.shadows = shadows; q.taa = taa;
+    q.shadowSize = mob ? std::min(shadowSize, 1024) : shadowSize;
+    if (qualityPreset == 1) q.pcf = 8; else if (mob) q.pcf = 4;
+    if (wm != q.mobile) renderer.setMobile(wm, q.pcf);   /* live: rebuilds outline + PCF-baked mesh pipelines */
+    int useFsr = fsrSet ? fsr : (mob ? 2 : fsr);
+    fsrSetSharpness(sharpSet ? fsrSharp : (mob ? .25f : fsrSharp));
+    fsrSetMode(useFsr);
+    if (!useFsr) { q.scale = scale; if (mob && renderer.outH) q.scale = std::min(q.scale, std::max(.5f, 720.f / float(renderer.outH))); }
+    else if (mob && renderer.outH) { float cap = std::max(.3f, 720.f / float(renderer.outH)); if (q.scale > cap) q.scale = cap; }
+    if (renderer.outW) renderer.resize(renderer.outW, renderer.outH);
+    LOGI("[quality] preset=%d mobile=%d fsr=%d scale=%.2f shadow=%d pcf=%d", qualityPreset, wm ? 1 : 0, useFsr, q.scale, q.shadowSize, q.pcf);
     audioMasterSet(master); audioBusVol(0, sfx); audioBusVol(1, ui); audioBusVol(2, ambience); audioBusVol(3, music); }
 // Main-menu shell: shown at boot when the project enables it (black.project.json "mainMenu").
 // Play loads the boot scene (scenes[0]); every profile scene is listed; Esc in game returns here.
@@ -105,8 +113,8 @@ static void drawMainMenu(ImDrawList* d, ImVec2 S) {
             sliderDone();
             if (st.fsr) ImGui::EndDisabled();
             const char* fsrNames[] = {"Off", "Ultra quality (1.3x)", "Quality (1.5x)", "Balanced (1.7x)", "Performance (2x)", "Ultra performance (3x)"};
-            ImGui::SetNextItemWidth(300); if (ImGui::BeginCombo("Upscaling (FSR-style)", fsrNames[st.fsr])) { for (int i = 0; i < 6; i++) if (ImGui::Selectable(fsrNames[i], i == st.fsr)) { st.fsr = i; dirty = true; } ImGui::EndCombo(); }
-            ImGui::SetNextItemWidth(300); if (ImGui::SliderFloat("Upscaler sharpness", &st.fsrSharp, 0.f, 1.f, "%.2f")) st.apply();
+            ImGui::SetNextItemWidth(300); if (ImGui::BeginCombo("Upscaling (FSR-style)", fsrNames[st.fsr])) { for (int i = 0; i < 6; i++) if (ImGui::Selectable(fsrNames[i], i == st.fsr)) { st.fsr = i; st.fsrSet = true; dirty = true; } ImGui::EndCombo(); }
+            ImGui::SetNextItemWidth(300); if (ImGui::SliderFloat("Upscaler sharpness", &st.fsrSharp, 0.f, 1.f, "%.2f")) { st.sharpSet = true; st.apply(); }
             sliderDone();
             if (ImGui::Checkbox("Shadows", &st.shadows)) dirty = true;
             const char* shSizes[] = {"1024", "2048", "4096"}; int shi = st.shadowSize == 1024 ? 0 : st.shadowSize == 4096 ? 2 : 1;

@@ -1014,7 +1014,7 @@ static void deviceWin() { if (!ed.showDevices) return; ImGui::SetNextWindowSize(
         {"Battery saver", "Mobile path — FSR Performance 2x, 80% render scale, no TAA", 2, 4, 1024, false, .8f, .25f},
         {"Balanced (Auto)", "Auto preset — Ultra Quality 1.3x upscaling", 0, 1, 2048, true, 1.f, .2f},
         {"Desktop discrete", "Desktop path — no upscaling, 4096 shadow map", 1, 0, 4096, true, 1.f, .25f}};
-    for (auto& dp : dps) { ImGui::PushID(dp.n); ImGui::TextUnformatted(dp.n); ImGui::SameLine(); if (ImGui::Button("Apply")) { auto& st = userSettings; st.qualityPreset = dp.preset; st.fsr = dp.fsr; st.shadowSize = dp.shadow; st.taa = dp.taa; st.scale = dp.scale; st.fsrSharp = dp.sharp; st.apply(); st.save(); LOGI("device profile applied: %s", dp.n); } textC(DIM, dp.d); ImGui::PopID(); ImGui::Dummy({0, 4}); }
+    for (auto& dp : dps) { ImGui::PushID(dp.n); ImGui::TextUnformatted(dp.n); ImGui::SameLine(); if (ImGui::Button("Apply")) { auto& st = userSettings; st.qualityPreset = dp.preset; st.fsr = dp.fsr; st.fsrSet = true; st.shadowSize = dp.shadow; st.taa = dp.taa; st.scale = dp.scale; st.fsrSharp = dp.sharp; st.sharpSet = true; st.apply(); st.save(); LOGI("device profile applied: %s", dp.n); } textC(DIM, dp.d); ImGui::PopID(); ImGui::Dummy({0, 4}); }
 } ImGui::End(); }
 static void crashWin() { if (!ed.showCrashes) return; ImGui::SetNextWindowSize({560, 420}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_BUG "  Crash Reports###crash", &ed.showCrashes)) {
     std::vector<fs::path> files; std::error_code ec; for (auto& de : fs::directory_iterator(crashDir(), ec)) if (de.path().extension() == ".txt") files.push_back(de.path());

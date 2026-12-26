@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
 #ifdef BLACK_EDITOR
     editorStyle();
 #endif
-    ImGui_ImplGlfw_InitForVulkan(win, true); ui.init(14); if (mobile || project.quality == "mobile") { auto& q = renderer.quality; q.mobile = true; q.shadowSize = 1024; q.pcf = 4; q.fsr = 2; q.fsrSharp = 0.25f; }   /* --mobile or the build profile quality preset; same settings as the Android player */ if (!renderer.init()) return 1;  if (clothTest) return clothSelfTest((root / "tools/cloth_reference.json").string()) ? 0 : 2; crashInit(project.name); platformInit(project.name); audioInit(); audioSnapshotsLoadJSON(readText("audio/snapshots.json")); if (level.empty()) level = project.startLevel;
+    ImGui_ImplGlfw_InitForVulkan(win, true); ui.init(14); if (mobile || project.quality == "mobile") { auto& q = renderer.quality; q.mobile = true; q.shadowSize = 1024; q.pcf = 4; q.fsr = 2; q.fsrSharp = 0.25f; if (mobile) userSettings.qualityPreset = 2; }   /* --mobile or the build profile quality preset; same settings as the Android player */ if (!renderer.init()) return 1;  if (clothTest) return clothSelfTest((root / "tools/cloth_reference.json").string()) ? 0 : 2; crashInit(project.name); platformInit(project.name); audioInit(); audioSnapshotsLoadJSON(readText("audio/snapshots.json")); if (level.empty()) level = project.startLevel;
 #ifdef BLACK_EDITOR
     editorInit(win, level, select, play);
 #else
@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
         readInput(win, uiInputCaptured); if (!editorFrame(fw, fh, dt)) break;
 #else
         if (!project.mainMenu && glfwGetKey(win, GLFW_KEY_ESCAPE) == GLFW_PRESS) break;   /* with a menu, Esc returns to it (playerFrame) */ if (touch) { static bool d = false; double x, y; glfwGetCursorPos(win, &x, &y); bool m = glfwGetMouseButton(win, 0); if (m != d || m) touchPad.event(1, m && !d ? 0 : !m ? 2 : 1, (float)x, (float)y); d = m; } else readInput(win, true); { bool want = userSettings.fullscreen; if (want != fsNow && shotPath.empty()) { if (want) { glfwGetWindowPos(win, &fsWinX, &fsWinY); glfwGetWindowSize(win, &fsWinW, &fsWinH); const GLFWvidmode* vm = glfwGetVideoMode(glfwGetPrimaryMonitor()); glfwSetWindowMonitor(win, glfwGetPrimaryMonitor(), 0, 0, vm ? vm->width : W, vm ? vm->height : H, vm ? vm->refreshRate : 0); } else glfwSetWindowMonitor(win, nullptr, fsWinX, fsWinY, fsWinW, fsWinH, 0); fsNow = want; } }   /* live fullscreen from the Settings page; never during deterministic captures */
-        glfwSetInputMode(win, GLFW_CURSOR, (menuActive || touch) ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED); playerFrame(fw, fh, dt); if (requestQuit) break;
+        glfwSetInputMode(win, GLFW_CURSOR, (menuActive || touch) ? GLFW_CURSOR_NORMAL : GLFW_CURSOR_DISABLED); if (userSettings.effectiveMobile()) adaptResolution(dt, 12.f, std::min(1.f, 864.f / std::max(1, fh))); playerFrame(fw, fh, dt); if (requestQuit) break;
 #endif
         BK_FRAME(); frameCount++; if (frames > 0 && frameCount >= frames) { if (!shotPath.empty()) { printf("[shot] %s\n", shotPath.c_str()); bool ok = renderer.screenshot(shotPath.c_str()); fprintf(stderr, ok ? "[shot] saved %s\n" : "[shot] FAILED to write %s\n", shotPath.c_str()); } break; }
     }
