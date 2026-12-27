@@ -327,6 +327,7 @@ FabricPlay window with viewport paint tools — in Batch FA; additive
 multi-scene editing in Batch FB; the Frame Debugger
 (captured draw-list inspection) in Batch FC; Jobs & Memory + the
 Sound Browser with master-output capture in Batch FD; edit-time
-physics placement in Batch FE; input recording/replay in Batch FF.) These need runtime
+physics placement in Batch FE; input recording/replay in Batch FF; the
+SpringFX spring-bone window (groups/presets/colliders/bake/export) in Batch FG.) These need runtime
 features (timeline tracks, terrain brushes, weight buffers) beyond an editor
 pass; the editor windows above are all backed by working engine APIs today.

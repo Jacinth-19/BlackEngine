@@ -533,6 +533,20 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   <path> replays from the CLI. Verified by probe (record/save/load/
   replay round-trip incl. a touch sample) + player --ffplay smoke
   (40 frames, exit 0) + CI 13/13 (fa4aff1).
+- **FG** — SpringFX spring bones (SpringFX/Superhive parity): CSprings
+  gains renamable groups serialized as JSON (fxGroups) with per-group
+  stiffness/damping/gravity/wind+turbulence/radius/falloff/blend and
+  Hair/Breast/Tail/Soft/Stiff presets; hierarchy chains below each root
+  (pinned root, branching, longest-path continuation), angular limits,
+  location+rotation springs, segment-vs-sphere/capsule/plane colliders,
+  and self-collision strand separation. Editor face is the SpringFX
+  window (Tools): group list/edit, add-root by joint name, collider
+  editing, hair-card auto chains from skin weights on hair/card
+  submeshes, bake-to-keyframes (component-stored fxBaked, deterministic
+  playback, 0.5s pre-roll settle) and VRChat PhysBones JSON export.
+  Legacy CSprings fields remain a single-group fallback. Verified by
+  probe (72 baked frames x 15 bones from a wind-excited bump) +
+  screenshot + CI 13/13 (d801f1e).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
