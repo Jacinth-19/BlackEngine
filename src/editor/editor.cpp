@@ -87,7 +87,22 @@ static void row(Entity& e, int depth, bool flat) {
     if (e.parent && ImGui::MenuItem(PH_ARROW_ELBOW_LEFT_UP "  Move to top level")) { world.reparent(e.id, 0); commit(); gone = true; } else if (ImGui::MenuItem(PH_COPY "  Duplicate", "Ctrl+D")) { duplicate(); gone = true; } else if (ImGui::MenuItem(PH_PLUS "  Add child")) { e.open = true; spawn("Empty", {}, {}, e.id); commit(); gone = true; } else { ImGui::Separator(); if (ImGui::MenuItem(PH_TRASH "  Delete", "Del")) { gone = true; removeSel(); } } ImGui::EndPopup(); }
     ImGui::PopID(); if (gone || !kids || !e.open) return; auto ks = e.kids; for (int k : ks) if (auto c = world.get(k)) row(*c, depth + 1, false);
 }
-static void hierarchy() { if (ImGui::Begin(PH_LIST "  Hierarchy###Hierarchy")) { ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##s", "Search", ed.hSearch, sizeof ed.hSearch); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, V2(8, 2)); ImGui::PushStyleColor(ImGuiCol_ChildBg, cChildBg); ImGui::BeginChild("tree", {0, 0}); ImGui::Dummy({1, 1}); std::vector<int> roots; bool f = ed.hSearch[0]; for (auto& e : world.ents) if (f ? match(e->name, ed.hSearch) || match(lookOf(*e).note, ed.hSearch) : !world.get(e->parent)) roots.push_back(e->id); for (int i : roots) if (auto e = world.get(i)) row(*e, 0, f);
+static void hierarchy() { if (ImGui::Begin(PH_LIST "  Hierarchy###Hierarchy")) { ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##s", "Search", ed.hSearch, sizeof ed.hSearch); ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, V2(8, 2)); ImGui::PushStyleColor(ImGuiCol_ChildBg, cChildBg); ImGui::BeginChild("tree", {0, 0}); ImGui::Dummy({1, 1}); std::vector<int> roots; bool f = ed.hSearch[0];
+        if (f) { for (auto& e : world.ents) if (match(e->name, ed.hSearch) || match(lookOf(*e).note, ed.hSearch)) roots.push_back(e->id); for (int i : roots) if (auto e = world.get(i)) row(*e, 0, f); }
+        else if (ed.scenes.size() > 1) {
+            for (int si = 0; si < (int)ed.scenes.size(); si++) {
+                auto& sc = ed.scenes[si]; roots.clear();
+                for (auto& e : world.ents) if (!world.get(e->parent) && sceneOfId(e->id) == si) roots.push_back(e->id);
+                if (roots.empty()) continue;
+                ImGui::PushID(si);
+                if (si == ed.activeScene) ImGui::PushStyleColor(ImGuiCol_Button, TEAL);
+                if (ImGui::Button((std::string(si == ed.activeScene ? "> " : "  ") + fs::path(sc.path).filename().string() + (sc.dirty ? " *" : "")).c_str(), {-1, 0})) { ed.activeScene = si; world.levelPath = sc.path; }
+                if (si == ed.activeScene) ImGui::PopStyleColor();
+                for (int i : roots) if (auto e = world.get(i)) row(*e, 0, f);
+                ImGui::PopID();
+            }
+        }
+        else { for (auto& e : world.ents) if (!world.get(e->parent)) roots.push_back(e->id); for (int i : roots) if (auto e = world.get(i)) row(*e, 0, f); }
         ImGui::InvisibleButton("rest", {std::max(10.f, ImGui::GetContentRegionAvail().x), std::max(24.f, ImGui::GetContentRegionAvail().y)}); if (ImGui::IsItemClicked()) ed.sel.clear(); if (ImGui::BeginDragDropTarget()) { if (auto pl = ImGui::AcceptDragDropPayload("ENT")) { world.reparent(*(int*)pl->Data, 0); commit(); } ImGui::EndDragDropTarget(); } ImGui::EndChild(); ImGui::PopStyleColor(); ImGui::PopStyleVar(); } ImGui::End(); }
 // ---- inspector ---------------------------------------------------------------------------------------------
 static const float LABEL = 112;
@@ -425,11 +440,11 @@ static void confirmDialog() {
         ImGui::EndPopup();
     }
 }
-static void quitDialog() { if (glfwWindowShouldClose(ed.win)) { glfwSetWindowShouldClose(ed.win, 0); ed.quit = true; } if (ed.quit && !ed.dirty) { ed.leave = true; return; } if (ed.quit) { ed.quit = false; ImGui::OpenPopup("Save changes?"); } ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {.5f, .5f}); if (ImGui::BeginPopupModal("Save changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) { ImGui::Text("%s has changes that are not saved.", world.levelPath.c_str()); if (world.playing) textC(DIM, "The game is stopped before saving."); ImGui::Dummy({0, 6}); if (ImGui::Button("Save", {96, 0})) { if (world.playing) stopPlay(); save(world.levelPath); ed.leave = !ed.dirty; ImGui::CloseCurrentPopup(); } ImGui::SameLine(); if (ImGui::Button("Don't save", {96, 0})) { ed.leave = true; ImGui::CloseCurrentPopup(); } ImGui::SameLine(); if (ImGui::Button("Cancel", {96, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup(); ImGui::EndPopup(); } }
+static void quitDialog() { if (glfwWindowShouldClose(ed.win)) { glfwSetWindowShouldClose(ed.win, 0); ed.quit = true; } if (ed.quit && !ed.dirty) { ed.leave = true; return; } if (ed.quit) { ed.quit = false; ImGui::OpenPopup("Save changes?"); } ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Always, {.5f, .5f}); if (ImGui::BeginPopupModal("Save changes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) { ImGui::Text("%s has changes that are not saved.", world.levelPath.c_str()); if (world.playing) textC(DIM, "The game is stopped before saving."); ImGui::Dummy({0, 6}); if (ImGui::Button("Save", {96, 0})) { if (world.playing) stopPlay(); if (ed.scenes.empty()) save(world.levelPath); else saveAllScenes(); ed.leave = !ed.dirty; ImGui::CloseCurrentPopup(); } ImGui::SameLine(); if (ImGui::Button("Don't save", {96, 0})) { ed.leave = true; ImGui::CloseCurrentPopup(); } ImGui::SameLine(); if (ImGui::Button("Cancel", {96, 0}) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup(); ImGui::EndPopup(); } }
 #ifndef __APPLE__
 static const float TITLE = 28; // the editor draws its own window chrome so it looks the same on every desktop
 static void titleBar(float w) { auto d = ImGui::GetWindowDrawList(); V2 p = ImGui::GetWindowPos(); d->AddRectFilled(p, {p.x + w, p.y + TITLE}, world.playing ? (ed.theme ? C(0xcfe0f2) : C(0x24344d)) : cTitleBar); ImU32 cs[] = {C(0xff5f57), C(0xfebc2e), C(0x28c840)}; bool act = glfwGetWindowAttrib(ed.win, GLFW_FOCUSED), big = glfwGetWindowAttrib(ed.win, GLFW_MAXIMIZED); auto mp = ImGui::GetIO().MousePos; bool over = mp.x >= p.x + 4 && mp.x < p.x + 62 && mp.y >= p.y && mp.y < p.y + TITLE; static const char* tip[] = {"Close", "Minimize", "Maximize"}; for (int i = 0; i < 3; i++) { V2 c{p.x + 14 + i * 19.f, p.y + 14}; d->AddCircleFilled(c, 5.8f, act || over ? cs[i] : C(0x4a4c4c));
-        if (over) { ImU32 k = C(0x000000, .62f); float r = 2.6f; if (i == 0) d->AddLine({c.x - r, c.y - r}, {c.x + r, c.y + r}, k, 1.3f), d->AddLine({c.x - r, c.y + r}, {c.x + r, c.y - r}, k, 1.3f); if (i == 1 || i == 2) d->AddLine({c.x - 3.2f, c.y}, {c.x + 3.2f, c.y}, k, 1.5f); if (i == 2 && !big) d->AddLine({c.x, c.y - 3.2f}, {c.x, c.y + 3.2f}, k, 1.5f); } ImGui::SetCursorScreenPos({c.x - 8, c.y - 8}); ImGui::PushID(i); if (ImGui::InvisibleButton("tl", {16, 16})) { if (i == 0) ed.quit = true; if (i == 1) glfwIconifyWindow(ed.win); if (i == 2) glfwGetWindowAttrib(ed.win, GLFW_MAXIMIZED) ? glfwRestoreWindow(ed.win) : glfwMaximizeWindow(ed.win); } if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", i == 2 && big ? "Restore" : tip[i]); ImGui::PopID(); } std::string t = project.name + " - " + world.levelPath + (ed.dirty ? " *" : "") + " - Black Editor"; d->AddText(ui.semi, 13.5f, {p.x + 70, p.y + 6}, cTitleText, t.c_str()); ImGui::SetCursorScreenPos({p.x + 70, p.y}); ImGui::InvisibleButton("drag", {w - 70, TITLE}); if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) big ? glfwRestoreWindow(ed.win) : glfwMaximizeWindow(ed.win); static double gx, gy; if (ImGui::IsItemActivated()) glfwGetCursorPos(ed.win, &gx, &gy); if (ImGui::IsItemActive()) { double x, y; int wx, wy; glfwGetCursorPos(ed.win, &x, &y); glfwGetWindowPos(ed.win, &wx, &wy); if (x != gx || y != gy) glfwSetWindowPos(ed.win, wx + int(x - gx), wy + int(y - gy)); } }
+        if (over) { ImU32 k = C(0x000000, .62f); float r = 2.6f; if (i == 0) d->AddLine({c.x - r, c.y - r}, {c.x + r, c.y + r}, k, 1.3f), d->AddLine({c.x - r, c.y + r}, {c.x + r, c.y - r}, k, 1.3f); if (i == 1 || i == 2) d->AddLine({c.x - 3.2f, c.y}, {c.x + 3.2f, c.y}, k, 1.5f); if (i == 2 && !big) d->AddLine({c.x, c.y - 3.2f}, {c.x, c.y + 3.2f}, k, 1.5f); } ImGui::SetCursorScreenPos({c.x - 8, c.y - 8}); ImGui::PushID(i); if (ImGui::InvisibleButton("tl", {16, 16})) { if (i == 0) ed.quit = true; if (i == 1) glfwIconifyWindow(ed.win); if (i == 2) glfwGetWindowAttrib(ed.win, GLFW_MAXIMIZED) ? glfwRestoreWindow(ed.win) : glfwMaximizeWindow(ed.win); } if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", i == 2 && big ? "Restore" : tip[i]); ImGui::PopID(); } std::string t = project.name + " - " + world.levelPath + (ed.dirty ? " *" : "") + (ed.scenes.size() > 1 ? " (+" + std::to_string(ed.scenes.size() - 1) + " more scenes)" : "") + " - Black Editor"; d->AddText(ui.semi, 13.5f, {p.x + 70, p.y + 6}, cTitleText, t.c_str()); ImGui::SetCursorScreenPos({p.x + 70, p.y}); ImGui::InvisibleButton("drag", {w - 70, TITLE}); if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) big ? glfwRestoreWindow(ed.win) : glfwMaximizeWindow(ed.win); static double gx, gy; if (ImGui::IsItemActivated()) glfwGetCursorPos(ed.win, &gx, &gy); if (ImGui::IsItemActive()) { double x, y; int wx, wy; glfwGetCursorPos(ed.win, &x, &y); glfwGetWindowPos(ed.win, &wx, &wy); if (x != gx || y != gy) glfwSetWindowPos(ed.win, wx + int(x - gx), wy + int(y - gy)); } }
 static void resizeEdges(int w, int h) { static int mode = 0; auto& io = ImGui::GetIO(); if (uiInputCaptured) return; bool r = io.MousePos.x > w - 5 && io.MousePos.x <= w, b = io.MousePos.y > h - 5 && io.MousePos.y <= h; int m = (r ? 1 : 0) | (b ? 2 : 0), k = mode ? mode : m; if (k) ImGui::SetMouseCursor(k == 3 ? ImGuiMouseCursor_ResizeNWSE : k == 1 ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS); if (ImGui::IsMouseClicked(0)) mode = m; if (!ImGui::IsMouseDown(0)) mode = 0; if (mode) { int ww, hh; glfwGetWindowSize(ed.win, &ww, &hh); int nw = mode & 1 ? std::max(960, (int)io.MousePos.x + 1) : ww, nh = mode & 2 ? std::max(560, (int)io.MousePos.y + 1) : hh; if (nw != ww || nh != hh) glfwSetWindowSize(ed.win, nw, nh); } }
 #else
 static const float TITLE = 0; static void titleBar(float) {} static void resizeEdges(int, int) {}
@@ -473,7 +488,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
     if (i == 0) { if (M(PH_FILE_PLUS "  New scene...")) ed.newOpen = true; if (ImGui::BeginMenu(PH_FOLDER_OPEN "  Open level")) { std::error_code ec; std::vector<std::string> l; for (auto& f : fs::directory_iterator(fs::path(vfs().projectDir) / "levels", ec)) l.push_back(f.path().filename().string()); std::sort(l.begin(), l.end()); for (auto& f : l) if (M(ends(f, ".autosave") ? (f + "  (autosave backup)").c_str() : f.c_str())) openLevel("levels/" + f); ImGui::EndMenu(); } if (M(PH_FLOPPY_DISK "  Save", firstChord(bindingOf("save")).c_str())) save(world.levelPath); if (M(PH_FLOPPY_DISK_BACK "  Save as...")) { ed.saveAsOpen = true; ed.saveAs = world.levelPath; } ImGui::Separator(); if (M(PH_DOWNLOAD_SIMPLE "  Import a model...")) ed.importOpen = true; ImGui::Separator(); if (M(PH_SIGN_OUT "  Quit")) ed.quit = true; }
     if (i == 1) { if (M(PH_ARROW_U_UP_LEFT "  Undo", firstChord(bindingOf("undo")).c_str(), ed.hi > 0)) undo(-1); if (M(PH_ARROW_U_UP_RIGHT "  Redo", firstChord(bindingOf("redo")).c_str(), ed.hi + 1 < (int)ed.hist.size())) undo(1); ImGui::Separator(); if (M(PH_COPY "  Duplicate", firstChord(bindingOf("duplicate")).c_str(), cur())) duplicate(); if (M(PH_TRASH "  Delete", firstChord(bindingOf("delete")).c_str(), cur())) removeSel(); if (M(PH_SELECTION_ALL "  Select all", firstChord(bindingOf("selectAll")).c_str())) selectAll(); ImGui::Separator(); if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; }
     if (i == 2) { const char* ic[] = {PH_CUBE, PH_CIRCLE, PH_CYLINDER, PH_CIRCLE_NOTCH, PH_SQUARE, PH_SUN_DIM, PH_VIDEO_CAMERA, PH_APP_WINDOW, PH_PACKAGE, PH_PERSON, PH_CLOUD_SUN, PH_CIRCLE_DASHED, PH_T_SHIRT, PH_FLAG, PH_WIND, PH_DRESS, PH_BUILDINGS, PH_SPARKLE, PH_BEZIER_CURVE, PH_CLOUD_FOG}; for (int k = 0; k < 20; k++) { if (k == 5 || k == 7 || k == 10 || k == 12 || k == 16 || k == 18) ImGui::Separator(); if (M((std::string(ic[k]) + "  " + CREATE[k]).c_str())) create(k); } }
-    if (i == 3) { ImGui::MenuItem("Auto save scenes", nullptr, &ed.autoSave); if (M(PH_FLOPPY_DISK "  Auto save now")) { if (world.playing) stopPlay(); save(world.levelPath); } ImGui::Separator(); ImGui::MenuItem("Grid", "G", &ed.grid); ImGui::MenuItem("Light and camera icons", nullptr, &ed.icons); ImGui::MenuItem("Selection bounds", nullptr, &ed.wire); if (M("Reset layout")) { ed.laid = false; ed.layoutVariant = 0; ed.layoutName = "Default"; ed.layoutBase.clear(); }
+    if (i == 3) { ImGui::MenuItem("Auto save scenes", nullptr, &ed.autoSave); ImGui::MenuItem("Scenes...", nullptr, &ed.showScenes); if (M(PH_FLOPPY_DISK "  Auto save now")) { if (world.playing) stopPlay(); save(world.levelPath); } ImGui::Separator(); ImGui::MenuItem("Grid", "G", &ed.grid); ImGui::MenuItem("Light and camera icons", nullptr, &ed.icons); ImGui::MenuItem("Selection bounds", nullptr, &ed.wire); if (M("Reset layout")) { ed.laid = false; ed.layoutVariant = 0; ed.layoutName = "Default"; ed.layoutBase.clear(); }
         ImGui::Separator(); ImGui::TextDisabled(" Theme");
         if (ImGui::MenuItem("  Dark theme", nullptr, ed.theme == 0)) { ed.theme = 0; editorStyle(); prefsSave(); }
         if (ImGui::MenuItem("  Light theme", nullptr, ed.theme == 1)) { ed.theme = 1; editorStyle(); prefsSave(); }
@@ -1035,11 +1050,11 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
         if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true; else if (!strcmp(ep, "texture")) { ed.showTexS = true; ed.showNoiseG = true; }
-        else if (!strcmp(ep, "import")) ed.showImport = true; else if (!strcmp(ep, "fabric")) ed.showFabric = true; else if (!strncmp(ep, "fabricprobe", 11)) ed.fabricProbe = atoi(ep + 11);
+        else if (!strcmp(ep, "import")) ed.showImport = true; else if (!strcmp(ep, "fabric")) ed.showFabric = true; else if (!strncmp(ep, "fabricprobe", 11)) ed.fabricProbe = atoi(ep + 11); else if (!strcmp(ep, "scenes")) ed.showScenes = true; else if (!strncmp(ep, "msprobe", 7)) ed.msProbe = atoi(ep + 7);
         else if (!strcmp(ep, "prefab")) ed.prefabProbeStage = true; else if (!strcmp(ep, "prefabtest")) ed.prefabProbeTest = true; else if (!strcmp(ep, "prefabinst")) ed.prefabProbeInst = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
-    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); if (ed.prefabProbeStage) prefabProbeStageOpen(); if (ed.prefabProbeTest) prefabSelfTest(true); if (ed.prefabProbeInst) prefabSelfTest(false); if (ed.fabricProbe) fabricProbeTest(ed.fabricProbe); }
+    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); if (ed.prefabProbeStage) prefabProbeStageOpen(); if (ed.prefabProbeTest) prefabSelfTest(true); if (ed.prefabProbeInst) prefabSelfTest(false); if (ed.fabricProbe) fabricProbeTest(ed.fabricProbe); if (ed.msProbe) msProbeTest(ed.msProbe); }
 void editorShutdown() { if (world.playing) stopPlay(); }
 
 // ---- Jasper-ported tool windows (Dec 2026) ---------------------------------------------------------------------
@@ -2452,6 +2467,98 @@ static void fabricProbeTest(int mode) {
     }
 }
 
+
+// ---- Multi-scene editing window -------------------------------------------------
+static void scenesWin() {
+    if (!ed.showScenes) return;
+    ImGui::SetNextWindowSize({470, 430}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_FOLDER_OPEN "  Scenes###scenes", &ed.showScenes)) { ImGui::End(); return; }
+    textC(DIM, "Additive scenes share one world; edits save back to each scene's own .blevel.\nNew entities join the active scene (or their parent's scene). Play runs all scenes.");
+    for (int i = 0; i < (int)ed.scenes.size(); i++) {
+        auto& sc = ed.scenes[i];
+        ImGui::PushID(i);
+        bool act = i == ed.activeScene;
+        if (act) ImGui::PushStyleColor(ImGuiCol_Button, TEAL);
+        if (ImGui::Button(act ? "Active" : "Set active", {92, 0})) { ed.activeScene = i; world.levelPath = sc.path; }
+        if (act) ImGui::PopStyleColor();
+        ImGui::SameLine(); ImGui::Text("%s%s (%d entities)", fs::path(sc.path).filename().string().c_str(), sc.dirty ? " *" : "", (int)sc.toFile.size());
+        ImGui::SameLine(); if (ImGui::Button("Save")) saveSceneGo(i, sc.path, false);
+        ImGui::SameLine(); if (ed.scenes.size() > 1 && ImGui::Button("Close")) { sceneClose(i); commit(); ImGui::PopID(); ImGui::End(); return; }
+        ImGui::SameLine(); textC(DIM, sc.path.c_str());
+        ImGui::PopID();
+    }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Add a level as a scene:");
+    std::error_code ec;
+    for (auto& f : fs::directory_iterator(fs::path(vfs().projectDir) / "levels", ec)) {
+        std::string rel = "levels/" + f.path().filename().string();
+        if (!ends(rel, ".blevel")) continue;
+        bool open = false; for (auto& sc : ed.scenes) if (sc.path == rel) open = true;
+        if (open) continue;
+        ImGui::PushID(rel.c_str());
+        if (ImGui::Button("+")) { if (sceneAdd(rel, false)) commit(); }
+        ImGui::SameLine(); ImGui::TextUnformatted(rel.c_str());
+        ImGui::PopID();
+    }
+    static std::string addPath;
+    ImGui::SetNextItemWidth(290); ImGui::InputTextWithHint("##addp", "levels/other.blevel", &addPath);
+    ImGui::SameLine(); if (ImGui::Button("Add scene")) { if (!addPath.empty()) { if (sceneAdd(addPath, false)) commit(); addPath.clear(); } }
+    if (ImGui::Button("Save all scenes")) saveAllScenes();
+    ImGui::End();
+}
+static void msProbeTest(int mode) {
+    if (mode == 1) {
+        int base = (int)world.ents.size();
+        bool ok = sceneAdd("levels/cloth.blevel", false);
+        int afterAdd = (int)world.ents.size();
+        int si = ok ? (int)ed.scenes.size() - 1 : -1;
+        int clothEnt = -1; float oldX = 0;
+        if (ok) for (auto& e : world.ents) if (sceneOfId(e->id) == si) { clothEnt = e->id; oldX = e->pos.x; break; }
+        if (clothEnt >= 0) world.get(clothEnt)->pos.x += 1.5f;
+        commit();
+        bool saved = ok && sceneSaveTo(si, "levels/_mstest_out.blevel");
+        bool posOk = false, idsOk = true;
+        if (saved) {
+            json j = json::parse(readText("levels/_mstest_out.blevel"), nullptr, false);
+            json oj = json::parse(readText("levels/cloth.blevel"), nullptr, false);
+            std::set<int> origIds; for (auto& e : oj["entities"]) origIds.insert(e.value("id", 0));
+            int found = 0, fileId = ed.scenes[si].toFile[clothEnt];
+            for (auto& e : j["entities"]) { int id = e.value("id", 0); if (!origIds.count(id)) idsOk = false; if (id == fileId) { found++; posOk = std::fabs(e["pos"][0].get<float>() - (oldX + 1.5f)) < .01f; } }
+            idsOk = idsOk && found == 1;
+            std::error_code ec; fs::remove(fs::path(vfs().projectDir) / "content" / "levels" / "_mstest_out.blevel", ec);
+        }
+        LOGI("MSPROBE1 add=%d base=%d after=%d clothEnt=%d saved=%d posOk=%d idsOk=%d scenes=%d", (int)ok, base, afterAdd, clothEnt, (int)saved, (int)posOk, (int)idsOk, (int)ed.scenes.size());
+        LOGI("MSPROBE1 %s", (ok && afterAdd > base && saved && posOk && idsOk) ? "PASS" : "FAIL");
+        return;
+    }
+    if (mode == 2) {
+        int base = (int)world.ents.size(), baseScenes = (int)ed.scenes.size();
+        sceneAdd("levels/cloth.blevel", false); commit();
+        int withAdd = (int)world.ents.size(), scAdd = (int)ed.scenes.size();
+        undo(-1); int afterUndo = (int)world.ents.size(), scUndo = (int)ed.scenes.size();
+        undo(1); int afterRedo = (int)world.ents.size(), scRedo = (int)ed.scenes.size();
+        LOGI("MSPROBE2 base=%d/%d added=%d/%d undo=%d/%d redo=%d/%d", base, baseScenes, withAdd, scAdd, afterUndo, scUndo, afterRedo, scRedo);
+        bool pass = withAdd > base && scAdd == baseScenes + 1 && afterUndo == base && scUndo == baseScenes && afterRedo == withAdd && scRedo == scAdd;
+        LOGI("MSPROBE2 %s", pass ? "PASS" : "FAIL");
+        return;
+    }
+    if (mode == 3) {
+        int base = (int)world.ents.size();
+        sceneAdd("levels/cloth.blevel", false); commit();
+        sceneClose((int)ed.scenes.size() - 1); commit();
+        LOGI("MSPROBE3 base=%d afterClose=%d scenes=%d", base, (int)world.ents.size(), (int)ed.scenes.size());
+        LOGI("MSPROBE3 %s", ((int)world.ents.size() == base && ed.scenes.size() == 1) ? "PASS" : "FAIL");
+        return;
+    }
+    if (mode == 4) {
+        sceneAdd("levels/cloth.blevel", false); commit();
+        ed.showScenes = true;
+        for (auto& e : world.ents) if (sceneOfId(e->id) == (int)ed.scenes.size() - 1) { ed.sel = {e->id}; break; }
+        LOGI("MSPROBE4 ui open scenes=%d", (int)ed.scenes.size());
+        return;
+    }
+}
+
 static void importWin() {
     if (!ed.showImport) return;
     if (!impS.scanned) { impScan(); if (impS.sel.empty() && !impS.assets.empty()) { impS.sel = impS.assets.front(); impLoadSel(); } }
@@ -2560,13 +2667,13 @@ static void profilerWin() { if (!ed.showProfiler) return; ImGui::SetNextWindowSi
 } ImGui::End(); }
 
 bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
-    { static float acc = 0; static int cnt = 0; acc += dt; if (++cnt; acc > .5f || !ed.fps) { ed.fps = cnt / std::max(.001f, acc); acc = 0; cnt = 0; } } ed.worst = std::max(ed.worst, dt * 1000); ed.worstT += dt; if (ed.worstT > 1) { ed.worstShow = ed.worst; ed.worst = 0; ed.worstT = 0; } ed.frameHist.push_back(dt * 1000.f); if (ed.frameHist.size() > 240) ed.frameHist.erase(ed.frameHist.begin()); static std::string title; std::string t = project.name + " - " + world.levelPath + (ed.dirty ? " *" : "") + " - Black Editor"; if (t != title) glfwSetWindowTitle(ed.win, (title = t).c_str()); if (!world.playing) ed.paused = false;
+    { static float acc = 0; static int cnt = 0; acc += dt; if (++cnt; acc > .5f || !ed.fps) { ed.fps = cnt / std::max(.001f, acc); acc = 0; cnt = 0; } } ed.worst = std::max(ed.worst, dt * 1000); ed.worstT += dt; if (ed.worstT > 1) { ed.worstShow = ed.worst; ed.worst = 0; ed.worstT = 0; } ed.frameHist.push_back(dt * 1000.f); if (ed.frameHist.size() > 240) ed.frameHist.erase(ed.frameHist.begin()); static std::string title; std::string t = project.name + " - " + world.levelPath + (ed.dirty ? " *" : "") + (ed.scenes.size() > 1 ? " (+" + std::to_string(ed.scenes.size() - 1) + " more scenes)" : "") + " - Black Editor"; if (t != title) glfwSetWindowTitle(ed.win, (title = t).c_str()); if (!world.playing) ed.paused = false;
     autosaveTick(dt); if (!ed.paused || ed.step) { world.update(ed.step ? 1 / 60.f : dt); world.input.begin(); ed.step = false; }
     ui.begin(); ImGuizmo::BeginFrame(); keys(); auto vp = ImGui::GetMainViewport(); ImGui::SetNextWindowPos(vp->Pos); ImGui::SetNextWindowSize(vp->Size); ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, V2(0, 0)); ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0); ImGui::Begin("root", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoScrollWithMouse); ImGui::PopStyleVar(2); titleBar(vp->Size.x); topBar(vp->Size.x);
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }

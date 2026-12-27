@@ -38,6 +38,7 @@ static ImU32 cChildBg = C(0x0c0c0d), cSelRow = C(0x2d2d30), cHoverRow = C(0x1b1b
 struct Cam { vec3 p{4, 2.4f, 6}; float yaw = 215 * DEG, pitch = -.18f, speed = 5; vec3 f() const { return {std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)}; } vec3 r() const { return normalize(cross(f(), {0, 1, 0})); } vec3 u() const { return cross(r(), f()); } void aim(vec3 d) { yaw = std::atan2(d.x, d.z); pitch = std::asin(std::clamp(d.y, -1.f, 1.f)); } };
 struct BPProfile { std::string name = "New profile"; int platform = 0; std::vector<std::string> scenes; int quality = 0; std::string defines; std::string inputmap = "inputmap.json"; bool mainMenu = false; };
 struct Thumb { Image img; ImTextureID id = 0; bool failed = false; };
+struct EdScene { std::string path; std::map<int, int> toFile; bool dirty = false; };
 static struct Ed {
     GLFWwindow* win = nullptr; std::vector<int> sel; Cam cam; ImGuizmo::OPERATION op = ImGuizmo::TRANSLATE; bool local = false, snap = false; float snapT = .25f, snapR = 15, snapS = .1f; bool grid = true, wire = true, icons = true; int shade = 0;
     bool paused = false, step = false, eject = false, dirty = false, laid = false; std::string snapshot; std::vector<std::string> hist; int hi = -1; char hSearch[96] = "", pSearch[96] = "", aSearch[96] = "", cSearch[96] = "", palette[128] = ""; bool palOpen = false; int palSel = 0; float assetSize = 84; bool sgOpen = false; std::string sgPath; json sg; bool dlgOpen = false; std::string dlgPath, dlgSel; json dlg; bool vsOpen = false; std::string vsPath = "scripts/test_vs.vs.json"; json vs; float sgBase[3] = {.95f, .92f, .86f}, sgAmt = 1, sgRough = .3f;
@@ -54,6 +55,7 @@ static struct Ed {
     std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
     int clipId = 0, renaming = 0; char renameBuf[128] = ""; /* hierarchy clipboard + F2 rename */
     /* Batch EZ: prefab instance editing */ bool prefabNewOpen = false, prefabProbeStage = false, prefabProbeTest = false, prefabProbeInst = false; char prefabName[128] = ""; int prefabNewId = 0, prefabPendingId = 0; std::string prefabPending, prefabStage, prefabStashPath; json prefabStash; bool prefabStashDirty = false;
+    /* Multi-scene editing */ std::vector<EdScene> scenes; int activeScene = 0; bool showScenes = false; int msProbe = 0;
     std::vector<std::pair<int, std::string>> checkIssues; bool checkRan = false;
     bool refsOpen = false; std::string refsTarget; std::vector<std::string> refs;
     bool createOpen = false, createModal = false; int createKind = 0; char createName[128] = "";
@@ -302,20 +304,113 @@ static Entity* cur() { return ed.sel.empty() ? nullptr : world.get(ed.sel.back()
 static bool match(const std::string& s, const char* q) { if (!*q) return true; return std::search(s.begin(), s.end(), q, q + strlen(q), [](char a, char b) { return tolower(a) == tolower(b); }) != s.end(); }
 static bool ends(const std::string& s, const char* e) { size_t n = strlen(e); return s.size() >= n && s.compare(s.size() - n, n, e) == 0; }
 // Undo keeps whole-level snapshots: simple, and always correct.
-static void commit() { if (world.playing) return; std::string s = world.toJson().dump(); if (ed.hi >= 0 && ed.hist[ed.hi] == s) return; ed.hist.resize(ed.hi + 1); ed.hist.push_back(std::move(s)); if (ed.hist.size() > 80) ed.hist.erase(ed.hist.begin()); ed.hi = (int)ed.hist.size() - 1; ed.dirty = true; }
+
+// ---- Multi-scene editing (additive scenes composed in one World) --------------
+// Each open .blevel is a scene. Entities keep live ids in the shared World; a
+// per-scene live->file id map translates on save. The scene table rides inside
+// undo/play snapshots as a top-level "editorScenes" key (runtime ignores it).
+static int sceneOfId(int id) { for (int i = 0; i < (int)ed.scenes.size(); i++) if (ed.scenes[i].toFile.count(id)) return i; return -1; }
+static const EdScene* scenePtr(int i) { return i >= 0 && i < (int)ed.scenes.size() ? &ed.scenes[i] : nullptr; }
+static void sceneEnsureMembership() {
+    if (ed.scenes.empty()) return;
+    for (auto& e : world.ents) { if (e->dead || sceneOfId(e->id) >= 0) continue;
+        int si = e->parent ? sceneOfId(e->parent) : -1;
+        if (si < 0) si = std::clamp(ed.activeScene, 0, (int)ed.scenes.size() - 1);
+        ed.scenes[si].toFile[e->id] = e->id; }
+}
+static bool sceneAnyDirty() { for (auto& sc : ed.scenes) if (sc.dirty) return true; return false; }
+static json scenesToJson() {
+    json a = json::array();
+    for (int i = 0; i < (int)ed.scenes.size(); i++) { auto& sc = ed.scenes[i]; json o; o["path"] = sc.path; o["dirty"] = sc.dirty; json ids = json::array(); for (auto& [l, f] : sc.toFile) ids.push_back(json{l, f}); o["ids"] = ids; if (i == ed.activeScene) o["active"] = true; a.push_back(o); }
+    return a;
+}
+static void scenesFromJson(const json& j) {
+    ed.scenes.clear(); ed.activeScene = 0;
+    if (j.is_array()) for (size_t i = 0; i < j.size(); i++) { auto& o = j[i]; EdScene sc; sc.path = o.value("path", ""); sc.dirty = o.value("dirty", false);
+        if (o.contains("ids")) for (auto& pr : o["ids"]) if (pr.is_array() && pr.size() == 2) sc.toFile[pr[0].get<int>()] = pr[1].get<int>();
+        if (o.value("active", false)) ed.activeScene = (int)i; ed.scenes.push_back(std::move(sc)); }
+}
+static json editorSnapJson() { json j = world.toJson(); if (!ed.scenes.empty()) j["editorScenes"] = scenesToJson(); return j; }
+static void editorRestoreJson(const json& j) {
+    world.fromJson(j);
+    if (j.contains("editorScenes")) { scenesFromJson(j["editorScenes"]); sceneEnsureMembership(); if (auto* sc = scenePtr(ed.activeScene)) world.levelPath = sc->path; }
+    else ed.scenes.clear();
+}
+static void scenesResetSingle(const std::string& path) {
+    ed.scenes.clear(); EdScene sc; sc.path = path;
+    for (auto& e : world.ents) if (!e->dead) sc.toFile[e->id] = e->id;
+    ed.scenes.push_back(std::move(sc)); ed.activeScene = 0;
+}
+static bool sceneAdd(const std::string& path, bool makeActive) {
+    std::string t = readText(path); if (t.empty()) { LOGE("[scenes] not found: %s", path.c_str()); return false; }
+    json j = json::parse(t, nullptr, false); if (j.is_discarded() || !j.contains("entities")) { LOGE("[scenes] bad level file: %s", path.c_str()); return false; }
+    std::set<int> used; for (auto& e : world.ents) if (!e->dead) used.insert(e->id);
+    int hint = used.empty() ? 1 : *used.rbegin() + 1;
+    auto alloc = [&]() { while (used.count(hint)) hint++; used.insert(hint); return hint++; };
+    EdScene sc; sc.path = path;
+    std::map<int, int> fileToLive; std::vector<std::pair<int, int>> parents; std::vector<int> fresh;
+    for (auto& ej : j["entities"]) {
+        int fid = ej.value("id", 0); int live;
+        if (fid > 0 && !used.count(fid)) { used.insert(fid); live = fid; } else live = alloc();
+        Entity* ne = world.entFrom(ej, live);
+        fileToLive[fid] = live; sc.toFile[live] = fid; fresh.push_back(live);
+        parents.push_back({live, ej.value("parent", 0)}); ne->parent = 0;
+    }
+    for (auto& [live, fp] : parents) { auto* ne = world.get(live); if (!ne) continue; auto it = fileToLive.find(fp); if (fp && it != fileToLive.end()) { ne->parent = it->second; if (auto* par = world.get(it->second)) par->kids.push_back(live); } }
+    world.updateTransforms();
+    for (int id : fresh) if (auto* e = world.get(id)) if (e->get<CFabric>()) fabricEnsure(*e);
+    ed.scenes.push_back(std::move(sc));
+    if (makeActive) { ed.activeScene = (int)ed.scenes.size() - 1; world.levelPath = path; }
+    LOGI("[scenes] added %s (%d entities, %zu scenes open)", path.c_str(), (int)fresh.size(), ed.scenes.size());
+    return true;
+}
+static bool sceneSaveTo(int idx, const std::string& path) {
+    auto* sc = scenePtr(idx); if (!sc) return false;
+    std::string out = "{\"version\":1,\"entities\":[\n"; bool first = true;
+    for (auto& e : world.ents) { if (e->dead) continue; auto it = sc->toFile.find(e->id); if (it == sc->toFile.end()) continue;
+        json ej = world.entJson(*e); ej["id"] = it->second;
+        if (e->parent) { auto pit = sc->toFile.find(e->parent); if (pit != sc->toFile.end()) ej["parent"] = pit->second; else ej.erase("parent"); }
+        if (!first) out += ",\n"; first = false; out += ej.dump(); }
+    out += "\n]}\n";
+    if (!writeText(path, out)) return false;
+    ed.scenes[idx].dirty = false;
+    return true;
+}
+static void sceneClose(int idx) {
+    auto* sc = scenePtr(idx); if (!sc || ed.scenes.size() <= 1) return;
+    std::vector<int> ids; for (auto& [l, f] : sc->toFile) ids.push_back(l);
+    ed.scenes.erase(ed.scenes.begin() + idx);
+    for (int id : ids) world.destroy(id);
+    world.purge();
+    if (ed.activeScene > idx) ed.activeScene--; else if (ed.activeScene >= (int)ed.scenes.size()) ed.activeScene = (int)ed.scenes.size() - 1;
+    if (auto* a = scenePtr(ed.activeScene)) world.levelPath = a->path;
+    LOGI("[scenes] closed scene %d (%d entities removed)", idx, (int)ids.size());
+}
+static void saveSceneGo(int idx, const std::string& p, bool repoint) {
+    if (world.playing) { LOGW("stop the game before saving"); return; }
+    if (sceneSaveTo(idx, p)) { if (repoint) { ed.scenes[idx].path = p; if (idx == ed.activeScene) world.levelPath = p; } ed.dirty = sceneAnyDirty(); ed.autoT = 0; if (!ends(p, ".autosave")) { std::error_code ec; fs::remove(fs::path(p + ".autosave"), ec); } LOGI("saved scene %s", p.c_str()); }
+    else LOGE("could not write %s", p.c_str());
+}
+static void saveAllScenes() {
+    if (ed.scenes.empty()) return;
+    for (int i = 0; i < (int)ed.scenes.size(); i++) if (ed.scenes[i].dirty) saveSceneGo(i, ed.scenes[i].path, false);
+    ed.dirty = sceneAnyDirty();
+}
+
+static void commit() { if (world.playing) return; sceneEnsureMembership(); { int si = ed.sel.empty() ? -1 : sceneOfId(ed.sel[0]); if (si < 0 && !ed.scenes.empty()) si = std::clamp(ed.activeScene, 0, (int)ed.scenes.size() - 1); if (si >= 0) ed.scenes[si].dirty = true; } std::string s = editorSnapJson().dump(); if (ed.hi >= 0 && ed.hist[ed.hi] == s) return; ed.hist.resize(ed.hi + 1); ed.hist.push_back(std::move(s)); if (ed.hist.size() > 80) ed.hist.erase(ed.hist.begin()); ed.hi = (int)ed.hist.size() - 1; ed.dirty = true; }
 static void fixSel() { ed.sel.erase(std::remove_if(ed.sel.begin(), ed.sel.end(), [](int i) { return !world.get(i); }), ed.sel.end()); }
-static void undo(int d) { if (world.playing || ed.hi + d < 0 || ed.hi + d >= (int)ed.hist.size()) return; ed.hi += d; std::string p = world.levelPath; world.fromJson(json::parse(ed.hist[ed.hi])); world.levelPath = p; ed.dirty = true; fixSel(); }
+static void undo(int d) { if (world.playing || ed.hi + d < 0 || ed.hi + d >= (int)ed.hist.size()) return; ed.hi += d; editorRestoreJson(json::parse(ed.hist[ed.hi])); ed.dirty = true; fixSel(); }
 static void release() { uiInputCaptured = false; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_NORMAL); ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse; }
 static void capture() { uiInputCaptured = true; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_DISABLED); ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse; }
-static void startPlay() { if (world.playing) return; ed.snapshot = world.toJson().dump(); ed.paused = ed.eject = false; world.play(); audioPause(false); capture(); }
-static void stopPlay() { if (!world.playing) return; release(); std::string p = world.levelPath; world.stop(); world.fromJson(json::parse(ed.snapshot)); world.levelPath = p; fixSel(); }
-static void openLevelNow(const std::string& p) { stopPlay(); if (!ed.prefabStage.empty()) { ed.prefabStage.clear(); ed.prefabStash = json(); ed.prefabStashPath.clear(); } if (!world.load(p)) return; if (ends(world.levelPath, ".autosave")) world.levelPath = world.levelPath.substr(0, world.levelPath.size() - 9); ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; ed.autoT = 0; ed.sel.clear(); View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); } { std::error_code ec; auto ap = fs::path(world.levelPath + ".autosave"); auto lp = fs::path(world.levelPath); if (fs::exists(ap, ec) && fs::exists(lp, ec) && fs::last_write_time(ap, ec) > fs::last_write_time(lp, ec)) { ed.confirmKind = "recover"; ed.confirmPath = ap.string(); ed.confirmOpen = true; } } }
-static void save(const std::string& p) { if (world.playing) { LOGW("stop the game before saving"); return; } if (world.save(p)) { ed.dirty = false; ed.autoT = 0; if (!ends(p, ".autosave")) { std::error_code ec; fs::remove(fs::path(p + ".autosave"), ec); } LOGI("saved %s", p.c_str()); } else LOGE("could not write %s", p.c_str()); }
+static void startPlay() { if (world.playing) return; ed.snapshot = editorSnapJson().dump(); ed.paused = ed.eject = false; world.play(); audioPause(false); capture(); }
+static void stopPlay() { if (!world.playing) return; release(); world.stop(); editorRestoreJson(json::parse(ed.snapshot)); fixSel(); }
+static void openLevelNow(const std::string& p) { stopPlay(); if (!ed.prefabStage.empty()) { ed.prefabStage.clear(); ed.prefabStash = json(); ed.prefabStashPath.clear(); } if (!world.load(p)) return; if (ends(world.levelPath, ".autosave")) world.levelPath = world.levelPath.substr(0, world.levelPath.size() - 9); scenesResetSingle(world.levelPath); ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; for (auto& sc : ed.scenes) sc.dirty = false; ed.autoT = 0; ed.sel.clear(); View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); } { std::error_code ec; auto ap = fs::path(world.levelPath + ".autosave"); auto lp = fs::path(world.levelPath); if (fs::exists(ap, ec) && fs::exists(lp, ec) && fs::last_write_time(ap, ec) > fs::last_write_time(lp, ec)) { ed.confirmKind = "recover"; ed.confirmPath = ap.string(); ed.confirmOpen = true; } } }
+static void save(const std::string& p) { if (ed.scenes.empty()) { if (world.playing) { LOGW("stop the game before saving"); return; } if (world.save(p)) { ed.dirty = false; ed.autoT = 0; if (!ends(p, ".autosave")) { std::error_code ec; fs::remove(fs::path(p + ".autosave"), ec); } LOGI("saved %s", p.c_str()); } else LOGE("could not write %s", p.c_str()); return; } std::string base = ends(p, ".autosave") ? p.substr(0, p.size() - 9) : p; for (int i = 0; i < (int)ed.scenes.size(); i++) if (ed.scenes[i].path == base) { saveSceneGo(i, p, false); return; } saveSceneGo(ed.activeScene, p, true); }
 static void newLevelNow(const std::string& p, int kind = 1);
 static void openLevel(const std::string& p) { if (ed.dirty && p != world.levelPath) { ed.confirmKind = "open"; ed.confirmPath = p; ed.confirmOpen = true; return; } openLevelNow(p); }
 static void requestNewLevel(const std::string& p) { if (ed.dirty) { ed.confirmKind = "new"; ed.confirmPath = p; ed.confirmOpen = true; return; } newLevelNow(p, ed.newTemplate); }
-static void confirmScene(bool saveIt) { ed.confirmOpen = false; if (ed.confirmKind == "recover") { if (saveIt) { if (world.load(ed.confirmPath)) { world.levelPath = ed.confirmPath.substr(0, ed.confirmPath.size() - 9); ed.dirty = true; ed.hist.clear(); ed.hi = -1; commit(); ed.sel.clear(); LOGI("restored autosave backup into %s (not saved yet)", world.levelPath.c_str()); } } else { std::error_code ec; fs::remove(ed.confirmPath, ec); LOGI("discarded autosave backup"); } ed.confirmKind.clear(); ed.confirmPath.clear(); return; } if (saveIt) { if (world.playing) stopPlay(); save(world.levelPath); } if (ed.confirmKind == "open") openLevelNow(ed.confirmPath); else if (ed.confirmKind == "new") newLevelNow(ed.confirmPath, ed.newTemplate); ed.confirmKind.clear(); ed.confirmPath.clear(); }
-static void autosaveTick(float dt) { if (!ed.dirty) { ed.autoT = 0; return; } if (!ed.autoSave || world.playing || world.levelPath.empty()) return; ed.autoT += dt; if (ed.autoT >= std::max(10.f, ed.autoEvery)) { ed.autoT = 0; if (world.save(world.levelPath + ".autosave")) LOGI("autosaved backup %s.autosave (scene still unsaved)", world.levelPath.c_str()); } }
+static void confirmScene(bool saveIt) { ed.confirmOpen = false; if (ed.confirmKind == "recover") { if (saveIt) { if (world.load(ed.confirmPath)) { world.levelPath = ed.confirmPath.substr(0, ed.confirmPath.size() - 9); ed.dirty = true; scenesResetSingle(world.levelPath); ed.hist.clear(); ed.hi = -1; commit(); ed.sel.clear(); LOGI("restored autosave backup into %s (not saved yet)", world.levelPath.c_str()); } } else { std::error_code ec; fs::remove(ed.confirmPath, ec); LOGI("discarded autosave backup"); } ed.confirmKind.clear(); ed.confirmPath.clear(); return; } if (saveIt) { if (world.playing) stopPlay(); if (ed.scenes.empty()) save(world.levelPath); else saveAllScenes(); } if (ed.confirmKind == "open") openLevelNow(ed.confirmPath); else if (ed.confirmKind == "new") newLevelNow(ed.confirmPath, ed.newTemplate); ed.confirmKind.clear(); ed.confirmPath.clear(); }
+static void autosaveTick(float dt) { if (!ed.dirty) { ed.autoT = 0; return; } if (!ed.autoSave || world.playing || world.levelPath.empty()) return; ed.autoT += dt; if (ed.autoT >= std::max(10.f, ed.autoEvery)) { ed.autoT = 0; if (ed.scenes.empty()) { if (world.save(world.levelPath + ".autosave")) LOGI("autosaved backup %s.autosave (scene still unsaved)", world.levelPath.c_str()); } else { bool any = false; for (int i = 0; i < (int)ed.scenes.size(); i++) if (ed.scenes[i].dirty) { if (sceneSaveTo(i, ed.scenes[i].path + ".autosave")) { ed.scenes[i].dirty = true; any = true; } } if (any) LOGI("autosaved scene backups (scenes still unsaved)"); } } }
 static void runTask(const std::string& name, const std::string& cmd) { if (ed.task) { LOGW("%s is still running", ed.taskName.c_str()); return; } ed.task = true; ed.taskName = name; LOGI("%s started", name.c_str()); std::thread([name, cmd] {
 #if defined(_WIN32)
     FILE* f = _popen((cmd + " 2>&1").c_str(), "r");
@@ -451,7 +546,7 @@ static void create(int k) { vec3 at = dropPoint(); if (k < 5) { auto e = spawn(C
     else if (k == 18) { auto e = spawn("SplinePath", {C_PATH}, at + vec3(0, 1, 0)); int pid = e->id; const float offs[4][3] = {{-3, 0, 0}, {-1, .6f, 0}, {1, .6f, 0}, {3, 0, 0}}; for (auto& o : offs) { auto c = spawn("Point", {}, {}, pid); c->pos = {o[0], o[1], o[2]}; } commit(); }
     else if (k == 19) { auto e = spawn("FogVolume", {C_VOLUME}, at + vec3(0, 2, 0)); e->scale = {8, 4, 8}; commit(); } else if (k >= 12) { auto host = ed.sel.empty() ? nullptr : cur(); if (k != 15 || (host && !host->get<CAnimator>())) host = nullptr; vec3 p = k == 12 ? at + vec3(0, 1.6f, 1) : k == 13 ? at + vec3(0, 3, 0) : at + vec3(0, 2.4f, 0); auto e = spawn(k == 12 ? "Cloth sheet" : k == 13 ? "Flag" : k == 14 ? "Curtain" : "Skirt", {C_MESH, C_CLOTH}, p, host ? host->id : 0); auto m = e->get<CMesh>(); auto& c = *e->get<CCloth>(); m->metallic = 0; m->roughness = .8f; m->color = k == 13 ? vec3(.8f, .25f, .2f) : vec3(.85f, .83f, .78f);
         if (k == 12) { e->rot = {90, 0, 0}; c.pins = 0; c.width = c.height = 2; } if (k == 13) { c.pins = 4; c.width = 1.7f; c.height = 1.05f; c.fabric = 5; c.density = .12f; c.stretch = 9; c.area = 18; c.bend = 5e-4f; c.friction = .35f; c.drag = 1.2f; c.damping = .6f; } if (k == 14) { c.width = 1.5f; c.height = 2.2f; c.fullness = 1.5f; c.cell = .085f; } if (k == 15) { c.shape = 1; c.width = .176f; c.bottom = .36f; c.depth = .76f; c.height = .5f; c.fullness = 1.15f; c.cell = .05f; c.noArms = true; if (host) { auto& a = e->add<CAttach>(); a.bone = "Hips"; a.offset = {0, .07f, 0}; a.upright = true; e->pos = {}; } else e->pos.y = 1; } } else spawn("Empty", {}, at); commit(); }
-static void newLevelNow(const std::string& p, int kind) { stopPlay(); std::string path = p; if (!ends(path, ".blevel")) path += ".blevel"; world.clear(); world.levelPath = path; if (kind == 1) { spawn("Sky", {C_SKY}, {}); spawn("Floor", {C_MESH, C_BODY}, {0, -.25f, 0})->scale = {30, .5f, 30}; spawn("Camera", {C_CAMERA}, {0, 2, -6}); } else if (kind == 2) { spawn("Sky", {C_SKY}, {}); { auto te = spawn("Terrain", {C_MESH, C_TERRAIN, C_BODY}, {0, 0, 0}); auto tc = te->get<CTerrain>(); tc->size = 240; tc->seed = 7; tc->heightScale = 9; te->get<CMesh>()->color = {.45f, .52f, .3f}; terrainEnsure(*te, true); } spawn("Sun", {C_LIGHT}, {14, 20, 8}); spawn("Camera", {C_CAMERA}, {0, 3, -10}); } ed.sel.clear(); ed.hist.clear(); ed.hi = -1; commit(); ed.autoT = 0; }
+static void newLevelNow(const std::string& p, int kind) { stopPlay(); std::string path = p; if (!ends(path, ".blevel")) path += ".blevel"; world.clear(); world.levelPath = path; ed.scenes.clear(); ed.activeScene = 0; { EdScene sc; sc.path = path; ed.scenes.push_back(sc); } if (kind == 1) { spawn("Sky", {C_SKY}, {}); spawn("Floor", {C_MESH, C_BODY}, {0, -.25f, 0})->scale = {30, .5f, 30}; spawn("Camera", {C_CAMERA}, {0, 2, -6}); } else if (kind == 2) { spawn("Sky", {C_SKY}, {}); { auto te = spawn("Terrain", {C_MESH, C_TERRAIN, C_BODY}, {0, 0, 0}); auto tc = te->get<CTerrain>(); tc->size = 240; tc->seed = 7; tc->heightScale = 9; te->get<CMesh>()->color = {.45f, .52f, .3f}; terrainEnsure(*te, true); } spawn("Sun", {C_LIGHT}, {14, 20, 8}); spawn("Camera", {C_CAMERA}, {0, 3, -10}); } ed.sel.clear(); ed.hist.clear(); ed.hi = -1; commit(); ed.autoT = 0; }
 static void duplicate() { std::vector<int> n; for (int i : ed.sel) if (auto e = world.get(i)) if (auto c = world.clone(i, e->parent, true)) n.push_back(c->id); ed.sel = n; commit(); } static void removeSel() { auto s = ed.sel; for (int i : s) world.destroy(i); ed.sel.clear(); commit(); }
 static void selectAll() { ed.sel.clear(); for (auto& e : world.ents) if (!e->parent) ed.sel.push_back(e->id); }
 static void focus() { auto e = cur(); if (!e) return; vec3 lo, hi; world.bounds(*e, lo, hi); float r = std::max(.4f, length(xfDir(e->world, hi - lo)) * .5f); ed.navFrom = ed.cam.p; ed.navTo = xfPoint(e->world, (lo + hi) * .5f) - ed.cam.f() * (r * 2.2f + .3f); ed.navT = 0; }
@@ -633,7 +728,7 @@ static void prefabOpenStage(const std::string& rel) {
     if (!fs::exists(vfs().projectDir + "/" + rel)) { LOGE("EZ prefab not found: %s", rel.c_str()); return; }
     if (world.playing) stopPlay();
     if (ed.dirty) save(world.levelPath);
-    ed.prefabStash = world.toJson(); ed.prefabStashPath = world.levelPath; ed.prefabStashDirty = false;
+    ed.prefabStash = editorSnapJson(); ed.prefabStashPath = world.levelPath; ed.prefabStashDirty = false;
     openLevelNow(rel); ed.prefabStage = rel;
     LOGI("EZ prefab stage: editing %s (Done returns to %s)", rel.c_str(), ed.prefabStashPath.c_str());
 }
@@ -642,7 +737,7 @@ static void prefabCloseStage(bool saveIt) {
     std::string tgt = ed.prefabStage; bool wasDirty = ed.dirty; ed.prefabStage.clear();
     if (saveIt && wasDirty) save(tgt);
     std::string back = ed.prefabStashPath;
-    world.fromJson(ed.prefabStash); world.levelPath = back; ed.prefabStash = json(); ed.prefabStashPath.clear(); ed.prefabStashDirty = false;
+    editorRestoreJson(ed.prefabStash); world.levelPath = back; ed.prefabStash = json(); ed.prefabStashPath.clear(); ed.prefabStashDirty = false;
     ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; ed.sel.clear();
     View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); }
     LOGI("EZ back to scene %s", back.c_str());
@@ -792,6 +887,7 @@ static const FabPresetInfo& fabricPresetInfo(int preset);
 static void fabricPutOn(Entity* src, int preset, int garment);
 static void fabricRefreshTexture(Entity* clothEnt);
 static void fabricProbeTest(int mode);
+static void msProbeTest(int mode);
 
 static void openAsset(const std::string& p) { if (ends(p, ".blevel")) openLevel(p); else if (ends(p, ".lua")) openCode(p); else if (ends(p, ".sg.json")) openSg(p); else if (ends(p, ".dlg.json")) openDlg(p); else if (ends(p, ".vs.json")) openVs(p); else if (ends(p, ".prefab.json")) prefabInstantiate(p, dropPoint()); else if (ends(p, ".json")) openGraph(p); else if (ends(p, ".wav")) audioPlay(fs::path(p).stem().string(), 1, 1); else if (ends(p, ".bmdl")) spawnModel(p, dropPoint()); }
 void viewport(float dt); void overlayLines();
