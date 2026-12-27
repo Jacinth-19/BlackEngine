@@ -53,6 +53,7 @@ static struct Ed {
     bool showVoxel = false, showTerrain = false, showAvatar = false, showPose = false, showProfiler = false, showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false, showShaders = false, showLighting = false, showProbes = false, showTimeline = false, showPlatform = false, showParticles = false, showSkinW = false, showTexS = false, showNoiseG = false, showImport = false;
     std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
     int clipId = 0, renaming = 0; char renameBuf[128] = ""; /* hierarchy clipboard + F2 rename */
+    /* Batch EZ: prefab instance editing */ bool prefabNewOpen = false, prefabProbeStage = false, prefabProbeTest = false, prefabProbeInst = false; char prefabName[128] = ""; int prefabNewId = 0, prefabPendingId = 0; std::string prefabPending, prefabStage, prefabStashPath; json prefabStash; bool prefabStashDirty = false;
     std::vector<std::pair<int, std::string>> checkIssues; bool checkRan = false;
     bool refsOpen = false; std::string refsTarget; std::vector<std::string> refs;
     bool createOpen = false, createModal = false; int createKind = 0; char createName[128] = "";
@@ -308,7 +309,7 @@ static void release() { uiInputCaptured = false; glfwSetInputMode(ed.win, GLFW_C
 static void capture() { uiInputCaptured = true; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_DISABLED); ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse; }
 static void startPlay() { if (world.playing) return; ed.snapshot = world.toJson().dump(); ed.paused = ed.eject = false; world.play(); audioPause(false); capture(); }
 static void stopPlay() { if (!world.playing) return; release(); std::string p = world.levelPath; world.stop(); world.fromJson(json::parse(ed.snapshot)); world.levelPath = p; fixSel(); }
-static void openLevelNow(const std::string& p) { stopPlay(); if (!world.load(p)) return; if (ends(world.levelPath, ".autosave")) world.levelPath = world.levelPath.substr(0, world.levelPath.size() - 9); ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; ed.autoT = 0; ed.sel.clear(); View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); } { std::error_code ec; auto ap = fs::path(world.levelPath + ".autosave"); auto lp = fs::path(world.levelPath); if (fs::exists(ap, ec) && fs::exists(lp, ec) && fs::last_write_time(ap, ec) > fs::last_write_time(lp, ec)) { ed.confirmKind = "recover"; ed.confirmPath = ap.string(); ed.confirmOpen = true; } } }
+static void openLevelNow(const std::string& p) { stopPlay(); if (!ed.prefabStage.empty()) { ed.prefabStage.clear(); ed.prefabStash = json(); ed.prefabStashPath.clear(); } if (!world.load(p)) return; if (ends(world.levelPath, ".autosave")) world.levelPath = world.levelPath.substr(0, world.levelPath.size() - 9); ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; ed.autoT = 0; ed.sel.clear(); View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); } { std::error_code ec; auto ap = fs::path(world.levelPath + ".autosave"); auto lp = fs::path(world.levelPath); if (fs::exists(ap, ec) && fs::exists(lp, ec) && fs::last_write_time(ap, ec) > fs::last_write_time(lp, ec)) { ed.confirmKind = "recover"; ed.confirmPath = ap.string(); ed.confirmOpen = true; } } }
 static void save(const std::string& p) { if (world.playing) { LOGW("stop the game before saving"); return; } if (world.save(p)) { ed.dirty = false; ed.autoT = 0; if (!ends(p, ".autosave")) { std::error_code ec; fs::remove(fs::path(p + ".autosave"), ec); } LOGI("saved %s", p.c_str()); } else LOGE("could not write %s", p.c_str()); }
 static void newLevelNow(const std::string& p, int kind = 1);
 static void openLevel(const std::string& p) { if (ed.dirty && p != world.levelPath) { ed.confirmKind = "open"; ed.confirmPath = p; ed.confirmOpen = true; return; } openLevelNow(p); }
@@ -468,6 +469,220 @@ static Look lookOf(const Entity& e) { if (auto c = e.get<CCloth>()) return {PH_T
 struct AType { const char* ext; const char* icon; ImU32 col; const char* name; }; static const AType AT[] = {{".blevel", PH_MAP_TRIFOLD, GREEN, "Levels"}, {".bmdl", PH_CUBE, ORANGE, "Models"}, {".btex", PH_IMAGE, PINK, "Textures"}, {".ktx2", PH_IMAGE, PINK, "Textures"}, {".bspr", PH_IMAGE, PINK, "Textures"}, {".btile", PH_GRID_FOUR, PINK, "Tilemaps"}, {".btset", PH_GRID_FOUR, PINK, "Tilemaps"}, {".png", PH_IMAGE, PINK, "Textures"}, {".jpg", PH_IMAGE, PINK, "Textures"}, {".jpeg", PH_IMAGE, PINK, "Textures"}, {".tga", PH_IMAGE, PINK, "Textures"}, {".bmp", PH_IMAGE, PINK, "Textures"}, {".gif", PH_IMAGE, PINK, "Textures"}, {".webp", PH_IMAGE, PINK, "Textures"}, {".lua", PH_FILE_CODE, BLUE, "Scripts"}, {".sg.json", PH_MAGIC_WAND, YELLOW, "Shader graphs"}, {".json", PH_GRAPH, PURPLE, "Animation"}, {".wav", PH_SPEAKER_HIGH, YELLOW, "Sounds"}};
 static const AType* atype(const std::string& p) { for (auto& a : AT) if (ends(p, a.ext)) return &a; return nullptr; }
 static void openVs(const std::string& p) { ed.vsPath = p; ed.vs = json::parse(readText(p), nullptr, false); if (!ed.vs.is_object()) ed.vs = json::object(); ed.vsOpen = true; }
-static void openAsset(const std::string& p) { if (ends(p, ".blevel")) openLevel(p); else if (ends(p, ".lua")) openCode(p); else if (ends(p, ".sg.json")) openSg(p); else if (ends(p, ".dlg.json")) openDlg(p); else if (ends(p, ".vs.json")) openVs(p); else if (ends(p, ".json")) openGraph(p); else if (ends(p, ".wav")) audioPlay(fs::path(p).stem().string(), 1, 1); else if (ends(p, ".bmdl")) spawnModel(p, dropPoint()); }
+
+// ---- Batch EZ: prefabs (link + overrides + stage) ----------------------------
+static Entity* prefabRootOf(Entity* e) { for (auto* p = e; p; p = world.get(p->parent)) if (p->get<CPrefab>()) return p; return nullptr; }
+static void prefabQueue(const std::string& act, int rootId) { ed.prefabPending = act; ed.prefabPendingId = rootId; }
+static bool prefabReadDoc(const std::string& rel, json& doc) { std::string t = readText(rel); if (t.empty()) return false; doc = json::parse(t, nullptr, false); return doc.is_object() && doc.contains("entities") && doc["entities"].is_array() && !doc["entities"].empty(); }
+static bool prefabWriteDoc(const std::string& rel, const json& doc) { std::string p = vfs().projectDir + "/" + rel; std::error_code ec; fs::create_directories(fs::path(p).parent_path(), ec); return writeText(rel, doc.dump(2) + "\n"); }
+static json prefabSubtreeJson(Entity* root, bool stripLink) {
+    json doc; doc["version"] = 1; doc["entities"] = json::array();
+    std::function<void(Entity*)> rec = [&](Entity* e) { json j = world.entJson(*e); if (e == root) { j.erase("parent"); if (stripLink && j.contains("components")) j["components"].erase("Prefab Link"); } doc["entities"].push_back(j); for (int k : e->kids) if (auto* c = world.get(k)) rec(c); };
+    rec(root); return doc;
+}
+static Entity* prefabSpawnEnt(const json& doc, const std::string& sourceRel, int parent, const vec3* at) {
+    std::set<int> fileIds; for (auto& ej : doc["entities"]) fileIds.insert(ej.value("id", 0));
+    std::map<int, int> remap; struct Pend { Entity* e; int oldParent; }; std::vector<Pend> pend; Entity* rootEnt = nullptr;
+    int fileRoot = -1; for (auto& ej : doc["entities"]) { int pid = ej.value("parent", 0); if (!pid || !fileIds.count(pid)) { fileRoot = ej.value("id", 0); break; } }
+    for (auto& ej : doc["entities"]) {
+        json cj = ej; int oldId = ej.value("id", 0); int nw = world.nextId; remap[oldId] = nw;
+        if (oldId == fileRoot && at) cj["pos"] = json{at->x, at->y, at->z};
+        cj.erase("parent");
+        Entity* e = world.entFrom(cj, nw); pend.push_back({e, ej.value("parent", 0)});
+        if (oldId == fileRoot) rootEnt = e;
+    }
+    for (auto& pd : pend) {
+        int np = (pd.oldParent && remap.count(pd.oldParent)) ? remap[pd.oldParent] : parent;
+        pd.e->parent = np; if (np) if (auto* p = world.get(np)) p->kids.push_back(pd.e->id);
+    }
+    if (rootEnt) rootEnt->add<CPrefab>().source = sourceRel;
+    world.updateTransforms();
+    return rootEnt;
+}
+static void prefabInstantiate(const std::string& rel, vec3 at) {
+    json doc; if (!prefabReadDoc(rel, doc)) { LOGE("EZ prefab not readable: %s", rel.c_str()); return; }
+    auto* e = prefabSpawnEnt(doc, rel, 0, &at); if (!e) return;
+    ed.sel = {e->id}; for (auto* p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true;
+    commit(); LOGI("EZ instantiated %s", rel.c_str());
+}
+static std::string prefabValStr(const json& j) { std::string s = j.dump(); if (s.size() > 44) s = s.substr(0, 44) + "..."; return s; }
+static bool prefabJsonEq(const json& a, const json& b) {
+    if (a.is_number() && b.is_number()) { double x = a.get<double>(), y = b.get<double>(); return std::fabs(x - y) <= 1e-4 + 1e-4 * std::fabs(x); }
+    if (a.is_array() && b.is_array()) { if (a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); i++) if (!prefabJsonEq(a[i], b[i])) return false; return true; }
+    if (a.is_object() && b.is_object()) { if (a.size() != b.size()) return false; for (auto& [k, v] : a.items()) { if (!b.contains(k) || !prefabJsonEq(v, b[k])) return false; } return true; }
+    return a == b;
+}
+struct PrefabCapV : Visitor {
+    json j = json::object(); std::map<std::string, std::vector<std::string>> enums;
+    void f(const char* k, bool& v) override { j[k] = v; }
+    void f(const char* k, float& v, float, float, float) override { j[k] = v; }
+    void f(const char* k, int& v, const char* const* ns, int n) override { std::vector<std::string> all; for (int i = 0; i < n; i++) all.push_back(ns[i]); enums[k] = all; int idx = std::max(0, std::min(n - 1, v)); j[k] = n ? json(ns[idx]) : json(v); }
+    void f(const char* k, int& v) override { j[k] = v; }
+    void f(const char* k, vec3& v, bool) override { j[k] = json{v.x, v.y, v.z}; }
+    void f(const char* k, std::string& v, const char*) override { j[k] = v; }
+    void f(const char* k, std::vector<int>&, const char*) override {}
+    void note(const char*) override {}
+};
+struct PrefabDefaults { json values = json::object(); std::map<std::string, std::vector<std::string>> enums; };
+static const PrefabDefaults& prefabDefaultsFor(const std::string& compName) {
+    static std::map<std::string, PrefabDefaults> cache;
+    auto it = cache.find(compName); if (it != cache.end()) return it->second;
+    PrefabDefaults d;
+    for (int i = 0; i < C_COUNT; i++) if (compName == componentName(i)) { auto c = makeComponent(i); if (c) { PrefabCapV v; c->visit(v); d.values = v.j; d.enums = v.enums; } break; }
+    return cache.emplace(compName, std::move(d)).first->second;
+}
+static void prefabCmpObj(const std::string& prefix, const json& a, const json& b, std::vector<std::string>& out) {
+    std::set<std::string> keys; if (a.is_object()) for (auto& [k, v] : a.items()) keys.insert(k); if (b.is_object()) for (auto& [k, v] : b.items()) keys.insert(k);
+    for (auto& k : keys) {
+        bool ha = a.is_object() && a.contains(k), hb = b.is_object() && b.contains(k);
+        if (ha && hb && prefabJsonEq(a[k], b[k])) continue;
+        out.push_back(prefix + k + ": " + (ha ? prefabValStr(a[k]) : std::string("(none)")) + " -> " + (hb ? prefabValStr(b[k]) : std::string("(none)")));
+    }
+}
+static std::vector<std::string> prefabDiffLines(Entity* root) {
+    std::vector<std::string> out; auto* pf = root ? root->get<CPrefab>() : nullptr; if (!pf || pf->source.empty()) return out;
+    json doc; if (!prefabReadDoc(pf->source, doc)) { out.push_back("(prefab file missing or unreadable)"); return out; }
+    std::map<std::string, json> fm, lm;
+    {
+        std::map<int, std::vector<json>> kids; std::vector<json> roots; std::set<int> ids;
+        for (auto& ej : doc["entities"]) ids.insert(ej.value("id", 0));
+        for (auto& ej : doc["entities"]) { int pid = ej.value("parent", 0); if (pid && ids.count(pid)) kids[pid].push_back(ej); else roots.push_back(ej); }
+        std::function<void(const json&, const std::string&)> rec = [&](const json& ej, const std::string& pth) {
+            fm[pth] = ej; std::map<std::string, int> seen;
+            auto it = kids.find(ej.value("id", 0)); if (it == kids.end()) return;
+            for (auto& cj : it->second) { std::string nm = cj.value("name", std::string("Entity")); if (nm.empty()) nm = "Entity"; int n2 = ++seen[nm]; std::string seg = n2 > 1 ? nm + "#" + std::to_string(n2) : nm; rec(cj, pth.empty() ? seg : pth + "/" + seg); }
+        };
+        for (auto& rj : roots) rec(rj, "");
+    }
+    {
+        std::function<void(Entity*, const std::string&)> rec = [&](Entity* e, const std::string& pth) {
+            lm[pth] = world.entJson(*e); std::map<std::string, int> seen;
+            for (int k : e->kids) { auto* c = world.get(k); if (!c) continue; std::string nm = c->name.empty() ? "Entity" : c->name; int n2 = ++seen[nm]; std::string seg = n2 > 1 ? nm + "#" + std::to_string(n2) : nm; rec(c, pth.empty() ? seg : pth + "/" + seg); }
+        };
+        rec(root, "");
+    }
+    for (auto& [p, lj] : lm) if (!fm.count(p) && !p.empty()) out.push_back("+ added: " + p);
+    for (auto& [p, fj] : fm) if (!lm.count(p) && !p.empty()) out.push_back("- removed: " + p);
+    for (auto& [p, fj] : fm) {
+        auto li = lm.find(p); if (li == lm.end()) continue; json lj = li->second;
+        json fa = fj, lb = lj;
+        /* sparse-authored files omit default fields: normalize the prefab side with component defaults */ 
+        if (fa.contains("components") && fa["components"].is_object()) for (auto& [cn3, cv] : fa["components"].items()) { const auto& defs = prefabDefaultsFor(cn3); json merged = defs.values; if (cv.is_object()) for (auto& [k2, v2] : cv.items()) { auto ei = defs.enums.find(k2); if (ei != defs.enums.end() && v2.is_number() && !ei->second.empty()) { int idx = std::max(0, std::min((int)ei->second.size() - 1, (int)v2.get<double>())); merged[k2] = ei->second[idx]; } else merged[k2] = v2; } fa["components"][cn3] = merged; }
+        if (!fa.contains("pos")) fa["pos"] = json{0, 0, 0}; if (!fa.contains("scale")) fa["scale"] = json{1, 1, 1};
+        if (!lb.contains("pos")) lb["pos"] = json{0, 0, 0}; if (!lb.contains("scale")) lb["scale"] = json{1, 1, 1};
+        for (const char* k : {"id", "parent", "open"}) { fa.erase(k); lb.erase(k); }
+        if (p.empty()) { for (const char* k : {"pos", "rot", "scale", "name", "visible", "template"}) { fa.erase(k); lb.erase(k); } }
+        if (fa.contains("components") && fa["components"].contains("Prefab Link")) fa["components"].erase("Prefab Link");
+        if (lb.contains("components") && lb["components"].contains("Prefab Link")) lb["components"].erase("Prefab Link");
+        json fc = fa.value("components", json::object()), lc = lb.value("components", json::object());
+        fa.erase("components"); lb.erase("components");
+        std::string disp = p.empty() ? std::string("(root)") : p;
+        prefabCmpObj(disp + " . ", fa, lb, out);
+        std::set<std::string> cn; for (auto& [k, v] : fc.items()) cn.insert(k); for (auto& [k, v] : lc.items()) cn.insert(k);
+        for (auto& cn2 : cn) {
+            bool ha = fc.contains(cn2), hb = lc.contains(cn2);
+            if (ha && hb) prefabCmpObj(disp + " . " + cn2 + ".", fc[cn2], lc[cn2], out);
+            else out.push_back(disp + " . " + cn2 + (hb ? " (added)" : " (removed)"));
+        }
+    }
+    return out;
+}
+static void prefabCreate(Entity* root, const std::string& nameIn) {
+    std::string nm; for (char c : nameIn) { if (std::isalnum((unsigned char)c) || c == '-' || c == '_') nm += c; else if (c == ' ') nm += '_'; }
+    if (nm.empty()) nm = "Prefab";
+    std::string rel = "prefabs/" + nm + ".prefab.json"; std::error_code ec; int n2 = 2;
+    while (fs::exists(vfs().projectDir + "/" + rel, ec)) rel = "prefabs/" + nm + "_" + std::to_string(n2++) + ".prefab.json";
+    if (!prefabWriteDoc(rel, prefabSubtreeJson(root, true))) { LOGE("EZ could not write %s", rel.c_str()); return; }
+    root->add<CPrefab>().source = rel; commit(); LOGI("EZ created prefab %s (instance linked)", rel.c_str());
+}
+static void prefabApply(Entity* root) {
+    auto* pf = root->get<CPrefab>(); if (!pf || pf->source.empty()) return;
+    json doc = prefabSubtreeJson(root, true);
+    json old; if (prefabReadDoc(pf->source, old)) {
+        std::set<int> ids; for (auto& ej : old["entities"]) ids.insert(ej.value("id", 0));
+        for (auto& ej : old["entities"]) { int pid = ej.value("parent", 0); if (!pid || !ids.count(pid)) { json& nr = doc["entities"][0]; for (const char* k : {"pos", "rot", "scale"}) { if (ej.contains(k)) nr[k] = ej[k]; else nr.erase(k); } break; } }
+    }
+    if (!prefabWriteDoc(pf->source, doc)) { LOGE("EZ could not write %s", pf->source.c_str()); return; }
+    commit(); LOGI("EZ applied instance to %s", pf->source.c_str());
+}
+static void prefabUnpack(Entity* root) { if (!root->get<CPrefab>()) return; root->c[C_PREFAB].reset(); commit(); LOGI("EZ unpacked %s", root->name.c_str()); }
+static void prefabRevert(Entity* root) {
+    auto* pf = root->get<CPrefab>(); if (!pf || pf->source.empty() || world.playing) return;
+    json doc; if (!prefabReadDoc(pf->source, doc)) { LOGE("EZ prefab missing: %s", pf->source.c_str()); return; }
+    std::string src = pf->source;
+    int parent = root->parent, kidIdx = -1, oldIdx = -1;
+    for (int i = 0; i < (int)world.ents.size(); i++) if (world.ents[i].get() == root) oldIdx = i;
+    if (parent) if (auto* p = world.get(parent)) for (int i = 0; i < (int)p->kids.size(); i++) if (p->kids[i] == root->id) kidIdx = i;
+    vec3 p0 = root->pos, r0 = root->rot, s0 = root->scale; std::string nm = root->name; bool vis = root->visible;
+    world.destroy(root->id);
+    size_t preCount = world.ents.size();
+    Entity* nr = prefabSpawnEnt(doc, src, parent, nullptr); if (!nr) return;
+    nr->pos = p0; nr->rot = r0; nr->scale = s0; nr->name = nm; nr->visible = vis;
+    world.updateTransforms();
+    if (oldIdx >= 0 && preCount < world.ents.size()) {
+        std::vector<std::unique_ptr<Entity>> block; for (size_t i = preCount; i < world.ents.size(); i++) block.push_back(std::move(world.ents[i]));
+        world.ents.erase(world.ents.begin() + preCount, world.ents.end());
+        int at = std::min(oldIdx, (int)world.ents.size());
+        world.ents.insert(world.ents.begin() + at, std::make_move_iterator(block.begin()), std::make_move_iterator(block.end()));
+    }
+    if (parent && kidIdx >= 0) if (auto* p = world.get(parent)) { auto& ks = p->kids; ks.erase(std::remove(ks.begin(), ks.end(), nr->id), ks.end()); ks.insert(ks.begin() + std::min(kidIdx, (int)ks.size()), nr->id); }
+    ed.sel = {nr->id}; commit(); LOGI("EZ reverted instance %s", nm.c_str());
+}
+static void prefabOpenStage(const std::string& rel) {
+    if (!ed.prefabStage.empty() || rel.empty()) return;
+    if (!fs::exists(vfs().projectDir + "/" + rel)) { LOGE("EZ prefab not found: %s", rel.c_str()); return; }
+    if (world.playing) stopPlay();
+    if (ed.dirty) save(world.levelPath);
+    ed.prefabStash = world.toJson(); ed.prefabStashPath = world.levelPath; ed.prefabStashDirty = false;
+    openLevelNow(rel); ed.prefabStage = rel;
+    LOGI("EZ prefab stage: editing %s (Done returns to %s)", rel.c_str(), ed.prefabStashPath.c_str());
+}
+static void prefabCloseStage(bool saveIt) {
+    if (ed.prefabStage.empty()) return;
+    std::string tgt = ed.prefabStage; bool wasDirty = ed.dirty; ed.prefabStage.clear();
+    if (saveIt && wasDirty) save(tgt);
+    std::string back = ed.prefabStashPath;
+    world.fromJson(ed.prefabStash); world.levelPath = back; ed.prefabStash = json(); ed.prefabStashPath.clear(); ed.prefabStashDirty = false;
+    ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; ed.sel.clear();
+    View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); }
+    LOGI("EZ back to scene %s", back.c_str());
+}
+static void prefabPendingExec() {
+    if (ed.prefabPending.empty()) return;
+    std::string act = ed.prefabPending; int id = ed.prefabPendingId; ed.prefabPending.clear();
+    auto* r = world.get(id); if (!r) return;
+    if (act == "revert") prefabRevert(r); else if (act == "apply") prefabApply(r); else if (act == "unpack") prefabUnpack(r);
+    else if (act == "open") { auto* pf = r->get<CPrefab>(); if (pf) prefabOpenStage(pf->source); }
+}
+static std::string prefabFirstFile() {
+    std::error_code ec; std::vector<std::string> v;
+    for (auto& de : fs::directory_iterator(fs::path(vfs().projectDir) / "prefabs", ec)) { std::string n = de.path().filename().string(); if (ends(n, ".prefab.json")) v.push_back("prefabs/" + n); }
+    std::sort(v.begin(), v.end()); return v.empty() ? std::string() : v.front();
+}
+static void prefabProbeStageOpen() { std::string rel = prefabFirstFile(); if (rel.empty()) { LOGW("[ez] no prefabs/*.prefab.json to stage"); return; } prefabOpenStage(rel); }
+static void prefabSelfTest(bool full) {
+    std::string rel = prefabFirstFile(); if (rel.empty()) { LOGE("[eztest] no prefabs/*.prefab.json"); return; }
+    json doc; if (!prefabReadDoc(rel, doc)) { LOGE("[eztest] unreadable %s", rel.c_str()); return; }
+    vec3 at{3, 0, 6}; Entity* r = prefabSpawnEnt(doc, rel, 0, &at); if (!r) { LOGE("[eztest] spawn failed"); return; }
+    ed.sel = {r->id};
+    auto cnt = [&](const char* tag, Entity* rr) { auto L = prefabDiffLines(rr); LOGI("[eztest] %s overrides=%zu", tag, L.size()); for (auto& s : L) LOGI("  ov: %s", s.c_str()); };
+    LOGI("[eztest] spawned %s root=%d kids=%zu", rel.c_str(), r->id, r->kids.size());
+    cnt("fresh (expect 0)", r);
+    if (!full) return;
+    if (Entity* c1 = r->kids.empty() ? nullptr : world.get(r->kids[0])) { c1->pos.x += 1.25f; if (auto* m = c1->get<CMesh>()) m->color.x = .31f; LOGI("[eztest] tweaked %s", c1->name.c_str()); }
+    world.create("EzAdded", r->id);
+    cnt("tweaked (expect >=2)", r);
+    prefabRevert(r); r = cur(); if (!r) { LOGE("[eztest] revert lost root"); return; }
+    cnt("after revert (expect 0)", r);
+    if (Entity* c2 = r->kids.empty() ? nullptr : world.get(r->kids[0])) c2->pos.y += .5f;
+    prefabApply(r);
+    cnt("after apply (expect 0)", r);
+    prefabUnpack(r);
+    LOGI("[eztest] unpacked hasPrefab=%d (expect 0)", r->get<CPrefab>() ? 1 : 0);
+    world.destroy(r->id); ed.sel.clear();
+    LOGI("[eztest] done");
+}
+
+static void openAsset(const std::string& p) { if (ends(p, ".blevel")) openLevel(p); else if (ends(p, ".lua")) openCode(p); else if (ends(p, ".sg.json")) openSg(p); else if (ends(p, ".dlg.json")) openDlg(p); else if (ends(p, ".vs.json")) openVs(p); else if (ends(p, ".prefab.json")) prefabInstantiate(p, dropPoint()); else if (ends(p, ".json")) openGraph(p); else if (ends(p, ".wav")) audioPlay(fs::path(p).stem().string(), 1, 1); else if (ends(p, ".bmdl")) spawnModel(p, dropPoint()); }
 void viewport(float dt); void overlayLines();
 }

@@ -15,7 +15,7 @@ using json = nlohmann::json;
 struct Visitor {
     virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, int& v) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void f(const char* key, std::vector<int>&, const char* = "") {} virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_BODY2D, C_INDICATOR, C_VATCROWD, C_VOXEL, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_BODY2D, C_INDICATOR, C_VATCROWD, C_VOXEL, C_PREFAB, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
@@ -96,6 +96,9 @@ bool faceLoadGraph(CAnimator& a, const std::string& path);   // node graph (text
 bool faceLoadClip(CAnimator& a, const std::string& path);    // Audio2Face-style blendshape clip (52 ARKit channels) -> jaw/lip/brow frames
 struct CCloth : Component { COMP(CCloth, C_CLOTH, "Cloth") int shape = 0, fabric = 1, pins = 1; float width = 1.6f, height = 2, bottom = .55f, depth = .8f, fullness = 1, arc = 0, cell = .07f; bool smooth = true; float density = .2f, stretch = 10, area = 20, bend = 1e-3f, friction = .5f, drag = 1, damping = .9f, thickness = .006f, margin = .006f; bool bodies = true, characters = true, noArms = false, others = true, self = false; float push = 1, tear = 0; float wind = 1; int rate = 180, iterations = 5; float distance = 35; ClothPtr rt; bool preview = false; void visit(Visitor& v) override; };
 struct CScript : Component { COMP(CScript, C_SCRIPT, "Script") std::string path; int ref = -2; std::vector<std::string> hooks; bool enabled = true, wasOn = false; /* wasOn: runtime onEnable state */ void visit(Visitor& v) override { v.f("Path", path, "lua"); v.f("Enabled", enabled); } };
+// Batch EZ: editor-only link to prefabs/<name>.prefab.json. The instance subtree itself is
+// baked into the level file like any other entities, so the player needs no prefab logic.
+struct CPrefab : Component { COMP(CPrefab, C_PREFAB, "Prefab Link") std::string source; void visit(Visitor& v) override { v.f("Source", source, "prefab.json"); } };
 // Procedural building generator. The settings are the level file; the meshes below are rebuilt whenever a setting changes.
 enum PcgBucket { PCG_WALL, PCG_ROOF, PCG_FLOOR, PCG_TRIM, PCG_GLASS, PCG_WOOD, PCG_LANDSCAPE, PCG_BUCKETS };
 extern const char* PCGROOFS[4];
