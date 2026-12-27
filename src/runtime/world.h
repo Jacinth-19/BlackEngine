@@ -8,6 +8,7 @@
 #include "json.hpp"
 #include <memory>
 #include <unordered_map>
+#include <array>
 struct lua_State;
 namespace blk {
 using json = nlohmann::json;
@@ -15,7 +16,7 @@ using json = nlohmann::json;
 struct Visitor {
     virtual ~Visitor() = default; virtual void f(const char* key, bool& v) = 0; virtual void f(const char* key, float& v, float lo = 0, float hi = 0, float step = 0.01f) = 0; virtual void f(const char* key, int& v, const char* const* names, int n) = 0; virtual void f(const char* key, int& v) = 0; virtual void f(const char* key, vec3& v, bool color = false) = 0; virtual void f(const char* key, std::string& v, const char* asset = "") = 0; virtual void f(const char* key, std::vector<int>&, const char* = "") {} virtual void note(const char*) {}
 };
-enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_BODY2D, C_INDICATOR, C_VATCROWD, C_VOXEL, C_PREFAB, C_COUNT };
+enum CompId { C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_CHARACTER, C_GLASS, C_SCRIPT, C_CLOTH, C_PCG, C_VFX, C_VIDEO, C_TERRAIN, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_OCEAN, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_BODY2D, C_INDICATOR, C_VATCROWD, C_VOXEL, C_PREFAB, C_FABRIC, C_COUNT };
 struct VideoPlayer;
 struct Component { virtual ~Component() = default; virtual int id() const = 0; virtual const char* name() const = 0; virtual void visit(Visitor& v) = 0; };
 std::unique_ptr<Component> makeComponent(int id); const char* componentName(int id); const char* componentIcon(int id);
@@ -99,6 +100,22 @@ struct CScript : Component { COMP(CScript, C_SCRIPT, "Script") std::string path;
 // Batch EZ: editor-only link to prefabs/<name>.prefab.json. The instance subtree itself is
 // baked into the level file like any other entities, so the player needs no prefab logic.
 struct CPrefab : Component { COMP(CPrefab, C_PREFAB, "Prefab Link") std::string source; void visit(Visitor& v) override { v.f("Source", source, "prefab.json"); } };
+// Batch FabricPlay-style: interactive fabric worn over a mesh. Cloth state (positions, damage,
+// torn faces) lives base64 in `state`; the CMesh sibling renders it as a generated mesh.
+extern const char* FABRICNAMES[11]; extern const char* LIQUIDNAMES[9]; extern const char* FINENAMES[2]; extern const char* GARMENTNAMES[13];
+struct CFabric : Component { COMP(CFabric, C_FABRIC, "Fabric") int fabric = 0; vec3 colorA{.8f, .8f, .8f}, colorB{.5f, .5f, .5f}; float shine = .5f;
+    int fineMesh = 1, garment = 0; std::string source; int srcShape = -1; float offset = .012f;
+    int liquid = 0; vec3 liquidTint{.15f, .15f, .15f};
+    float strength = 1, tearSize = 1, ladderLen = 1, flow = 1, flameSize = 1, drying = 1, runLen = 1; bool liquidOnSkin = true;
+    std::string state, recording, baseTex; bool dirty = true;
+    void visit(Visitor& v) override { v.f("Fabric", fabric, FABRICNAMES, 11); v.f("Color A", colorA, true); v.f("Color B", colorB, true); v.f("Shine", shine, 0, 1); v.f("Fine mesh", fineMesh, FINENAMES, 2); v.f("Garment", garment, GARMENTNAMES, 13); v.f("Source", source, "bmdl"); v.f("Source shape", srcShape); v.f("Offset (m)", offset, 0, .2f, .001f); v.f("Liquid", liquid, LIQUIDNAMES, 9); v.f("Liquid tint", liquidTint, true); v.f("Strength", strength, .1f, 3); v.f("Tear size", tearSize, .2f, 3); v.f("Ladder length", ladderLen, .2f, 3); v.f("Flow", flow, 0, 3); v.f("Flame size", flameSize, .2f, 3); v.f("Drying", drying, 0, 3); v.f("Run length", runLen, .2f, 3); v.f("Liquid on skin in holes", liquidOnSkin); v.f("State (base64)", state); v.f("Recording", recording); v.f("Base texture", baseTex); } };
+struct FabricState {
+    std::vector<vec3> pos; std::vector<std::array<uint8_t, 3>> dmg; /* char, soak, fade */
+    std::vector<std::array<uint32_t, 3>> faces; std::vector<uint8_t> alive; std::vector<vec2> uv;
+    bool valid() const { return !pos.empty() && !faces.empty() && dmg.size() == pos.size() && uv.size() == pos.size() && alive.size() == faces.size(); }
+};
+std::string fabricEncode(const FabricState& s); bool fabricDecode(const std::string& b64, FabricState& s);
+bool fabricFitState(const CFabric& f, FabricState& s); void fabricEnsure(Entity& e); vec3 fabricLiquidColor(int liquid, const vec3& tint);
 // Procedural building generator. The settings are the level file; the meshes below are rebuilt whenever a setting changes.
 enum PcgBucket { PCG_WALL, PCG_ROOF, PCG_FLOOR, PCG_TRIM, PCG_GLASS, PCG_WOOD, PCG_LANDSCAPE, PCG_BUCKETS };
 extern const char* PCGROOFS[4];

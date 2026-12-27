@@ -18,6 +18,7 @@ static int brushRingEnt = -1;
 static vec3 brushRingC;
 static float brushRingR = 6;
 static void foliagePaint(bool hov, bool giz);
+static void fabricPlayTick(bool hov, bool giz);
 static void voxelPaint3D(bool hov, bool giz);
 static void skinPaint3D(bool hov, bool giz);
 void viewport(float dt) {
@@ -36,7 +37,7 @@ void viewport(float dt) {
     bool giz = gizmo(o, s); if (hov && ImGui::IsMouseClicked(0) && !giz && !io.KeyAlt) { int id = iconHit ? iconHit : world.pick(c.p, mouseRay()).ent; if (!io.KeyCtrl) ed.sel.clear(); if (id) { ed.sel.push_back(id); ed.scrollTo = id; for (auto p = world.get(world.get(id)->parent); p; p = world.get(p->parent)) p->open = true; } } if (ed.sculpt && hov && !io.KeyAlt) { Entity* te = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te = e2; if (te) { auto tc = te->get<CTerrain>(); auto hit = world.pick(c.p, mouseRay()); bool down = ImGui::IsMouseDown(0) && !giz && hit.hit && hit.ent == te->id; if (down) { vec3 lp = xfPoint(inverse(te->world), hit.p); if (!ed.sculpting) { ed.sculpting = true; ed.sculptFlatY = terrainHeightAt(*tc, lp.x, lp.z); } terrainBrush(*tc, lp.x, lp.z, ed.brushSize, ed.sculptMode, ed.brushStrength * dt, io.KeyShift, ed.sculptFlatY); terrainEnsure(*te, true); } else if (ed.sculpting) { ed.sculpting = false; terrainEncode(*tc); terrainEnsure(*te, true); if (te->get<CBody>()) { world.removeBody(*te); world.addBody(*te); } commit(); } } }
     brushRingOn = false;
     if (ed.sculpt && hov && !io.KeyAlt) { Entity* te2 = nullptr; for (int id : ed.sel) if (auto e2 = world.get(id); e2 && e2->get<CTerrain>()) te2 = e2; if (te2) { auto hit2 = world.pick(c.p, mouseRay()); if (hit2.hit && hit2.ent == te2->id) { brushRingOn = true; brushRingEnt = te2->id; brushRingC = xfPoint(inverse(te2->world), hit2.p); brushRingR = ed.brushSize; brushRingErase = false; } } }
-    foliagePaint(hov, giz);
+    foliagePaint(hov, giz); fabricPlayTick(hov, giz);
     voxelPaint3D(hov, giz);
     skinPaint3D(hov, giz);
     d->PopClipRect(); toolbar(o); axisGizmo({o.x + s.x - 48, o.y + 48}); bool h1, h2, h3; roundBtn("pan", PH_ARROWS_OUT_CARDINAL, {o.x + s.x - 48, o.y + 108}, h1); if (h1) c.p += c.r() * (-io.MouseDelta.x * .01f) + c.u() * (io.MouseDelta.y * .01f); tip("Drag to pan"); roundBtn("zoom", PH_MAGNIFYING_GLASS, {o.x + s.x - 48, o.y + 141}, h2); if (h2) c.p += c.f() * (-io.MouseDelta.y * .03f); tip("Drag to zoom"); if (roundBtn("keys", PH_KEYBOARD, {o.x + s.x - 48, o.y + 174}, h3)) ed.keysOpen = !ed.keysOpen; tip("Shortcuts"); if (world.playing) d->AddText({o.x + 10, o.y + s.y - 22}, GREEN, "Flying around a running game. F8 returns to the player."); ImGui::End();
@@ -258,6 +259,159 @@ static void foliageStamp(Entity* te, CTerrain* tc, Entity* folder, vec3 lp) {
         folS.painted++;
     }
 }
+
+// ---- FabricPlay interactive tools (mouse play on a CFabric cloth) -------------
+struct FabSess {
+    bool playing = false, stroking = false, recording = false, replaying = false, loaded = false, hasGrab = false;
+    int tool = 0, entId = 0, tickN = 0, prevLiquid = -1;
+    float brushR = .18f, brushStrength = 1;
+    FabricState st; FabricGraph graph; std::vector<float> restLen; std::vector<vec3> basePos;
+    vec3 grabLocal, grabWorld;
+    std::vector<std::vector<uint8_t>> undoAlive;
+    std::vector<json> ops; double recStart = 0, replayT = 0; size_t replayIdx = 0;
+    std::string status; bool statusErr = false;
+};
+static FabSess fabS;
+static void fabricRestLen() {
+    fabS.restLen.resize(fabS.graph.edges.size());
+    for (size_t i = 0; i < fabS.graph.edges.size(); i++) fabS.restLen[i] = length(fabS.basePos[fabS.graph.edges[i].second] - fabS.basePos[fabS.graph.edges[i].first]);
+}
+static bool fabricLoadSession(Entity* e) {
+    auto* f = e->get<CFabric>(); if (!f) return false;
+    FabricState fit; bool haveFit = fabricFitState(*f, fit);
+    if (!fabricDecode(f->state, fabS.st)) { if (!haveFit) return false; fabS.st = fit; }
+    fabS.graph = fabricBuildGraph(fabS.st);
+    fabS.basePos = (haveFit && fit.faces == fabS.st.faces && fit.pos.size() == fabS.st.pos.size()) ? fit.pos : fabS.st.pos;
+    fabricRestLen();
+    fabS.entId = e->id; fabS.loaded = true; fabS.stroking = false; fabS.hasGrab = false; fabS.undoAlive.clear();
+    return true;
+}
+static void fabricStoreSession(bool commitIt) {
+    auto* e = world.get(fabS.entId); if (!e) return; auto* f = e->get<CFabric>(); if (!f) return;
+    f->state = fabricEncode(fabS.st); f->dirty = true; fabricEnsure(*e);
+    if (commitIt) commit();
+}
+static void fabricResetPristine() {
+    auto* e = world.get(fabS.entId); if (!e) return; auto* f = e->get<CFabric>(); if (!f) return;
+    FabricState fresh; if (!fabricFitState(*f, fresh)) return;
+    fabS.st = fresh; fabS.graph = fabricBuildGraph(fabS.st); fabS.basePos = fresh.pos; fabricRestLen(); fabS.undoAlive.clear();
+}
+static void fabricRepairSession() {
+    auto* e = world.get(fabS.entId); if (!e) return;
+    fabricResetPristine(); fabricStoreSession(true); fabricRefreshTexture(e);
+    fabS.status = "Repaired - cloth restored."; fabS.statusErr = false; LOGI("FabricPlay repaired");
+}
+static void fabricUndoTear() {
+    if (fabS.undoAlive.empty()) { fabS.status = "Nothing to undo."; fabS.statusErr = true; return; }
+    fabS.st.alive = fabS.undoAlive.back(); fabS.undoAlive.pop_back();
+    fabricStoreSession(true); if (auto* e = world.get(fabS.entId)) fabricRefreshTexture(e);
+    fabS.status = "Tear undone."; fabS.statusErr = false;
+}
+static void fabricPushUndo() {
+    fabS.undoAlive.push_back(fabS.st.alive);
+    if (fabS.undoAlive.size() > 24) fabS.undoAlive.erase(fabS.undoAlive.begin());
+}
+static void fabricRecordOp(int tool, const vec3& c, const vec3& t, float r, float a, int liq) {
+    if (!fabS.recording) return;
+    json op; op["t"] = now() - fabS.recStart; op["k"] = tool; op["c"] = {c.x, c.y, c.z}; op["g"] = {t.x, t.y, t.z}; op["r"] = r; op["a"] = a; op["lq"] = liq;
+    fabS.ops.push_back(op);
+}
+static void fabricApplyOp(const json& op, Entity* e, CFabric* f, const FabPresetInfo& pi, int tick) {
+    int tool = op.value("k", 0); float r = op.value("r", fabS.brushR), a = op.value("a", .1f);
+    vec3 c{op["c"][0].get<float>(), op["c"][1].get<float>(), op["c"][2].get<float>()};
+    std::vector<vec3> puff;
+    if (tool == 0) { vec3 tg{op["g"][0].get<float>(), op["g"][1].get<float>(), op["g"][2].get<float>()}; fabricPullStep(fabS.st, fabS.graph, fabS.restLen, pi.tear, pi.tearAt * f->strength, f->tearSize, f->ladderLen, c, tg, r, a, &puff); }
+    else if (tool == 1) fabricRubStep(fabS.st, c, r, a, pi.rub == 2);
+    else if (tool == 2) fabricSoakPaint(fabS.st, c, r, a);
+    else if (tool == 3) fabricFireStep(fabS.st, c, r, a, pi.burn == 1, f->flameSize, tick);
+    fabricSoakStep(fabS.st, fabS.graph, pi.absorb * f->flow, f->drying, f->runLen, .033f);
+    for (auto& pc : puff) world.burst(xfPoint(e->world, pc), vec3(0, .4f, 0), 16, vec3(1, 1, 1), .7f, 1.2f, .05f, 1.f, .35f);
+}
+static void fabricEndStroke() {
+    if (!fabS.stroking) return;
+    fabS.stroking = false; fabS.hasGrab = false;
+    auto* e = world.get(fabS.entId); if (!e) return; auto* f = e->get<CFabric>(); if (!f) return;
+    if (fabS.prevLiquid >= 0) { f->liquid = fabS.prevLiquid; fabS.prevLiquid = -1; }
+    if (fabS.recording) f->recording = json(fabS.ops).dump();
+    fabricStoreSession(true); fabricRefreshTexture(e);
+    fabS.status = "Stroke done - " + std::to_string(fabricAliveCount(fabS.st)) + "/" + std::to_string(fabS.st.faces.size()) + " faces intact."; fabS.statusErr = false;
+}
+static void fabricTickReplay() {
+    auto* e = world.get(fabS.entId); auto* f = e ? e->get<CFabric>() : nullptr;
+    if (!e || !f) { fabS.replaying = false; return; }
+    auto& pi = fabricPresetInfo(f->fabric);
+    fabS.replayT += ImGui::GetIO().DeltaTime;
+    int applied = 0;
+    while (fabS.replayIdx < fabS.ops.size() && fabS.ops[fabS.replayIdx].value("t", 0.0) <= fabS.replayT && applied < 10) {
+        fabricApplyOp(fabS.ops[fabS.replayIdx], e, f, pi, (int)fabS.replayIdx);
+        fabS.replayIdx++; applied++;
+    }
+    f->dirty = true; fabricEnsure(*e);
+    if (fabS.replayIdx >= fabS.ops.size()) {
+        fabS.replaying = false; fabricStoreSession(true); fabricRefreshTexture(e);
+        fabS.status = "Recording replayed (" + std::to_string(fabS.ops.size()) + " steps)."; fabS.statusErr = false;
+        LOGI("FabricPlay replay done");
+    }
+}
+static void fabricPlayTick(bool hov, bool giz) {
+    if (fabS.replaying) fabricTickReplay();
+    if (!fabS.playing || world.playing) { if (fabS.stroking) fabricEndStroke(); fabS.playing = false; return; }
+    auto* e = world.get(fabS.entId); auto* f = e ? e->get<CFabric>() : nullptr;
+    if (!e || !f || !fabS.loaded) { fabS.playing = false; fabS.loaded = false; return; }
+    auto& pi = fabricPresetInfo(f->fabric);
+    auto& io = ImGui::GetIO();
+    if (ImGui::IsKeyPressed(ImGuiKey_1)) fabS.tool = 0; else if (ImGui::IsKeyPressed(ImGuiKey_2)) fabS.tool = 1;
+    else if (ImGui::IsKeyPressed(ImGuiKey_3)) fabS.tool = 2; else if (ImGui::IsKeyPressed(ImGuiKey_4)) fabS.tool = 3;
+    if (ImGui::IsKeyPressed(ImGuiKey_Z)) fabricUndoTear();
+    if (ImGui::IsKeyPressed(ImGuiKey_R)) fabricRepairSession();
+    if (ImGui::IsKeyPressed(ImGuiKey_Space)) {
+        if (fabS.replaying) { fabS.replaying = false; fabricStoreSession(true); if (auto* re = world.get(fabS.entId)) fabricRefreshTexture(re); fabS.status = "Recording paused."; fabS.statusErr = false; }
+        else {
+            if (fabS.ops.empty() && !f->recording.empty()) { auto pj = json::parse(f->recording, nullptr, false); if (!pj.is_discarded() && pj.is_array()) fabS.ops = pj; }
+            if (!fabS.ops.empty()) { fabricResetPristine(); fabS.replaying = true; fabS.replayIdx = 0; fabS.replayT = 0; fabS.status = "Playing recording..."; fabS.statusErr = false; }
+        }
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) { fabS.playing = false; if (fabS.stroking) fabricEndStroke(); return; }
+    fabricSoakStep(fabS.st, fabS.graph, pi.absorb * f->flow, f->drying, f->runLen, io.DeltaTime * .5f);
+    if (!hov || io.KeyAlt) { if (fabS.stroking) fabricEndStroke(); return; }
+    auto hit = world.pick(ed.cam.p, mouseRay());
+    bool onCloth = hit.hit && hit.ent == e->id;
+    if (onCloth) { vec3 lp = xfPoint(inverse(e->world), hit.p); brushRingOn = true; brushRingEnt = e->id; brushRingC = lp; brushRingR = fabS.brushR; brushRingErase = fabS.tool == 3; }
+    bool down = ImGui::IsMouseDown(0) && !giz && onCloth;
+    if (!down) { if (fabS.stroking) fabricEndStroke(); return; }
+    if (!fabS.stroking) {
+        fabS.stroking = true; fabricPushUndo(); fabS.hasGrab = false;
+        if (fabS.tool == 2 && io.KeyCtrl && f->liquid != 0) { fabS.prevLiquid = f->liquid; f->liquid = 0; }
+    }
+    vec3 lp = xfPoint(inverse(e->world), hit.p);
+    std::vector<vec3> puff;
+    float dt = std::min(io.DeltaTime, .05f);
+    if (fabS.tool == 0) {
+        if (!fabS.hasGrab) { fabS.grabLocal = lp; fabS.grabWorld = hit.p; fabS.hasGrab = true; }
+        vec3 dir = mouseRay(); float tt = std::max(0.f, dot(fabS.grabWorld - ed.cam.p, dir));
+        vec3 tl = xfPoint(inverse(e->world), ed.cam.p + dir * tt);
+        float k = .4f * fabS.brushStrength * std::clamp(dt * 60.f, .25f, 1.25f);
+        fabricPullStep(fabS.st, fabS.graph, fabS.restLen, pi.tear, pi.tearAt * f->strength, f->tearSize, f->ladderLen, fabS.grabLocal, tl, fabS.brushR, k, &puff);
+        fabricRecordOp(0, fabS.grabLocal, tl, fabS.brushR, k, f->liquid);
+    } else if (fabS.tool == 1) {
+        float amt = dt * 2.2f * fabS.brushStrength * (pi.rub == 2 ? 1.4f : 1.f);
+        fabricRubStep(fabS.st, lp, fabS.brushR, amt, pi.rub == 2);
+        fabricRecordOp(1, lp, lp, fabS.brushR, amt, f->liquid);
+    } else if (fabS.tool == 2) {
+        float amt = dt * 3.f * fabS.brushStrength * f->flow;
+        fabricSoakPaint(fabS.st, lp, fabS.brushR, amt);
+        fabricRecordOp(2, lp, lp, fabS.brushR, amt, f->liquid);
+    } else {
+        float amt = dt * 2.5f * fabS.brushStrength;
+        fabricFireStep(fabS.st, lp, fabS.brushR, amt, pi.burn == 1, f->flameSize, fabS.tickN++);
+        if (fabS.tickN % 3 == 0) world.burst(hit.p, vec3(0, 1, 0), 2, vec3(1, .55f, .15f), .5f * f->flameSize, .35f, .05f, .6f, -.5f);
+        fabricRecordOp(3, lp, lp, fabS.brushR, amt, f->liquid);
+    }
+    for (auto& pc : puff) world.burst(xfPoint(e->world, pc), vec3(0, .4f, 0), 16, vec3(1, 1, 1), .7f, 1.2f, .05f, 1.f, .35f);
+    fabricSoakStep(fabS.st, fabS.graph, pi.absorb * f->flow, f->drying, f->runLen, dt);
+    f->dirty = true; fabricEnsure(*e);
+}
+
 static void foliagePaint(bool hov, bool giz) {
     if (!folS.active || world.playing) { folS.stroking = false; return; }
     Entity* te = hov ? selTerrainEnt() : nullptr;

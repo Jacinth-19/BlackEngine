@@ -50,7 +50,7 @@ static struct Ed {
     bool showHierarchy = true, showInspector = true, showAssets = true, showConsole = true, showStats = true;
     bool gameView = false, sceneTab = false; /* viewport tabs: Game (player cam) vs Scene (editor cam); neither = legacy auto */
     /* Jasper-ported tool windows (Dec 2026 batch) */
-    bool showVoxel = false, showTerrain = false, showAvatar = false, showPose = false, showProfiler = false, showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false, showShaders = false, showLighting = false, showProbes = false, showTimeline = false, showPlatform = false, showParticles = false, showSkinW = false, showTexS = false, showNoiseG = false, showImport = false;
+    bool showVoxel = false, showTerrain = false, showAvatar = false, showPose = false, showProfiler = false, showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false, showShaders = false, showLighting = false, showProbes = false, showTimeline = false, showPlatform = false, showParticles = false, showSkinW = false, showTexS = false, showNoiseG = false, showImport = false, showFabric = false; int fabricProbe = 0;
     std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
     int clipId = 0, renaming = 0; char renameBuf[128] = ""; /* hierarchy clipboard + F2 rename */
     /* Batch EZ: prefab instance editing */ bool prefabNewOpen = false, prefabProbeStage = false, prefabProbeTest = false, prefabProbeInst = false; char prefabName[128] = ""; int prefabNewId = 0, prefabPendingId = 0; std::string prefabPending, prefabStage, prefabStashPath; json prefabStash; bool prefabStashDirty = false;
@@ -682,6 +682,116 @@ static void prefabSelfTest(bool full) {
     world.destroy(r->id); ed.sel.clear();
     LOGI("[eztest] done");
 }
+
+
+// ---- FabricPlay (editor core cloth ops) ---------------------------------------
+struct FabricGraph {
+    std::vector<std::pair<int, int>> edges;
+    std::map<std::pair<int, int>, int> edgeIdx;
+    std::vector<std::vector<int>> vertFaces, vertNbrs;
+};
+static FabricGraph fabricBuildGraph(const FabricState& s) {
+    FabricGraph g; g.vertFaces.assign(s.pos.size(), {}); std::set<std::pair<int, int>> seen;
+    for (int fi = 0; fi < (int)s.faces.size(); fi++) {
+        auto& f = s.faces[fi];
+        for (int k = 0; k < 3; k++) if (f[k] < (uint32_t)g.vertFaces.size()) g.vertFaces[f[k]].push_back(fi);
+        const int E[3][2] = {{(int)f[0], (int)f[1]}, {(int)f[1], (int)f[2]}, {(int)f[2], (int)f[0]}};
+        for (auto& e : E) { auto key = std::minmax(e[0], e[1]); if (seen.insert(key).second) { g.edgeIdx[key] = (int)g.edges.size(); g.edges.push_back(key); } }
+    }
+    g.vertNbrs.assign(s.pos.size(), {});
+    for (auto& e : g.edges) { g.vertNbrs[e.first].push_back(e.second); g.vertNbrs[e.second].push_back(e.first); }
+    return g;
+}
+static vec3 fabricFaceC(const FabricState& s, int fi) { auto& f = s.faces[fi]; return (s.pos[f[0]] + s.pos[f[1]] + s.pos[f[2]]) * .333f; }
+static int fabricNearestFace(const FabricState& s, const vec3& c) { int best = -1; float bd = 1e30f; for (int i = 0; i < (int)s.faces.size(); i++) { if (!s.alive[i]) continue; float d = length(fabricFaceC(s, i) - c); if (d < bd) { bd = d; best = i; } } return best; }
+static int fabricAliveCount(const FabricState& s) { int n = 0; for (uint8_t a : s.alive) n += a ? 1 : 0; return n; }
+static int fabricTearAt(FabricState& s, const FabricGraph& g, int style, float tearSize, float ladderLen, vec3 center, vec3 dragDir, std::vector<vec3>* puffOut) {
+    (void)g;
+    int seed = fabricNearestFace(s, center); if (seed < 0) return 0;
+    int killed = 0; auto kill = [&](int fi) { if (fi >= 0 && fi < (int)s.alive.size() && s.alive[fi]) { s.alive[fi] = 0; killed++; } };
+    float holeR = .045f * tearSize;
+    auto faceUv = [&](int fi) { auto& f = s.faces[fi]; return vec2{(s.uv[f[0]].x + s.uv[f[1]].x + s.uv[f[2]].x) * .333f, (s.uv[f[0]].y + s.uv[f[1]].y + s.uv[f[2]].y) * .333f}; };
+    if (style == 0) { /* ladder: run along dominant uv axis */
+        vec2 sc = faceUv(seed);
+        vec2 e1{s.uv[s.faces[seed][1]].x - s.uv[s.faces[seed][0]].x, s.uv[s.faces[seed][1]].y - s.uv[s.faces[seed][0]].y};
+        vec2 e2{s.uv[s.faces[seed][2]].x - s.uv[s.faces[seed][0]].x, s.uv[s.faces[seed][2]].y - s.uv[s.faces[seed][0]].y};
+        bool vert = std::fabs(e1.y) + std::fabs(e2.y) >= std::fabs(e1.x) + std::fabs(e2.x);
+        float len = .10f * ladderLen, wid = .016f * tearSize;
+        for (int fi = 0; fi < (int)s.faces.size(); fi++) { if (!s.alive[fi]) continue; vec2 fc = faceUv(fi); float along = vert ? fc.y - sc.y : fc.x - sc.x, across = vert ? fc.x - sc.x : fc.y - sc.y; if (std::fabs(along) <= len && std::fabs(across) <= wid) kill(fi); }
+        kill(seed);
+    } else if (style == 3) { /* fishnet: perforated */
+        for (int fi = 0; fi < (int)s.faces.size(); fi++) { if (!s.alive[fi]) continue; if (length(fabricFaceC(s, fi) - center) <= holeR * 1.7f && (int)(((unsigned)fi * 2654435761u) >> 8) % 3 != 1) kill(fi); }
+    } else if (style == 5) { /* knit row: band in uv.y */
+        vec2 sc = faceUv(seed);
+        for (int fi = 0; fi < (int)s.faces.size(); fi++) { if (!s.alive[fi]) continue; vec2 fc = faceUv(fi); if (std::fabs(fc.y - sc.y) <= .014f * tearSize && length(fabricFaceC(s, fi) - center) <= .22f * tearSize) kill(fi); }
+        kill(seed);
+    } else if (style == 6) { /* slit: capsule along drag direction */
+        vec3 dir = dragDir; float dl = length(dir); dir = dl > 1e-6f ? dir / dl : vec3(1, 0, 0);
+        float len = .16f * ladderLen, wid = .010f * tearSize;
+        for (int fi = 0; fi < (int)s.faces.size(); fi++) { if (!s.alive[fi]) continue; vec3 rel = fabricFaceC(s, fi) - center; float along = dot(rel, dir); if (std::fabs(along) <= len && length(rel - dir * along) <= wid) kill(fi); }
+        kill(seed);
+    } else { /* hole / snap / fray / puff / peel */
+        float r = holeR * (style == 7 ? 1.5f : 1.f);
+        for (int fi = 0; fi < (int)s.faces.size(); fi++) { if (!s.alive[fi]) continue; if (length(fabricFaceC(s, fi) - center) <= r) kill(fi); }
+        if (style == 1) for (size_t vi = 0; vi < s.pos.size(); vi++) if (length(s.pos[vi] - center) <= r * 2.4f) s.dmg[vi][2] = 255;
+        if (style == 7 && puffOut) puffOut->push_back(center);
+    }
+    return killed;
+}
+static void fabricPullStep(FabricState& s, const FabricGraph& g, const std::vector<float>& restLen, int tearStyle, float tearAt, float tearSize, float ladderLen, vec3 center, vec3 target, float radius, float k, std::vector<vec3>* puffOut) {
+    float R = radius * 1.5f; vec3 delta = target - center; std::vector<vec3> tears;
+    if (length(delta) > 1e-9f) for (size_t i = 0; i < s.pos.size(); i++) { float d = length(s.pos[i] - center); if (d > R) continue; float w = std::pow(clamp01(1 - d / R), 2.f); s.pos[i] += delta * (w * k); }
+    std::vector<int> vAlive(s.pos.size(), 0);
+    for (size_t fi = 0; fi < s.faces.size(); fi++) if (s.alive[fi]) { auto& fc = s.faces[fi]; if (fc[0] < vAlive.size()) vAlive[fc[0]]++; if (fc[1] < vAlive.size()) vAlive[fc[1]]++; if (fc[2] < vAlive.size()) vAlive[fc[2]]++; }
+    for (int iter = 0; iter < 2; iter++) {
+        for (size_t ei = 0; ei < g.edges.size() && ei < restLen.size(); ei++) {
+            auto [a, b] = g.edges[ei]; float rest = restLen[ei]; if (rest < 1e-9f) continue;
+            if ((a >= (int)vAlive.size() || vAlive[a] == 0) && (b >= (int)vAlive.size() || vAlive[b] == 0)) continue; // torn-off region: no force transmission
+            vec3 d = s.pos[b] - s.pos[a]; float len = length(d); if (len < 1e-9f) continue;
+            float stretch = len / rest;
+            if (stretch > tearAt) { if (iter == 0) tears.push_back((s.pos[a] + s.pos[b]) * .5f); continue; }
+            if (stretch <= 1.f) continue;
+            vec3 corr = d * ((len - rest) / len) * .45f; s.pos[a] += corr; s.pos[b] -= corr;
+        }
+    }
+    for (auto& tc : tears) fabricTearAt(s, g, tearStyle, tearSize, ladderLen, tc, delta, puffOut);
+}
+static int fabricRubStep(FabricState& s, vec3 center, float radius, float amt, bool peel) {
+    for (size_t i = 0; i < s.pos.size(); i++) { float d = length(s.pos[i] - center); if (d > radius) continue; float w = std::pow(clamp01(1 - d / radius), 1.5f); int v = (int)s.dmg[i][2] + (int)(amt * w * 255.f); s.dmg[i][2] = (uint8_t)std::min(255, v); }
+    if (!peel) return 0;
+    int killed = 0;
+    for (size_t fi = 0; fi < s.faces.size(); fi++) { if (!s.alive[fi]) continue; auto& f = s.faces[fi]; if (length(fabricFaceC(s, (int)fi) - center) > radius) continue;
+        if (s.dmg[f[0]][2] > 235 && s.dmg[f[1]][2] > 235 && s.dmg[f[2]][2] > 235) { s.alive[fi] = 0; killed++; } }
+    return killed;
+}
+static int fabricFireStep(FabricState& s, vec3 center, float radius, float amt, bool melt, float flameSize, int tick) {
+    for (size_t i = 0; i < s.pos.size(); i++) { float d = length(s.pos[i] - center); if (d > radius) continue; float w = std::pow(clamp01(1 - d / radius), 1.5f); int v = (int)s.dmg[i][0] + (int)(amt * w * (melt ? .45f : 1.f) * 255.f); s.dmg[i][0] = (uint8_t)std::min(255, v); }
+    if (!melt) return 0;
+    int killed = 0; float rr = radius * flameSize;
+    for (size_t fi = 0; fi < s.faces.size(); fi++) { if (!s.alive[fi]) continue; if (length(fabricFaceC(s, (int)fi) - center) > rr) continue;
+        unsigned h = (unsigned)(fi * 2654435761u + (unsigned)tick * 40503u); if ((int)(h % 100) < (int)(amt * 60)) { s.alive[fi] = 0; killed++; } }
+    return killed;
+}
+static void fabricSoakPaint(FabricState& s, vec3 center, float radius, float amt) {
+    for (size_t i = 0; i < s.pos.size(); i++) { float d = length(s.pos[i] - center); if (d > radius) continue; float w = std::pow(clamp01(1 - d / radius), 1.5f); int v = (int)s.dmg[i][1] + (int)(amt * w * 255.f); s.dmg[i][1] = (uint8_t)std::min(255, v); }
+}
+static void fabricSoakStep(FabricState& s, const FabricGraph& g, float absorb, float drying, float runLen, float dt) {
+    std::vector<float> cur(s.pos.size()), nxt(s.pos.size());
+    for (size_t i = 0; i < s.pos.size(); i++) cur[i] = s.dmg[i][1] / 255.f;
+    float diff = std::clamp(absorb * runLen, 0.f, 3.f) * dt * 2.2f;
+    for (size_t i = 0; i < s.pos.size(); i++) {
+        float avg = cur[i]; int n = 0; for (int nb : g.vertNbrs[i]) { avg += cur[nb]; n++; }
+        avg /= (n + 1);
+        float v = cur[i] + (avg - cur[i]) * std::min(1.f, diff) - cur[i] * drying * dt * .05f;
+        nxt[i] = std::clamp(v, 0.f, 1.f);
+    }
+    for (size_t i = 0; i < s.pos.size(); i++) s.dmg[i][1] = (uint8_t)std::lround(nxt[i] * 255.f);
+}
+struct FabPresetInfo { int tear = 4; float tearAt = 1.8f; float absorb = .5f; int burn = 0; int rub = 0; };
+static const FabPresetInfo& fabricPresetInfo(int preset);
+static void fabricPutOn(Entity* src, int preset, int garment);
+static void fabricRefreshTexture(Entity* clothEnt);
+static void fabricProbeTest(int mode);
 
 static void openAsset(const std::string& p) { if (ends(p, ".blevel")) openLevel(p); else if (ends(p, ".lua")) openCode(p); else if (ends(p, ".sg.json")) openSg(p); else if (ends(p, ".dlg.json")) openDlg(p); else if (ends(p, ".vs.json")) openVs(p); else if (ends(p, ".prefab.json")) prefabInstantiate(p, dropPoint()); else if (ends(p, ".json")) openGraph(p); else if (ends(p, ".wav")) audioPlay(fs::path(p).stem().string(), 1, 1); else if (ends(p, ".bmdl")) spawnModel(p, dropPoint()); }
 void viewport(float dt); void overlayLines();

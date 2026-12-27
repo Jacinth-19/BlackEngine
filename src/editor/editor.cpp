@@ -159,7 +159,7 @@ static void prefabStageWin() {
 }
 static void inspector() { prefabPendingExec(); if (ImGui::Begin(PH_SLIDERS_HORIZONTAL "  Inspector###Inspector")) { auto e = cur(); if (!e) { ImGui::Dummy({0, 6}); ImGui::PushTextWrapPos(0); textC(DIM, "Select something in the hierarchy or the viewport."); ImGui::PopTextWrapPos(); ImGui::End(); return; } ImGui::PushID(e->id); bool ch = false; if (ed.sel.size() > 1) textC(DIM, (std::to_string(ed.sel.size()) + " selected, editing the last one").c_str()); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 86); ImGui::InputText("##name", &e->name); ch |= ImGui::IsItemDeactivatedAfterEdit(); ImGui::SameLine(); ch |= ImGui::Checkbox("Visible", &e->visible); ImGui::SetNextItemWidth(-1); ImGui::InputTextWithHint("##p", "Find a property...", ed.pSearch, sizeof ed.pSearch); const char* f = ed.pSearch; prefabBanner(*e); ImGui::BeginChild("comps", {0, 0});
         if ((e->get<CScript>() || e->get<CAnimator>() || e->get<CBody>() || e->get<CCharacter>() || e->get<CCloth>()) && !*f) ch |= drives(*e); if (!*f || match("Position Rotation Scale", f)) if (section(PH_ARROWS_OUT_CARDINAL, GREY, "Transform", nullptr, true)) { InspV v(f); v.f("Position", e->pos, false); v.f("Rotation", e->rot, false); v.f("Scale", e->scale, false); ch |= v.changed; }
-        static const ImU32 cc[] = {TEAL, ORANGE, BLUE, GREY, PINK, YELLOW, YELLOW, PURPLE, CORAL, CORAL, BLUE, BLUE, GREEN, C(0x86d96b), PINK, GREY, GREY, GREY, GREY, GREY, GREY, GREY, GREY, TEAL, CORAL, GREEN, TEAL, PINK, YELLOW, TEAL, PINK, TEAL, TEAL, TEAL, TEAL, TEAL, TEAL, TEAL}; for (int n = 0; n < C_COUNT; n++) { static const int ord[C_COUNT] = {C_CLOTH, C_PCG, C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_BODY2D, C_INDICATOR, C_CHARACTER, C_GLASS, C_SCRIPT, C_VFX, C_OCEAN, C_VIDEO, C_TERRAIN, C_VOXEL, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_VATCROWD, C_PREFAB}; int i = ord[n]; if (!e->c[i] || i == C_SCRIPT || i == C_PREFAB) continue; bool x = false; if (*f) { AnyV a; a.q = f; e->c[i]->visit(a); if (!a.hit) continue; } if (section(componentIcon(i), cc[i], componentName(i), &x)) { ImGui::PushID(i); if (i == C_ANIMATOR && !*f) { auto an = e->get<CAnimator>(); if (ImGui::Button("Edit Graph")) openGraph(an->graph); ImGui::SameLine(); if (ImGui::Button("Controller")) openCtrl(an->graph.empty() ? "anim/controller.json" : an->graph); if (!an->layers.empty()) { ImGui::SameLine(); textC(DIM, an->state.c_str()); } } if (i == C_MODEL && !*f) { if (ImGui::Button(PH_PERSON "  Paint Weights")) ed.showSkinW = true; } if (i == C_VFX && !*f) { auto vx = e->get<CVfx>(); (void)vx; if (ImGui::Button(PH_SPARKLE "  Edit Effect")) ed.showParticles = true; } if (i == C_CLOTH && !*f) { auto c = e->get<CCloth>(); if (!world.playing) { if (ImGui::Button(c->preview ? PH_PAUSE "  Stop preview" : PH_PLAY "  Preview")) c->preview = !c->preview; tip("Simulate this cloth without playing the level"); ImGui::SameLine(); } if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Reset")) clothReset(*e); int nv, nt, nk; bool z; float cap; clothInfo(*e, nv, nt, nk, z, cap); textC(DIM, (std::to_string(nv) + " points, " + std::to_string(nt) + " triangles drawn" + (z ? ", asleep" : nk ? ", " + std::to_string(nk) + " contacts" : "")).c_str()); if (cap < .98f) { char b[96]; snprintf(b, sizeof b, "Runs at %.0f%% stiffness: raise steps or cell size", cap * 100); textC(YELLOW, b); } }
+        static const ImU32 cc[] = {TEAL, ORANGE, BLUE, GREY, PINK, YELLOW, YELLOW, PURPLE, CORAL, CORAL, BLUE, BLUE, GREEN, C(0x86d96b), PINK, GREY, GREY, GREY, GREY, GREY, GREY, GREY, GREY, TEAL, CORAL, GREEN, TEAL, PINK, YELLOW, TEAL, PINK, TEAL, TEAL, TEAL, TEAL, TEAL, TEAL, TEAL, TEAL}; for (int n = 0; n < C_COUNT; n++) { static const int ord[C_COUNT] = {C_CLOTH, C_PCG, C_MESH, C_MODEL, C_ANIMATOR, C_FOOTIK, C_ATTACH, C_LIGHT, C_SKY, C_CAMERA, C_BODY, C_BODY2D, C_INDICATOR, C_CHARACTER, C_GLASS, C_SCRIPT, C_VFX, C_OCEAN, C_VIDEO, C_TERRAIN, C_VOXEL, C_DECAL, C_SPRINGS, C_HAIR, C_NPC, C_PATH, C_VOLUME, C_POSTVOL, C_NAVAGENT, C_RAGDOLL, C_MORPH, C_TIMELINE, C_JOINT, C_SPRITE, C_SPRANIM, C_TILEMAP, C_VATCROWD, C_PREFAB, C_FABRIC}; int i = ord[n]; if (!e->c[i] || i == C_SCRIPT || i == C_PREFAB) continue; bool x = false; if (*f) { AnyV a; a.q = f; e->c[i]->visit(a); if (!a.hit) continue; } if (section(componentIcon(i), cc[i], componentName(i), &x)) { ImGui::PushID(i); if (i == C_ANIMATOR && !*f) { auto an = e->get<CAnimator>(); if (ImGui::Button("Edit Graph")) openGraph(an->graph); ImGui::SameLine(); if (ImGui::Button("Controller")) openCtrl(an->graph.empty() ? "anim/controller.json" : an->graph); if (!an->layers.empty()) { ImGui::SameLine(); textC(DIM, an->state.c_str()); } } if (i == C_MODEL && !*f) { if (ImGui::Button(PH_PERSON "  Paint Weights")) ed.showSkinW = true; } if (i == C_VFX && !*f) { auto vx = e->get<CVfx>(); (void)vx; if (ImGui::Button(PH_SPARKLE "  Edit Effect")) ed.showParticles = true; } if (i == C_CLOTH && !*f) { auto c = e->get<CCloth>(); if (!world.playing) { if (ImGui::Button(c->preview ? PH_PAUSE "  Stop preview" : PH_PLAY "  Preview")) c->preview = !c->preview; tip("Simulate this cloth without playing the level"); ImGui::SameLine(); } if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Reset")) clothReset(*e); int nv, nt, nk; bool z; float cap; clothInfo(*e, nv, nt, nk, z, cap); textC(DIM, (std::to_string(nv) + " points, " + std::to_string(nt) + " triangles drawn" + (z ? ", asleep" : nk ? ", " + std::to_string(nk) + " contacts" : "")).c_str()); if (cap < .98f) { char b[96]; snprintf(b, sizeof b, "Runs at %.0f%% stiffness: raise steps or cell size", cap * 100); textC(YELLOW, b); } }
             if (i == C_PCG && !*f) { auto pc = e->get<CPCG>(); pcgEnsure(*e); if (ImGui::Button(PH_DICE_SIX "  New seed")) { pc->seed = float(1 + int(std::fmod(now() * 1000., 900000.))); ch = true; } ImGui::SameLine(); if (ImGui::Button(PH_ARROW_CLOCKWISE "  Rebuild")) pcgEnsure(*e, true); textC(DIM, (std::to_string(pc->parts) + " parts, " + std::to_string(pcgTriangles(*pc)) + " triangles").c_str()); } if (i == C_TERRAIN && !*f) { auto tc = e->get<CTerrain>(); terrainEnsure(*e); if (ImGui::Button(PH_DICE_SIX "  New seed")) { tc->seed = float(1 + int(std::fmod(now() * 1000., 900000.))); terrainRegen(*tc); terrainEnsure(*e, true); ch = true; } ImGui::SameLine(); if (ImGui::Button(PH_ARROW_CLOCKWISE "  Regenerate")) { terrainRegen(*tc); terrainEnsure(*e, true); ch = true; } ImGui::SameLine(); if (ImGui::Button("Flatten")) { terrainFlattenAll(*tc, 0); terrainEncode(*tc); terrainEnsure(*e, true); ch = true; } textC(DIM, (std::to_string(tc->tris) + " triangles").c_str()); } if (i == C_VOXEL && !*f) { auto vc = e->get<CVoxel>(); voxelEnsure(*e); if (ImGui::Button(PH_DICE_SIX "  Regenerate")) { voxelRegen(*vc); voxelEncode(*vc); voxelEnsure(*e, true); ch = true; } ImGui::SameLine(); if (ImGui::Button("Clear (air)")) { voxelData(*vc); for (auto& c : vc->vox) c = 0; voxelEncode(*vc); voxelEnsure(*e, true); ch = true; } textC(DIM, (std::to_string(vc->solids) + " solid cells \xc2\xb7 " + std::to_string(vc->tris) + " triangles").c_str()); }
             InspV v(f); e->c[i]->visit(v); ch |= v.changed; ImGui::PopID(); ImGui::Dummy({0, 1}); } if (x) { world.removeBody(*e); e->c[i].reset(); ch = true; } }
         for (int pi = 0; pi < (int)e->pcomps.size(); pi++) { auto& pc = e->pcomps[pi]; std::string hdr = std::string(pluginCompName(pc.type)) + " (plugin)"; if (ImGui::CollapsingHeader(hdr.c_str())) { ImGui::PushID(1000 + pi); json sch = json::parse(pluginCompSchema(pc.type), nullptr, false); if (sch.is_array()) for (auto& fd : sch) { std::string nm = fd.value("name", std::string()), tp = fd.value("type", std::string("float")); if (nm.empty() || !pc.fields.is_object()) continue; if (tp == "float" || tp == "int") { float v = pc.fields.value(nm, 0.0); float mn = fd.value("min", -1e9f), mx = fd.value("max", 1e9f); if (ImGui::DragFloat(nm.c_str(), &v, tp == "int" ? 1.f : .01f, mn, mx)) { pc.fields[nm] = tp == "int" ? (double)(int)v : (double)v; ch = true; } } else if (tp == "bool") { bool v = pc.fields.value(nm, false); if (ImGui::Checkbox(nm.c_str(), &v)) { pc.fields[nm] = v; ch = true; } } else if (tp == "string") { std::string v = pc.fields.value(nm, std::string()); ImGui::SetNextItemWidth(150); if (ImGui::InputText(nm.c_str(), &v)) { pc.fields[nm] = v; ch = true; } } else if (tp == "color") { float c4[4] = {1, 1, 1, 1}; if (pc.fields[nm].is_array() && pc.fields[nm].size() >= 3) { c4[0] = pc.fields[nm][0]; c4[1] = pc.fields[nm][1]; c4[2] = pc.fields[nm][2]; } if (ImGui::ColorEdit3(nm.c_str(), c4)) { pc.fields[nm] = {c4[0], c4[1], c4[2]}; ch = true; } } } if (ImGui::Button("Remove component")) { pluginCompRemove(*e, pi); ch = true; pi--; } ImGui::PopID(); } } if (!*f) { ImGui::Dummy({0, 4}); if (ImGui::Button(PH_PLUS "  Add component", {-1, 0})) ImGui::OpenPopup("addc"); if (ImGui::BeginPopup("addc")) { for (int i = 0; i < C_COUNT; i++) if (!e->c[i]) { textC(cc[i], componentIcon(i)); ImGui::SameLine(34); if (ImGui::MenuItem(componentName(i))) { e->c[i] = makeComponent(i); ch = true; } } for (int t = 0; t < pluginCompTypeCount(); t++) if (ImGui::MenuItem(pluginCompName(t))) { pluginCompAdd(*e, t); ch = true; } ImGui::EndPopup(); } } ImGui::EndChild(); ImGui::PopID(); if (ch) commit(); } ImGui::End(); }
@@ -484,7 +484,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
         ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T(PH_MOUNTAINS "  Terrain tools", &ed.showTerrain); T(PH_CUBE "  Voxel editor", &ed.showVoxel); T("  Getting started", &ed.tutOpen); }
-    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_GEAR "  Import settings")) ed.showImport = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
+    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_GEAR "  Import settings")) ed.showImport = true; if (M(PH_T_SHIRT "  FabricPlay...")) ed.showFabric = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
     at(160); if (iconBtn("sel", PH_CURSOR, {22, 18}, !ed.gizmo)) ed.gizmo = false; tip("Select tool (Q)");
@@ -1035,11 +1035,11 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
         if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true; else if (!strcmp(ep, "texture")) { ed.showTexS = true; ed.showNoiseG = true; }
-        else if (!strcmp(ep, "import")) ed.showImport = true;
+        else if (!strcmp(ep, "import")) ed.showImport = true; else if (!strcmp(ep, "fabric")) ed.showFabric = true; else if (!strncmp(ep, "fabricprobe", 11)) ed.fabricProbe = atoi(ep + 11);
         else if (!strcmp(ep, "prefab")) ed.prefabProbeStage = true; else if (!strcmp(ep, "prefabtest")) ed.prefabProbeTest = true; else if (!strcmp(ep, "prefabinst")) ed.prefabProbeInst = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
-    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); if (ed.prefabProbeStage) prefabProbeStageOpen(); if (ed.prefabProbeTest) prefabSelfTest(true); if (ed.prefabProbeInst) prefabSelfTest(false); }
+    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); if (ed.prefabProbeStage) prefabProbeStageOpen(); if (ed.prefabProbeTest) prefabSelfTest(true); if (ed.prefabProbeInst) prefabSelfTest(false); if (ed.fabricProbe) fabricProbeTest(ed.fabricProbe); }
 void editorShutdown() { if (world.playing) stopPlay(); }
 
 // ---- Jasper-ported tool windows (Dec 2026) ---------------------------------------------------------------------
@@ -2158,6 +2158,300 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
     ImGui::Separator(); textC(DIM, "Drag the playhead to scrub poses in the viewport. Scrub overrides the live clock until released.");
 } ImGui::End(); }
 
+
+// ---- FabricPlay (interactive cloth damage tools) -------------------------------
+static const FabPresetInfo& fabricPresetInfo(int preset) {
+    static const FabPresetInfo T[11] = {
+        {0, 1.9f, .7f, 1, 0},   // Nylon: ladders run, melts in fire
+        {1, 1.7f, .8f, 0, 1},   // Denim: white-thread fray, rub fades, chars
+        {2, 3.2f, .1f, 1, 0},   // Latex: stretches far then snaps, melts
+        {3, 1.6f, .3f, 1, 0},   // Fishnet: opens between threads, melts
+        {4, 1.5f, .4f, 1, 0},   // Lace: fine holes, melts back
+        {5, 1.8f, .7f, 0, 0},   // Knit: unravels row by row, chars
+        {4, 1.6f, .5f, 0, 0},   // Silk: soft tears, chars
+        {10, 2.2f, .15f, 0, 2}, // Leather: peels pale, rub scuffs then peels
+        {6, 2.4f, .05f, 1, 0},  // Stretch film: long slits, melts
+        {7, 1.8f, .2f, 1, 0},   // Puffer: splits, down shows, melts
+        {8, 1.7f, 1.f, 0, 1},   // Cotton: drinks every liquid, chars
+    };
+    return T[std::clamp(preset, 0, 10)];
+}
+static void fabricPutOn(Entity* src, int preset, int garment) {
+    if (!src) return;
+    auto* f = src->get<CFabric>(); if (!f) f = &src->add<CFabric>();
+    f->fabric = preset; f->garment = garment;
+    if (auto* md = src->get<CModel>()) f->source = md->path;
+    if (auto* m = src->get<CMesh>()) { if (f->srcShape < 0) f->srcShape = m->shape; if (f->baseTex.empty() && !m->texture.empty()) f->baseTex = m->texture; }
+    f->state.clear(); f->dirty = true;
+    fabricEnsure(*src);
+    bool loaded = fabricLoadSession(src);
+    fabS.playing = false;
+    commit();
+    if (loaded) { fabS.status = "Put on " + std::string(FABRICNAMES[preset]) + " (" + std::string(GARMENTNAMES[garment]) + "). Press Play with fabric, then hold LMB in the viewport."; fabS.statusErr = false; }
+    else { fabS.status = "Fabric fitted nothing - give the entity a Model (garments) or a mesh shape / source model."; fabS.statusErr = true; }
+    LOGI("FabricPlay put on %s: %s / %s (%d faces)", src->name.c_str(), FABRICNAMES[preset], GARMENTNAMES[garment], (int)fabS.st.faces.size());
+}
+static void fabricRefreshTexture(Entity* clothEnt) {
+    if (!clothEnt) return;
+    auto* f = clothEnt->get<CFabric>(); auto* m = clothEnt->get<CMesh>();
+    if (!f || !m) return;
+    std::string stem = !f->baseTex.empty() ? f->baseTex : m->texture;
+    if (stem.size() > 4 && stem.substr(stem.size() - 4) == "_col") stem.resize(stem.size() - 4);
+    if (stem.empty()) { fabS.status = "No base texture to bake into (set Base texture or a mesh texture)."; fabS.statusErr = true; return; }
+    FabricState s; if (!fabricDecode(f->state, s)) return;
+    PxImg img = pxLoad("textures/" + stem + "_col.png");
+    if (!img.w || (int)img.px.size() < img.w * img.h * 4) { fabS.status = "Base texture not found: textures/" + stem + "_col.png"; fabS.statusErr = true; return; }
+    int W = img.w, H = img.h;
+    std::vector<float> chMap((size_t)W * H, 0), fadeMap((size_t)W * H, 0), soakMap((size_t)W * H, 0);
+    auto splat = [&](int cx, int cy, float ch, float fk, float so) {
+        for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+            int x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+            float fall = 1.f - (std::abs(dx) + std::abs(dy)) / 7.f; if (fall <= 0) continue;
+            size_t pi = (size_t)y * W + x;
+            chMap[pi] = std::max(chMap[pi], ch * fall); fadeMap[pi] = std::max(fadeMap[pi], fk * fall); soakMap[pi] = std::max(soakMap[pi], so * fall);
+        }
+    };
+    for (size_t fi = 0; fi < s.faces.size(); fi++) {
+        auto& fc = s.faces[fi];
+        float u = (s.uv[fc[0]].x + s.uv[fc[1]].x + s.uv[fc[2]].x) / 3.f, vv = (s.uv[fc[0]].y + s.uv[fc[1]].y + s.uv[fc[2]].y) / 3.f;
+        int cx = std::clamp((int)(u * W), 0, W - 1), cy = std::clamp((int)(vv * H), 0, H - 1);
+        float ch = (s.dmg[fc[0]][0] + s.dmg[fc[1]][0] + s.dmg[fc[2]][0]) / 765.f;
+        float so = (s.dmg[fc[0]][1] + s.dmg[fc[1]][1] + s.dmg[fc[2]][1]) / 765.f;
+        float fk = (s.dmg[fc[0]][2] + s.dmg[fc[1]][2] + s.dmg[fc[2]][2]) / 765.f;
+        if (!s.alive[fi]) ch = std::max(ch, .85f);
+        splat(cx, cy, ch, fk, so);
+    }
+    vec3 L = fabricLiquidColor(f->liquid, f->liquidTint);
+    for (int pi = 0; pi < W * H; pi++) {
+        float ch = chMap[pi], fk = fadeMap[pi], so = soakMap[pi];
+        if (ch < .01f && fk < .01f && so < .01f) continue;
+        uint8_t* px4 = &img.px[(size_t)pi * 4];
+        vec3 c{px4[0] / 255.f, px4[1] / 255.f, px4[2] / 255.f};
+        float grey = (c.x + c.y + c.z) / 3.f;
+        c = c * (1.f - ch * .92f) + vec3(.05f) * ch;
+        c = c * (1.f - fk * .5f) + vec3(grey * .9f + .08f) * (fk * .5f);
+        c = c * (1.f - so * .8f) + L * (so * .8f);
+        px4[0] = (uint8_t)(std::clamp(c.x, 0.f, 1.f) * 255.f + .5f);
+        px4[1] = (uint8_t)(std::clamp(c.y, 0.f, 1.f) * 255.f + .5f);
+        px4[2] = (uint8_t)(std::clamp(c.z, 0.f, 1.f) * 255.f + .5f);
+    }
+    exSaveSet("textures/" + stem + "_col", img, 1.f);
+    renderer.textureBust("tex/" + stem + "_col.btex"); renderer.textureBust("tex/" + stem + "_normal.btex"); renderer.textureBust("tex/" + stem + "_roughness.btex");
+    LOGI("FabricPlay baked damage into %s_col (+normal/roughness)", stem.c_str());
+}
+static int fabPresetSel = 0, fabGarmentSel = 0;
+static std::string fabBaseBuf; static int fabBaseEnt = -1;
+static void fabricWin() {
+    if (!ed.showFabric) { if (fabS.playing) { fabS.playing = false; fabricEndStroke(); } return; }
+    ImGui::SetNextWindowSize({480, 700}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_T_SHIRT "  FabricPlay###fabricplay", &ed.showFabric)) { ImGui::End(); return; }
+    Entity* e = ed.sel.empty() ? nullptr : world.get(ed.sel[0]);
+    CFabric* f = e ? e->get<CFabric>() : nullptr;
+    if (!e) { textC(DIM, "Select an entity to dress it in fabric."); ImGui::End(); return; }
+    if (!f) {
+        textC(DIM, "No Fabric component on the selection.");
+        ImGui::TextUnformatted("Fabric"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230); ImGui::Combo("##ff", &fabPresetSel, FABRICNAMES, 11);
+        ImGui::TextUnformatted("Garment"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230); ImGui::Combo("##fg", &fabGarmentSel, GARMENTNAMES, 13);
+        if (ImGui::Button(PH_T_SHIRT "  Put fabric on")) fabricPutOn(e, fabPresetSel, fabGarmentSel);
+        textC(DIM, "Garments wrap the skeleton of a skinned model (source = its Model path).\n'Fit to object' wraps any mesh: the entity model, or its primitive shape.");
+        if (!fabS.status.empty()) textC(fabS.statusErr ? CORAL : GREEN, fabS.status.c_str());
+        ImGui::End(); return;
+    }
+    ImGui::Text("%s - fabric", e->name.c_str());
+    ImGui::SetNextItemWidth(230); ImGui::TextUnformatted("Fabric"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230);
+    if (ImGui::Combo("##ff2", &f->fabric, FABRICNAMES, 11)) f->dirty = true;
+    if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+    float ca[3] = {f->colorA.x, f->colorA.y, f->colorA.z};
+    if (ImGui::ColorEdit3("Color A", ca, ImGuiColorEditFlags_NoInputs)) { f->colorA = {ca[0], ca[1], ca[2]}; f->dirty = true; }
+    if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+    float cb[3] = {f->colorB.x, f->colorB.y, f->colorB.z};
+    if (ImGui::ColorEdit3("Color B", cb, ImGuiColorEditFlags_NoInputs)) { f->colorB = {cb[0], cb[1], cb[2]}; f->dirty = true; }
+    if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+    auto refit = [&]() {
+        if (auto* md = e->get<CModel>()) if (f->source.empty()) f->source = md->path;
+        if (fabS.loaded && fabS.entId == e->id) { fabricResetPristine(); fabricStoreSession(true); }
+        else { f->state.clear(); f->dirty = true; fabricEnsure(*e); commit(); }
+    };
+    ImGui::TextUnformatted("Fine mesh"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230);
+    if (ImGui::Combo("##fm", &f->fineMesh, FINENAMES, 2)) refit();
+    ImGui::TextUnformatted("Garment"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230);
+    if (ImGui::Combo("##gm", &f->garment, GARMENTNAMES, 13)) refit();
+    if (fabBaseEnt != e->id) { fabBaseBuf = f->baseTex; fabBaseEnt = e->id; }
+    ImGui::TextUnformatted("Base texture"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230); ImGui::InputText("##bt", &fabBaseBuf);
+    if (ImGui::Button("Bake damage into texture")) { f->baseTex = fabBaseBuf; if (fabS.loaded && fabS.entId == e->id) fabricStoreSession(false); fabricRefreshTexture(e); commit(); }
+    auto sld = [&](const char* label, float& v, float lo, float hi) {
+        ImGui::TextUnformatted(label); ImGui::SameLine(160); ImGui::SetNextItemWidth(200);
+        std::string id = std::string("##") + label; ImGui::SliderFloat(id.c_str(), &v, lo, hi);
+        if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+    };
+    sld("Strength", f->strength, .1f, 3.f);
+    sld("Tear size", f->tearSize, .2f, 3.f);
+    sld("Ladder length", f->ladderLen, .2f, 3.f);
+    sld("Flow", f->flow, 0.f, 3.f);
+    sld("Flame size", f->flameSize, .2f, 3.f);
+    sld("Drying", f->drying, 0.f, 3.f);
+    sld("Run length", f->runLen, 0.f, 3.f);
+    sld("Shine", f->shine, 0.f, 1.f);
+    ImGui::TextUnformatted("Liquid"); ImGui::SameLine(160); ImGui::SetNextItemWidth(230);
+    ImGui::Combo("##lq", &f->liquid, LIQUIDNAMES, 9);
+    float lt[3] = {f->liquidTint.x, f->liquidTint.y, f->liquidTint.z};
+    if (ImGui::ColorEdit3("Liquid tint", lt, ImGuiColorEditFlags_NoInputs)) f->liquidTint = {lt[0], lt[1], lt[2]};
+    if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+    ImGui::Checkbox("Liquid on skin in holes", &f->liquidOnSkin);
+    if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+    ImGui::Separator();
+    if (ImGui::Button("Make worn")) {
+        if (!fabS.loaded || fabS.entId != e->id) fabricLoadSession(e);
+        if (fabS.loaded && !fabS.st.pos.empty()) {
+            fabricPushUndo();
+            auto& pi2 = fabricPresetInfo(f->fabric);
+            std::vector<vec3> puff;
+            for (int i = 0; i < 14; i++) {
+                size_t vi = (size_t)(((unsigned)i * 2654435761u + (unsigned)fabS.tickN * 40503u) >> 8) % fabS.st.pos.size();
+                fabricTearAt(fabS.st, fabS.graph, pi2.tear, f->tearSize, f->ladderLen, fabS.st.pos[vi], vec3(1, 0, 0), &puff);
+            }
+            fabricStoreSession(true);
+            fabS.status = "Made worn - scattered holes (" + std::to_string(fabricAliveCount(fabS.st)) + "/" + std::to_string(fabS.st.faces.size()) + " faces intact).";
+            fabS.statusErr = false;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Wash off")) {
+        if (!fabS.loaded || fabS.entId != e->id) fabricLoadSession(e);
+        if (fabS.loaded) { for (auto& d : fabS.st.dmg) d[1] = 0; fabricStoreSession(true); fabS.status = "Washed off - liquid removed."; fabS.statusErr = false; }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Repair")) fabricRepairSession();
+    ImGui::SameLine();
+    if (ImGui::Button("Undo tear")) fabricUndoTear();
+    ImGui::Separator();
+    const char* tn[4] = {"Pull (1)", "Rub (2)", "Liquid (3)", "Fire (4)"};
+    for (int t = 0; t < 4; t++) {
+        if (t) ImGui::SameLine();
+        bool on = fabS.tool == t;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, TEAL);
+        if (ImGui::Button(tn[t])) fabS.tool = t;
+        if (on) ImGui::PopStyleColor();
+    }
+    ImGui::TextUnformatted("Brush size (m)"); ImGui::SameLine(160); ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##br", &fabS.brushR, .02f, 1.f);
+    ImGui::TextUnformatted("Brush strength"); ImGui::SameLine(160); ImGui::SetNextItemWidth(200); ImGui::SliderFloat("##bs", &fabS.brushStrength, .1f, 3.f);
+    bool sessionHere = fabS.loaded && fabS.entId == e->id;
+    if (fabS.playing && sessionHere) {
+        if (ImGui::Button("Finish playing (Esc)")) { fabS.playing = false; fabricEndStroke(); }
+    } else {
+        if (ImGui::Button("Play with fabric")) {
+            if (!sessionHere) { if (fabS.playing) { fabS.playing = false; fabricEndStroke(); } fabricLoadSession(e); }
+            fabS.playing = true;
+            if (fabS.loaded) { fabS.status = "Playing: hold LMB in the viewport and drag. Esc finishes."; fabS.statusErr = false; }
+            else { fabS.playing = false; fabS.status = "Nothing fitted - check Source model / shape / garment."; fabS.statusErr = true; }
+        }
+    }
+    bool recOn = fabS.recording;
+    if (ImGui::Checkbox("Record actions", &recOn)) {
+        fabS.recording = recOn;
+        if (recOn) { fabS.ops.clear(); fabS.recStart = now(); fabS.status = "Recording - play with the fabric; strokes are captured."; fabS.statusErr = false; }
+        else { f->recording = json(fabS.ops).dump(); commit(); fabS.status = "Recording saved (" + std::to_string(fabS.ops.size()) + " steps). Play it back any time."; fabS.statusErr = false; }
+    }
+    if (!fabS.replaying && ImGui::Button("Play recording")) {
+        if (fabS.ops.empty() && !f->recording.empty()) { auto pj = json::parse(f->recording, nullptr, false); if (!pj.is_discarded() && pj.is_array()) fabS.ops = pj; }
+        if (!fabS.ops.empty()) {
+            if (!sessionHere) fabricLoadSession(e);
+            fabricResetPristine();
+            fabS.replaying = true; fabS.replayIdx = 0; fabS.replayT = 0;
+            fabS.status = "Playing recording (" + std::to_string(fabS.ops.size()) + " steps)..."; fabS.statusErr = false;
+        } else { fabS.status = "No recording yet - tick Record actions and play first."; fabS.statusErr = true; }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Delete recording")) { f->recording.clear(); fabS.ops.clear(); commit(); fabS.status = "Recording deleted."; fabS.statusErr = false; }
+    if (!fabS.status.empty()) textC(fabS.statusErr ? CORAL : GREEN, fabS.status.c_str());
+    textC(DIM, "Hold LMB in the viewport and drag - damage appears at once (vertex colours).\nKeys: 1-4 tools, Ctrl+LMB water, Z undo tear, R repair, Space play/pause\nrecording, Esc finish. Bake damage writes it into the base texture (+normal/\nroughness) so cooked builds carry the wear. 'Use your own material': point\nBase texture at your mesh texture and pick a fabric that behaves like it.");
+    ImGui::End();
+}
+static void fabricProbeTest(int mode) {
+    if (mode == 1) {
+        Entity* te = nullptr;
+        for (auto& en : world.ents) if (auto* mm = en->get<CModel>()) { te = en.get(); if (auto* md = renderer.model(mm->path)) if (!md->joints.empty()) break; }
+        if (!te) { LOGI("FABRICPROBE FAIL no model entity in level"); return; }
+        fabricPutOn(te, 7, 5); // Leather trousers on the skinned model
+        auto* f = te->get<CFabric>();
+        FabricState s; bool ok = fabricDecode(f->state, s);
+        LOGI("FABRICPROBE fit ok=%d verts=%d faces=%d", (int)ok, (int)s.pos.size(), (int)s.faces.size());
+        if (!ok || s.faces.empty()) { LOGI("FABRICPROBE FAIL fit"); return; }
+        auto g = fabricBuildGraph(s);
+        vec3 c{0, 0, 0}; for (auto& p : s.pos) c += p; c = c * (1.f / std::max(1, (int)s.pos.size()));
+        int a0 = fabricAliveCount(s);
+        int k1 = fabricTearAt(s, g, 4, 1.5f, 1.f, c, vec3(1, 0, 0), nullptr);
+        for (int i = 0; i < 4; i++) fabricRubStep(s, c, .35f, .8f, true);
+        int fadeMax = 0; for (auto& d : s.dmg) fadeMax = std::max(fadeMax, (int)d[2]);
+        fabricFireStep(s, c, .3f, 1.f, false, 1.f, 1);
+        int charMax = 0; for (auto& d : s.dmg) charMax = std::max(charMax, (int)d[0]);
+        fabricSoakPaint(s, c, .3f, 1.f);
+        fabricSoakStep(s, g, .8f, .02f, 1.f, .5f);
+        int soakMax = 0; for (auto& d : s.dmg) soakMax = std::max(soakMax, (int)d[1]);
+        std::string enc = fabricEncode(s); FabricState s2; bool ok2 = fabricDecode(enc, s2);
+        int k2 = fabricTearAt(s, g, 0, 1.f, 2.f, c, vec3(0, 1, 0), nullptr);
+        LOGI("FABRICPROBE tear=%d ladder=%d alive %d->%d charMax=%d fadeMax=%d soakMax=%d roundtrip=%d verts2=%d", k1, k2, a0, fabricAliveCount(s), charMax, fadeMax, soakMax, (int)ok2, (int)s2.pos.size());
+        bool pass = ok2 && s2.pos.size() == s.pos.size() && k1 > 0 && fadeMax > 100 && soakMax > 30;
+        LOGI("FABRICPROBE %s", pass ? "PASS" : "FAIL");
+        return;
+    }
+    if (mode == 2) {
+        Entity* te = nullptr;
+        for (auto& en : world.ents) if (auto* mm = en->get<CModel>()) { te = en.get(); if (auto* md = renderer.model(mm->path)) if (!md->joints.empty()) break; }
+        if (!te) { te = world.create("FabCube"); auto& m = te->add<CMesh>(); m.shape = 0; m.color = {0.8f, 0.3f, 0.3f}; }
+        fabricPutOn(te, 0, 0); // Nylon, fit to object
+        bool loaded = fabricLoadSession(te);
+        LOGI("FABRICPROBE2 loaded=%d faces=%d", (int)loaded, (int)fabS.st.faces.size());
+        if (!loaded) { LOGI("FABRICPROBE2 FAIL"); return; }
+        auto& pi = fabricPresetInfo(te->get<CFabric>()->fabric);
+        vec3 c{0, 0, 0}; for (auto& p : fabS.st.pos) c += p; c = c * (1.f / std::max(1, (int)fabS.st.pos.size()));
+        int a0 = fabricAliveCount(fabS.st);
+        for (int i = 0; i < 40; i++) { vec3 tg = c + vec3(.03f * i, 0, 0); fabricPullStep(fabS.st, fabS.graph, fabS.restLen, pi.tear, pi.tearAt, 1.f, 1.f, c, tg, .18f, .5f, nullptr); }
+        fabricSoakPaint(fabS.st, c, .25f, .8f);
+        fabricStoreSession(false);
+        auto* f = te->get<CFabric>(); FabricState s3; bool ok3 = fabricDecode(f->state, s3);
+        LOGI("FABRICPROBE2 alive %d->%d storeRoundtrip=%d", a0, fabricAliveCount(fabS.st), (int)ok3);
+        bool pass = ok3 && a0 == (int)fabS.st.faces.size() && fabricAliveCount(fabS.st) < a0;
+        LOGI("FABRICPROBE2 %s", pass ? "PASS" : "FAIL");
+        return;
+    }
+    if (mode == 4) {
+        Entity* te = nullptr;
+        for (auto& en : world.ents) if (auto* mm = en->get<CModel>()) { te = en.get(); if (auto* md = renderer.model(mm->path)) if (!md->joints.empty()) break; }
+        if (!te) { te = world.create("FabCube"); auto& m = te->add<CMesh>(); m.shape = 0; }
+        fabricPutOn(te, 0, 0); // Nylon fit-to-object
+        if (!fabricLoadSession(te)) { LOGI("FABRICPROBE4 FAIL load"); return; }
+        auto* f = te->get<CFabric>();
+        auto& pi = fabricPresetInfo(f->fabric);
+        vec3 c{0, 0, 0}; for (auto& p : fabS.st.pos) c += p; c = c * (1.f / std::max(1, (int)fabS.st.pos.size()));
+        fabS.recording = true; fabS.recStart = now(); fabS.ops.clear();
+        for (int i = 0; i < 5; i++) {
+            json op; op["t"] = 0.0; op["k"] = 0; op["c"] = {c.x, c.y, c.z}; op["g"] = {c.x + .3f * (i + 1), c.y, c.z}; op["r"] = .2f; op["a"] = .8f; op["lq"] = 0;
+            fabricApplyOp(op, te, f, pi, i); fabS.ops.push_back(op);
+        }
+        fabS.recording = false;
+        f->recording = json(fabS.ops).dump();
+        int aliveLive = fabricAliveCount(fabS.st);
+        fabricResetPristine();
+        int aliveReset = fabricAliveCount(fabS.st);
+        fabS.replaying = true; fabS.replayIdx = 0; fabS.replayT = 0;
+        for (int i = 0; i < 6 && fabS.replaying; i++) fabricTickReplay();
+        int aliveReplay = fabricAliveCount(fabS.st);
+        LOGI("FABRICPROBE4 live=%d reset=%d replay=%d faces=%d replaying=%d", aliveLive, aliveReset, aliveReplay, (int)fabS.st.faces.size(), (int)fabS.replaying);
+        bool pass = aliveReset == (int)fabS.st.faces.size() && aliveReplay < aliveReset && aliveReplay <= aliveLive + (int)fabS.st.faces.size() / 5 + 50 && !fabS.replaying;
+        LOGI("FABRICPROBE4 %s", pass ? "PASS" : "FAIL");
+        return;
+    }
+    if (mode == 3) {
+        Entity* te = nullptr;
+        for (auto& en : world.ents) if (auto* mm = en->get<CModel>()) { te = en.get(); if (auto* md = renderer.model(mm->path)) if (!md->joints.empty()) break; }
+        if (te) { fabricPutOn(te, 1, 5); ed.sel = {te->id}; fabricLoadSession(te); fabS.playing = true; }
+        ed.showFabric = true;
+        LOGI("FABRICPROBE3 ui open (model=%s)", te ? te->name.c_str() : "<none>");
+        return;
+    }
+}
+
 static void importWin() {
     if (!ed.showImport) return;
     if (!impS.scanned) { impScan(); if (impS.sel.empty() && !impS.assets.empty()) { impS.sel = impS.assets.front(); impLoadSel(); } }
@@ -2272,7 +2566,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
