@@ -474,6 +474,24 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   test, and full CI 13/13. Known limits: fit-to-object on animated
   characters is a bind-pose shell (garments follow the skeleton);
   liquid-on-skin degrades to garment soak-through (ba36673).
+- **FB** — Multi-scene editing: additive .blevel scenes composed into one
+  editor World (Scenes window — View menu / BLACK_EDITOR_PAGE=scenes):
+  add/close scenes, active-scene flag, Hierarchy scene headers (click to
+  activate), per-scene dirty tracking, Save per scene + Save all
+  (Ctrl+S saves the active scene), autosave per dirty scene. Entities
+  keep live ids in the shared World with a per-scene live->file id map,
+  so saves write each scene's own file with its original ids (no churn,
+  collisions remapped in memory only); new entities join the active (or
+  their parent's) scene. The scene table rides inside undo/play-pause
+  snapshots as a top-level "editorScenes" key (ignored by the runtime),
+  so undo and stop-play restore the full composition; quit/open prompts
+  save all dirty scenes. Play-in-editor runs every open scene; the
+  standalone player still loads a single level (runtime additive
+  loading deferred). Prefab stage collapses to the prefab scene and
+  restores the composition on Done. Verified by editor probes
+  (add + save-back id/position fidelity, undo/redo across scene add,
+  close), the EZ prefab self-test as regression, and full CI 13/13
+  (54b4a69).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX

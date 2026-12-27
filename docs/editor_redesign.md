@@ -320,9 +320,10 @@ copied code):
 
 Still deferred (large systems from Jasper's roadmap, documented honestly):
 animation timeline/curve editing UI, terrain sculpting + foliage painting,
-particle/VFX graph designers, skinning-weight painting, and multi-scene
-editing. (Prefab authoring/instances shipped in Batch EZ; the model
+particle/VFX graph designers, and skinning-weight painting.
+(Prefab authoring/instances shipped in Batch EZ; the model
 import-settings UI in Batch EY; interactive cloth damage — the
-FabricPlay window with viewport paint tools — in Batch FA.) These need runtime
+FabricPlay window with viewport paint tools — in Batch FA; additive
+multi-scene editing in Batch FB.) These need runtime
 features (timeline tracks, terrain brushes, weight buffers) beyond an editor
 pass; the editor windows above are all backed by working engine APIs today.
