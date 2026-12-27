@@ -285,7 +285,7 @@ void World::animate(Entity& e, float dt) {
     std::vector<quat> q(n, quat(0, 0, 0, 0)); vec3 root; auto sample = [&](int c, float t, auto fn, vec3& r) { auto& k = clips[c]; float f = t * (k.frames - 1); uint32_t f0 = std::min((uint32_t)f, k.frames - 1), f1 = std::min(f0 + 1, k.frames - 1); float u = f - f0; for (size_t j = 0; j < n; j++) fn(j, nlerp(k.q[f0 * n + j], k.q[f1 * n + j], u)); r = lerp(k.root[f0], k.root[f1], u); };
     float tw = 0; for (auto& x : stv) if (x.w > .001f) { vec3 r; tw += x.w; sample(x.c, x.t, [&](size_t j, quat v) { float sgn = q[j].x * v.x + q[j].y * v.y + q[j].z * v.z + q[j].w * v.w < 0 ? -1.f : 1.f; q[j] = {q[j].x + v.x * sgn * x.w, q[j].y + v.y * sgn * x.w, q[j].z + v.z * sgn * x.w, q[j].w + v.w * sgn * x.w}; }, r); root += vec3(r.x, r.y, travel && x.c == ci ? r.z : 0) * x.w; } for (size_t j = 0; j < n; j++) { a.local[j] = normalize(q[j]); a.pos[j] = {m->joints[j].t[0], m->joints[j].t[1], m->joints[j].t[2]}; } if (mmdb && a.mmBlend < 1 && a.mmPrev.size() == n) { a.mmBlend = std::min(1.f, a.mmBlend + dt / .18f); float k = a.mmBlend * a.mmBlend * (3 - 2 * a.mmBlend); for (size_t j = 0; j < n; j++) a.local[j] = nlerp(a.mmPrev[j], a.local[j], k); }
     if (a.actT >= 0) { int c = clipOf(a.action); if (c < 0) a.actT = -1; else { a.actT += dt; float d = clips[c].duration, w = clamp01(a.actT * 5) * clamp01((d - a.actT) * 5); if (a.actT >= d) a.actT = -1; else { vec3 r; std::vector<char> up(n); int sp1 = J("Spine1"); sample(c, a.actT / d, [&](size_t j, quat v) { int p = m->joints[j].parent; up[j] = (int)j == sp1 || (p >= 0 && up[p]); if (up[j]) a.local[j] = nlerp(a.local[j], v, w); }, r); } } }
-    int hips = J("Hips"); a.pos[hips] += root; a.landK = damp(a.landK, 0, 9, dt); a.pos[hips].y -= a.landK * .16f; Rig R(*m, a); R.fk();
+    int hips = J("Hips"); a.pos[hips] += root; if (hips >= 0 && dot(a.rootBump, a.rootBump) > 0) a.pos[hips] += a.rootBump; a.landK = damp(a.landK, 0, 9, dt); a.pos[hips].y -= a.landK * .16f; Rig R(*m, a); R.fk();
     if (!a.pose.empty() && a.poseW > 0.001f) { poseLoad(a, *m); if (!a.poseCache.empty()) { for (auto& [j, pq] : a.poseCache) a.local[j] = normalize(nlerp(a.local[j], pq, a.poseW)); R.fk(); } }
     if (std::fabs(ang) > .01f) { quat y = axisAngle({0, 1, 0}, ang * (1 - a.airW)); R.rot(hips, y); quat b = axisAngle({0, 1, 0}, -ang * (1 - a.airW) / 3); for (auto x : {"Spine", "Spine1", "Spine2"}) R.rot(J(x), b); }
     if ((a.pushT -= dt) < 0) a.pushF = a.pushF * std::exp(-8 * dt); if (length(a.pushF) > .05f || length(a.lean) > 1e-4f) { vec3 f = xfDir(inverse(e.world), a.pushF); f.y = 0; float l = length(f), k = std::min(.4f, l * .004f); vec3 t = l > 1e-4f ? f * (k / l) : vec3(); a.lean = a.lean + (t - a.lean) * std::min(1.f, dt * 6); float g = length(a.lean); if (g > 1e-4f) { quat q = axisAngle(normalize(cross({0, 1, 0}, a.lean)), g / 3); for (auto x : {"Spine", "Spine1", "Spine2"}) R.rot(J(x), q); } }
@@ -314,11 +314,60 @@ void World::animate(Entity& e, float dt) {
     { mat4 inv = inverse(e.world); if (a.handWL > .01f) R.ik(J("LeftArm"), J("LeftForeArm"), J("LeftHand"), xfPoint(inv, a.handL), {-0.4f, -1, -0.6f}, a.handWL); if (a.handWR > .01f) R.ik(J("RightArm"), J("RightForeArm"), J("RightHand"), xfPoint(inv, a.handR), {0.4f, -1, -0.6f}, a.handWR); }
     // spring bones + body sway (CSprings) and verlet hair (CHair)
     if (auto sp = e.get<CSprings>()) {
-        std::string sig = sp->bones + "|" + std::to_string((uintptr_t)(const void*)m);
-        if (sig != sp->sig) { sp->sig = sig; sp->rt.clear(); sp->swayInit = false;
-            auto addBone = [&](int j) { if (j < 0) return; int p = m->joints[j].parent; if (p < 0) return; CSprings::RT r; r.joint = j; r.parent = p; r.len = length(restWorld(*m, j).pos() - restWorld(*m, p).pos()); if (r.len < 1e-4f) r.len = .05f; sp->rt.push_back(r); };
-            if (!sp->bones.empty()) { size_t at = 0; while (at <= sp->bones.size()) { size_t c = sp->bones.find(',', at); std::string nm = sp->bones.substr(at, c == std::string::npos ? std::string::npos : c - at); while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin()); if (!nm.empty()) addBone(m->joint(nm)); if (c == std::string::npos) break; at = c + 1; } }
-            else for (size_t j = 0; j < m->joints.size(); j++) { const std::string& nm = m->joints[j].name; bool soft = nm.find("Hair") != std::string::npos || nm.find("Breast") != std::string::npos || nm.find("Skirt") != std::string::npos || nm.find("Scarf") != std::string::npos || (nm.size() > 4 && nm.compare(nm.size() - 4, 4, "_End") == 0); if (soft) addBone((int)j); } }
+        std::string sig = sp->fxGroups + "|" + sp->fxBaked + "|" + sp->bones + "|" + std::to_string((uintptr_t)(const void*)m);
+        if (sig != sp->sig) { /* (re)build spring chains from groups (Batch FG SpringFX model) */
+            sp->sig = sig; sp->rt.clear(); sp->swayInit = false; sp->bakeJoints.clear(); sp->bakeFrames.clear(); sp->bakeT = 0;
+            springsParse(*sp);
+            int nj = (int)m->joints.size();
+            std::vector<std::vector<int>> kids(nj);
+            for (int j = 0; j < nj; j++) { int par = m->joints[j].parent; if (par >= 0 && par < nj) kids[par].push_back(j); }
+            std::vector<int> subD(nj, 0);
+            for (int pass = 0; pass < nj; pass++) { bool changed = false; for (int j = nj - 1; j >= 0; j--) { int d = 0; for (int k : kids[j]) d = std::max(d, subD[k] + 1); if (d != subD[j]) { subD[j] = d; changed = true; } } if (!changed) break; }
+            std::vector<char> usedj(nj, 0); std::vector<int> rtOf(nj, -1);
+            auto restLen = [&](int j, int par) { float L = par >= 0 ? length(restWorld(*m, j).pos() - restWorld(*m, par).pos()) : 0.f; return L < 1e-4f ? .05f : L; };
+            auto splitNames = [](const std::string& txt) { std::vector<std::string> out; size_t at = 0; while (at <= txt.size()) { size_t c = txt.find(',', at); std::string nm = txt.substr(at, c == std::string::npos ? std::string::npos : c - at); while (!nm.empty() && nm.front() == ' ') nm.erase(nm.begin()); while (!nm.empty() && nm.back() == ' ') nm.pop_back(); if (!nm.empty()) out.push_back(nm); if (c == std::string::npos) break; at = c + 1; } return out; };
+            bool legacy = sp->fxGroups.empty();
+            struct ChainItem { int joint, parentJoint; bool pinnedRoot; };
+            for (int gi = 0; gi < (int)sp->groups.size(); gi++) {
+                auto& g = sp->groups[gi]; if (!g.enabled) continue;
+                std::vector<int> roots;
+                if (legacy) { /* old semantics: each listed/auto bone is its own 1-bone spring vs its animated parent */
+                    if (!g.roots.empty()) for (auto& nm : splitNames(g.roots)) { int j = m->joint(nm); if (j >= 0) roots.push_back(j); }
+                    else for (int j = 0; j < nj; j++) { const std::string& nm = m->joints[j].name; if (nm.find("Hair") != std::string::npos || nm.find("Breast") != std::string::npos || nm.find("Skirt") != std::string::npos || nm.find("Scarf") != std::string::npos || nm.find("Tie") != std::string::npos || (nm.size() > 4 && nm.compare(nm.size() - 4, 4, "_End") == 0)) roots.push_back(j); }
+                    for (int j : roots) { if (usedj[j]) continue; int par = m->joints[j].parent; if (par < 0) continue; usedj[j] = 1; CSprings::RT r; r.joint = j; r.parent = par; r.parentRt = -1; r.group = gi; r.depth = 0; r.chainLen = 1; r.len = restLen(j, par); rtOf[j] = (int)sp->rt.size(); sp->rt.push_back(r); }
+                    continue;
+                }
+                for (auto& nm : splitNames(g.roots)) { int j = m->joint(nm); if (j >= 0 && !usedj[j]) roots.push_back(j); }
+                std::vector<ChainItem> stack;
+                for (int rj : roots) stack.push_back({rj, m->joints[rj].parent, true});
+                while (!stack.empty()) {
+                    ChainItem it = stack.back(); stack.pop_back();
+                    if (usedj[it.joint]) continue;
+                    std::vector<int> chain; std::vector<ChainItem> branches;
+                    int cur = it.joint;
+                    while (true) {
+                        chain.push_back(cur);
+                        int cont = -1; for (int k : kids[cur]) { if (usedj[k]) continue; if (cont < 0 || subD[k] > subD[cont]) cont = k; }
+                        for (int k : kids[cur]) if (k != cont && !usedj[k]) branches.push_back({k, cur, false});
+                        if (cont < 0 || (int)chain.size() > 80) break;
+                        cur = cont;
+                    }
+                    int simCount = (int)chain.size() - (it.pinnedRoot ? 1 : 0);
+                    for (int ci2 = 0; ci2 < (int)chain.size(); ci2++) {
+                        int j = chain[ci2]; if (usedj[j]) continue; usedj[j] = 1;
+                        CSprings::RT r; r.joint = j; r.parent = m->joints[j].parent; r.group = gi;
+                        r.pinned = ci2 == 0 && it.pinnedRoot;
+                        r.depth = r.pinned ? -1 : ci2 - (it.pinnedRoot ? 1 : 0);
+                        r.chainLen = std::max(1, simCount);
+                        r.parentRt = ci2 == 0 ? (it.pinnedRoot ? -1 : (it.parentJoint >= 0 ? rtOf[it.parentJoint] : -1)) : rtOf[chain[ci2 - 1]];
+                        r.len = restLen(j, r.parent);
+                        rtOf[j] = (int)sp->rt.size(); sp->rt.push_back(r);
+                    }
+                    for (auto& br : branches) stack.push_back(br);
+                }
+            }
+            sp->bakeSig.clear(); /* force baked-clip parse below */
+        }
         // body sway: damped soft-tissue lag driven by spine velocity, as a gentle tilt
         if (sp->sway > .01f) { int s2 = J("Spine2");
             if (s2 >= 0) { vec3 anchor = R.P[s2]; if (!sp->swayInit) { sp->swayA = anchor; sp->swayInit = true; }
@@ -327,16 +376,111 @@ void World::animate(Entity& e, float dt) {
                 sp->swayV += (want - sp->swayO) * (16.f) * dt - sp->swayV * (7.f * dt); sp->swayO += sp->swayV * dt;
                 float ang = std::clamp(length(sp->swayO) * 2.2f, 0.f, .07f) * sp->sway;
                 if (ang > 1e-4f) { vec3 ax = normalize(cross({0, 1, 0}, sp->swayO)); R.rot(s2, axisAngle(ax, ang)); int hd = J("Head"); if (hd >= 0) R.rot(hd, axisAngle(ax, -ang * .6f)); } } }
-        float dampK = std::exp(-sp->damping * dt);
-        struct ColS { vec3 c; float r; }; ColS cols[4]; int ncol = 0;
-        for (int ci = 0; ci < 4; ci++) { if (sp->colRad[ci] <= 0) continue; if (sp->colBone[ci].empty()) { cols[ncol++] = {sp->colOff[ci], sp->colRad[ci]}; /* body collider: offset in model (rig) space, same space as verlet points */ } else { int j = m->joint(sp->colBone[ci]); if (j >= 0 && j < (int)R.G.size()) cols[ncol++] = {R.P[j] + rotate(R.G[j], sp->colOff[ci]), sp->colRad[ci]}; } }
-        for (int sub = 0; sub < 2; sub++) for (auto& r : sp->rt) { if (r.joint < 0) continue; vec3 anchor = R.P[r.parent];
-            if (!r.init) { r.cur = R.P[r.joint]; r.prev = r.cur; r.prevA = anchor; r.init = true; }
-            vec3 vel = (r.cur - r.prev) * dampK; vec3 nw = r.cur + vel + (anchor - r.prevA) * sp->stiffness + vec3{0, -9.8f * sp->gravity * dt * dt, 0};
-            r.prev = r.cur; r.cur = nw; vec3 d = r.cur - anchor; float L = length(d); if (L > 1e-6f) r.cur = anchor + d * (r.len / L);
-            for (int ci = 0; ci < ncol; ci++) { vec3 cd = r.cur - cols[ci].c; float cl = length(cd); if (cl > 1e-6f && cl < cols[ci].r) r.cur = cols[ci].c + cd * (cols[ci].r / cl); }
-            { vec3 d2 = r.cur - anchor; float L2 = length(d2); if (L2 > 1e-6f) r.cur = anchor + d2 * (r.len / L2); } r.prevA = anchor; }
-        for (auto& r : sp->rt) { if (!r.init || r.joint < 0) continue; vec3 anchor = R.P[r.parent]; vec3 dn = R.P[r.joint] - anchor, dw = r.cur - anchor; if (length(dn) > 1e-6f && length(dw) > 1e-6f) R.setGlobal(r.joint, normalize(fromTo(dn, dw) * R.G[r.joint]), 1); } }
+        sp->simT += dt;
+        std::vector<vec3> animP = R.P; std::vector<quat> animG = R.G;
+        /* baked keyframes (editor Bake): rotations only, deterministic playback */
+        if (sp->bakeSig != sp->fxBaked) {
+            sp->bakeSig = sp->fxBaked; sp->bakeJoints.clear(); sp->bakeFrames.clear(); sp->bakeFps = 60;
+            if (!sp->fxBaked.empty()) try {
+                json bj = json::parse(sp->fxBaked);
+                sp->bakeFps = std::max(1, bj.value("fps", 60));
+                if (bj.contains("bones") && bj.contains("frames")) {
+                    for (auto& bn : bj["bones"]) { int j = m->joint(bn.get<std::string>()); if (j >= 0) sp->bakeJoints.push_back(j); }
+                    if (!sp->bakeJoints.empty()) for (auto& fr : bj["frames"]) { if (!fr.is_array() || (int)fr.size() < (int)sp->bakeJoints.size() * 4) { sp->bakeFrames.clear(); break; } for (size_t bi2 = 0; bi2 < sp->bakeJoints.size(); bi2++) sp->bakeFrames.push_back(quat{fr[bi2 * 4].get<float>(), fr[bi2 * 4 + 1].get<float>(), fr[bi2 * 4 + 2].get<float>(), fr[bi2 * 4 + 3].get<float>()}); }
+                }
+            } catch (...) { sp->bakeJoints.clear(); sp->bakeFrames.clear(); }
+            if (sp->bakeFrames.empty() || sp->bakeFrames.size() % sp->bakeJoints.size() != 0) { sp->bakeJoints.clear(); sp->bakeFrames.clear(); }
+        }
+        if (!sp->bakeFrames.empty()) {
+            int nb2 = (int)sp->bakeJoints.size(), nf = (int)sp->bakeFrames.size() / std::max(1, nb2);
+            float dur = nf / float(std::max(1, sp->bakeFps));
+            sp->bakeT += dt; float tt = sp->bakeT;
+            if (tt >= dur) { if (sp->bakeLoop && dur > 0) { tt = std::fmod(tt, dur); sp->bakeT = tt; } else tt = dur; }
+            int fi = std::clamp((int)(tt * sp->bakeFps), 0, std::max(0, nf - 1));
+            for (int bi2 = 0; bi2 < nb2; bi2++) R.setGlobal(sp->bakeJoints[bi2], normalize(sp->bakeFrames[(size_t)fi * nb2 + bi2]), 1);
+        } else {
+            struct ColX { int type; vec3 a, b2, n; float rad; };
+            std::vector<ColX> cols;
+            for (auto& c : sp->colliders) {
+                auto bonePos = [&](const std::string& bn, vec3 off) -> vec3 { int j = bn.empty() ? -1 : m->joint(bn); return j >= 0 && j < (int)animP.size() ? animP[j] + rotate(animG[j], off) : off; };
+                ColX cx; cx.type = c.type; cx.rad = c.rad; cx.n = {0, 1, 0}; cx.a = cx.b2 = {};
+                if (c.type == 0) cx.a = bonePos(c.bone, c.off);
+                else if (c.type == 1) { cx.a = bonePos(c.bone, c.off); cx.b2 = bonePos(c.bone2.empty() ? c.bone : c.bone2, c.off2); }
+                else { cx.a = bonePos(c.bone, c.off); int j = c.bone.empty() ? -1 : m->joint(c.bone); cx.n = normalize(j >= 0 && j < (int)animG.size() ? rotate(animG[j], c.nrm) : c.nrm); if (dot(cx.n, cx.n) < 1e-8f) cx.n = {0, 1, 0}; }
+                cols.push_back(cx);
+            }
+            auto segSeg = [](vec3 p1, vec3 q1, vec3 p2, vec3 q2, vec3& c1, vec3& c2, float& t1) {
+                vec3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+                float aa = dot(d1, d1), ee = dot(d2, d2), f = dot(d2, r);
+                float t = 0, ss = 0;
+                if (aa <= 1e-12f && ee <= 1e-12f) { c1 = p1; c2 = p2; t1 = 0; return; }
+                if (aa <= 1e-12f) ss = std::clamp(f / ee, 0.f, 1.f);
+                else { float cc = dot(d1, r); if (ee <= 1e-12f) t = std::clamp(-cc / aa, 0.f, 1.f); else { float bb = dot(d1, d2); float den = aa * ee - bb * bb; t = den > 1e-12f ? std::clamp((bb * f - cc * ee) / den, 0.f, 1.f) : 0.f; ss = (bb * t + f) / ee; if (ss < 0) { ss = 0; t = std::clamp(-cc / aa, 0.f, 1.f); } else if (ss > 1) { ss = 1; t = std::clamp((bb - cc) / aa, 0.f, 1.f); } } }
+                t1 = t; c1 = p1 + d1 * t; c2 = p2 + d2 * ss;
+            };
+            for (int gi = 0; gi < (int)sp->groups.size(); gi++) {
+                auto& g = sp->groups[gi]; if (!g.enabled) continue;
+                int subs = std::clamp(g.subs, 1, 8), iters = std::clamp(g.iters, 1, 8);
+                float h = dt / subs;
+                vec3 windBase = wind * g.wind;
+                float windLen = length(windBase);
+                for (int ssub = 0; ssub < subs; ssub++) {
+                    float dampK = std::exp(-g.damping * h);
+                    for (auto& r : sp->rt) { /* verlet integration (once per substep) */
+                        if (r.group != gi || r.joint < 0) continue;
+                        vec3 anchorCur = (r.parentRt >= 0 && r.parentRt < (int)sp->rt.size()) ? sp->rt[r.parentRt].cur : animP[r.parent];
+                        if (r.pinned) { r.cur = animP[r.joint]; r.prev = r.cur; r.prevA = anchorCur; r.init = true; continue; }
+                        if (!r.init) { r.cur = animP[r.joint]; r.prev = r.cur; r.prevA = anchorCur; r.init = true; }
+                        float t01 = r.chainLen > 1 ? std::clamp(r.depth / float(r.chainLen - 1), 0.f, 1.f) : 0.f;
+                        float stiffF = std::max(.05f, 1.f - g.falloff * t01);
+                        vec3 windV = windBase;
+                        if (windLen > 1e-6f) windV += vec3{std::sin(sp->simT * 2.7f + r.cur.x * 3.1f + r.depth * 1.93f), std::sin(sp->simT * 3.3f + r.cur.y * 2.6f + r.depth * 1.31f), std::sin(sp->simT * 2.3f + r.cur.z * 2.9f + r.depth * 2.37f)} * (windLen * .45f);
+                        vec3 vel = (r.cur - r.prev) * dampK;
+                        r.prev = r.cur; r.cur = r.cur + vel + (anchorCur - r.prevA) * (g.stiffness * stiffF) + (vec3{0, -9.8f, 0} * g.gravity + windV) * (h * h);
+                        r.prevA = anchorCur;
+                    }
+                    for (int it2 = 0; it2 < iters; it2++) { /* constraint relaxation: distance, angular limit, colliders, self-collision */
+                        for (auto& r : sp->rt) {
+                            if (r.group != gi || r.pinned || !r.init || r.joint < 0) continue;
+                            vec3 anchorCur = (r.parentRt >= 0 && r.parentRt < (int)sp->rt.size()) ? sp->rt[r.parentRt].cur : animP[r.parent];
+                            float t01 = r.chainLen > 1 ? std::clamp(r.depth / float(r.chainLen - 1), 0.f, 1.f) : 0.f;
+                            float segRad = g.radius * std::max(.05f, 1.f - .7f * g.falloff * t01);
+                            { vec3 d = r.cur - anchorCur; float L = length(d); if (L > 1e-6f) r.cur = anchorCur + d * (r.len / L); }
+                            if (g.limit < 179.f) { vec3 ad = animP[r.joint] - animP[r.parent]; vec3 sd = r.cur - anchorCur; float la = length(ad), ls = length(sd); if (la > 1e-5f && ls > 1e-5f) { ad = ad * (1.f / la); sd = sd * (1.f / ls); float ang = std::acos(std::clamp(dot(ad, sd), -1.f, 1.f)); float lim = g.limit * DEG; if (ang > lim && ang > 1e-5f) { quat qq = fromTo(ad, sd); quat ql = nlerp(quat(), qq, lim / ang); r.cur = anchorCur + rotate(ql, ad) * r.len; } } }
+                            for (auto& cx : cols) {
+                                if (cx.type == 0) { vec3 ab = r.cur - anchorCur; float tt2 = dot(ab, ab) > 1e-12f ? std::clamp(dot(cx.a - anchorCur, ab) / dot(ab, ab), 0.f, 1.f) : 1.f; vec3 cp = anchorCur + ab * tt2; vec3 dv = cp - cx.a; float L = length(dv); float need = cx.rad + segRad; if (L > 1e-6f && L < need) r.cur += dv * ((need - L) / L) * std::min(1.f, tt2 + .25f); }
+                                else if (cx.type == 1) { vec3 c1, c2; float tt2; segSeg(anchorCur, r.cur, cx.a, cx.b2, c1, c2, tt2); vec3 dv = c1 - c2; float L = length(dv); float need = cx.rad + segRad; if (L > 1e-6f && L < need) r.cur += dv * ((need - L) / L) * std::min(1.f, tt2 + .25f); }
+                                else { float dpl = dot(r.cur - cx.a, cx.n); if (dpl < segRad) r.cur += cx.n * (segRad - dpl); }
+                            }
+                            { vec3 d = r.cur - anchorCur; float L = length(d); if (L > 1e-6f) r.cur = anchorCur + d * (r.len / L); }
+                        }
+                        if (g.selfCol) for (size_t ii = 0; ii < sp->rt.size(); ii++) { auto& r1 = sp->rt[ii]; if (r1.group != gi || r1.pinned || !r1.init) continue; vec3 a1 = (r1.parentRt >= 0 && r1.parentRt < (int)sp->rt.size()) ? sp->rt[r1.parentRt].cur : animP[r1.parent];
+                            for (size_t jj = ii + 1; jj < sp->rt.size(); jj++) { auto& r2 = sp->rt[jj]; if (r2.group != gi || r2.pinned || !r2.init) continue; if (r2.parentRt == (int)ii || r1.parentRt == (int)jj) continue;
+                                vec3 a2 = (r2.parentRt >= 0 && r2.parentRt < (int)sp->rt.size()) ? sp->rt[r2.parentRt].cur : animP[r2.parent];
+                                vec3 c1, c2; float t1, t2; segSeg(a1, r1.cur, a2, r2.cur, c1, c2, t1); segSeg(a2, r2.cur, a1, r1.cur, c1, c2, t2);
+                                vec3 dv = c1 - c2; float L = length(dv); float need = g.radius * 2.f;
+                                if (L > 1e-6f && L < need) { vec3 push = dv * ((need - L) / L) * .5f; r1.cur += push * std::min(1.f, t1 + .25f); r2.cur -= push * std::min(1.f, t2 + .25f); } } }
+                    }
+                }
+            }
+            bool anyLoc = false; for (auto& r : sp->rt) if (!r.pinned && r.group >= 0 && r.group < (int)sp->groups.size() && sp->groups[r.group].enabled && sp->groups[r.group].loc > .001f) { anyLoc = true; break; }
+            if (anyLoc) {
+                for (auto& r : sp->rt) { if (r.pinned || r.joint < 0 || r.group < 0 || r.group >= (int)sp->groups.size()) continue; auto& g = sp->groups[r.group]; if (!g.enabled || g.loc <= .001f || !r.init) continue;
+                    float t01 = r.chainLen > 1 ? std::clamp(r.depth / float(r.chainLen - 1), 0.f, 1.f) : 0.f;
+                    vec3 off = (r.cur - animP[r.joint]) * g.loc * (1.f - .5f * g.falloff * t01);
+                    int par = r.parent; a.pos[r.joint] += rotate(par >= 0 && par < (int)animG.size() ? conj(animG[par]) : quat(), off); }
+                R.fk();
+            }
+            for (auto& r : sp->rt) {
+                if (r.pinned || !r.init || r.joint < 0 || r.group < 0 || r.group >= (int)sp->groups.size()) continue;
+                auto& g = sp->groups[r.group]; if (!g.enabled) continue;
+                vec3 anchAnim = animP[r.parent];
+                vec3 anchSim = (r.parentRt >= 0 && r.parentRt < (int)sp->rt.size()) ? sp->rt[r.parentRt].cur : anchAnim;
+                vec3 dn = animP[r.joint] - anchAnim, dw = r.cur - anchSim;
+                if (length(dn) > 1e-6f && length(dw) > 1e-6f) R.setGlobal(r.joint, normalize(fromTo(normalize(dn), normalize(dw)) * animG[r.joint]), std::clamp(g.blend, 0.f, 1.f));
+            }
+        }
+    }
     if (auto h = e.get<CHair>()) { mat4 hm; int SG = std::clamp(h->segments, 2, 8), S = std::clamp(h->strands, 1, 64);
         if (sockets(e, "Head", hm)) { vec3 hc = xfPoint(hm, {0, .11f, 0});
             if (!h->init || (int)h->rt.size() != S) { h->rt.assign(S, {}); h->init = true;

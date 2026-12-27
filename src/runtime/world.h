@@ -25,7 +25,7 @@ extern const char* SHAPES[7]; extern const char* SHADINGS[8]; extern const char*
 struct CMesh : Component { COMP(CMesh, C_MESH, "Mesh") int shape = 0; std::string texture, graph; float graphFresnel = .45f; vec3 color{.8f, .8f, .8f}; float roughness = 1, metallic = 1, tiling = 2, normalStrength = 1; vec3 emissive; float glow = 0; int shading = 0; float opacity = 1, dissolve = 0; int globalSlot = -1; float globalAmt = 1; bool stochastic = false; bool shadows = true; std::shared_ptr<GenMesh> gen; MaterialGpu gpu; std::string sig; void visit(Visitor& v) override; };
 struct CModel : Component { COMP(CModel, C_MODEL, "Model Instance") std::string path; vec3 tint{1, 1, 1}; bool shadows = true; void visit(Visitor& v) override { v.f("Path", path, "bmdl"); v.f("Tint", tint, true); v.f("Cast shadows", shadows); } };
 struct AnimLayer { std::string clip; float weight = 0, time = 0; };
-struct CAnimator : Component { COMP(CAnimator, C_ANIMATOR, "Animator") bool alwaysUpdate = true, rootMotion = false; std::string graph, retargetFrom, retargetMap, pose; float poseW = 1; float recover = .4f, speed = 1; void visit(Visitor& v) override { v.f("Always update", alwaysUpdate); v.f("Apply root motion", rootMotion); v.f("Graph", graph, "json"); v.f("Face graph", faceGraph, "face.json"); v.f("Face clip (Audio2Face)", faceClip, "face.json"); v.f("Retarget clips from", retargetFrom, "bmdl"); v.f("Retarget bone map", retargetMap); v.f("Recover time", recover, 0, 2); v.f("Speed", speed, 0, 4); v.f("Pose (json)", pose, "json"); v.f("Pose weight", poseW, 0, 1); }
+struct CAnimator : Component { COMP(CAnimator, C_ANIMATOR, "Animator") bool alwaysUpdate = true, rootMotion = false; vec3 rootBump{}; /* Batch FG: transient hips offset (editor bake/probe excitation), model space */ std::string graph, retargetFrom, retargetMap, pose; float poseW = 1; float recover = .4f, speed = 1; void visit(Visitor& v) override { v.f("Always update", alwaysUpdate); v.f("Apply root motion", rootMotion); v.f("Graph", graph, "json"); v.f("Face graph", faceGraph, "face.json"); v.f("Face clip (Audio2Face)", faceClip, "face.json"); v.f("Retarget clips from", retargetFrom, "bmdl"); v.f("Retarget bone map", retargetMap); v.f("Recover time", recover, 0, 2); v.f("Speed", speed, 0, 4); v.f("Pose (json)", pose, "json"); v.f("Pose weight", poseW, 0, 1); }
     // runtime
     vec3 pushF, lean; float pushT = 0; /* force of cloth on the body, N */ json g = json::object(); std::string loaded; float mvF = 0, mvR = 0, sF = 0, sR = 0, aimW = 0, aimT = 0, aimYaw = 0, aimPitch = 0, kick = 0, phase = 0, idleT = 0, blinkT = 2, blink = 0, airW = 0, airT = 0, hold = 0, actT = -1, vy = 0, landK = 0; bool grounded = true; std::string action; vec3 handL{}, handR{}; float handWL = 0, handWR = 0; vec3 footL{}, footR{}; float footWL = 0, footWR = 0; /* ikFoot targets (world) */ std::vector<float> faceEnv; float faceT = 0, faceDur = 0, jaw = 0, jawT = 0, lip = 0, lipT = 0, brow = 0, browT = 0, talk = 0; std::string faceGraph, faceClip, faceLoaded, faceClipLoaded; std::vector<float> faceLipEnv; std::vector<vec3> faceClipData; float faceClipT = 0, faceClipFps = 30; bool faceClipOn = false;
     std::map<std::string, float> params; /* animation-controller parameters (Lua anim.param) */
@@ -140,11 +140,23 @@ struct CDecal : Component { COMP(CDecal, C_DECAL, "Decal") std::string texture; 
 // under gravity + inertia on top of the animated pose. Blank bone list auto-detects
 // Hair/Breast/Skirt/Scarf/Tie/*_End bones. Body sway adds a soft torso/head lag.
 struct CSprings : Component { COMP(CSprings, C_SPRINGS, "Spring Bones") std::string bones; float stiffness = .9f, damping = 10, gravity = 1, sway = .5f;
-    std::string colBone[4]; vec3 colOff[4]{}; float colRad[4] = {}; /* collision spheres: bone name (blank = body), local offset, radius (0 = off) */
-    struct RT { int joint = -1, parent = -1; vec3 cur, prev, prevA; float len = 0; bool init = false; };
+    std::string colBone[4]; vec3 colOff[4]{}; float colRad[4] = {}; /* legacy collision spheres: bone name (blank = body), local offset, radius (0 = off) */
+    /* Batch FG (SpringFX model): renamable groups with per-group settings/presets, sphere/capsule/
+       plane colliders, and baked rotation keyframes. Serialized as JSON text in fxGroups/fxBaked
+       (parsed into the caches below); when fxGroups is empty the legacy fields above form one group. */
+    std::string fxGroups, fxBaked;
+    struct Group { std::string name = "Group"; bool enabled = true; std::string roots; float stiffness = .4f, damping = 8, gravity = 1, radius = .02f, wind = 0, falloff = 0, blend = 1, limit = 180, loc = 0; int iters = 2, subs = 2; bool selfCol = false; };
+    struct Collider { int type = 0; /* 0 sphere, 1 capsule, 2 plane */ std::string bone, bone2; vec3 off{}, off2{}; vec3 nrm{0, 1, 0}; float rad = .1f; };
+    std::vector<Group> groups; std::vector<Collider> colliders; /* parsed cache of fxGroups */
+    struct RT { int joint = -1, parent = -1, parentRt = -1, group = -1, depth = 0, chainLen = 1; vec3 cur, prev, prevA; float len = 0; bool init = false, pinned = false; };
     std::vector<RT> rt; std::string sig; vec3 swayV{}, swayO{}, swayA{}; bool swayInit = false;
+    float simT = 0, bakeT = 0; bool bakeLoop = true;
+    std::vector<int> bakeJoints; std::vector<quat> bakeFrames; int bakeFps = 60; std::string bakeSig; /* parsed cache of fxBaked: frames x bakeJoints global quats */
     void visit(Visitor& v) override { v.f("Bones (blank = auto)", bones); v.f("Stiffness", stiffness, 0, 1, .01f); v.f("Damping", damping, 0, 40, .5f); v.f("Gravity", gravity, 0, 3, .05f); v.f("Body sway", sway, 0, 1, .01f);
-        for (int i = 0; i < 4; i++) { char nb[40], no[40], nr[40]; snprintf(nb, 40, "Collider bone %d", i + 1); snprintf(no, 40, "Collider offset %d", i + 1); snprintf(nr, 40, "Collider radius %d", i + 1); v.f(nb, colBone[i]); v.f(no, colOff[i]); v.f(nr, colRad[i], 0, 1, .01f); } } };
+        for (int i = 0; i < 4; i++) { char nb[40], no[40], nr[40]; snprintf(nb, 40, "Collider bone %d", i + 1); snprintf(no, 40, "Collider offset %d", i + 1); snprintf(nr, 40, "Collider radius %d", i + 1); v.f(nb, colBone[i]); v.f(no, colOff[i]); v.f(nr, colRad[i], 0, 1, .01f); }
+        v.f("SpringFX groups (edit in SpringFX window)", fxGroups); v.f("Baked springs (json)", fxBaked); } };
+void springsParse(CSprings& sp);                 /* fxGroups -> groups/colliders caches (legacy fallback) */
+std::string springsSerialize(const CSprings& sp); /* groups/colliders caches -> fxGroups JSON */
 // CPU verlet hair strands anchored to the Head bone, drawn as tapered streaks.
 // Identity + personality seed for the Lua NPC brain (scripts/npc.lua):
 // traits shape temperament/curiosity-driven behaviour and witness memory.

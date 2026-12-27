@@ -521,4 +521,54 @@ void World::applyTimelines(float dt) {
     }
 }
 
+// ---- Batch FG: SpringFX group data (fxGroups JSON <-> caches) ----------------------------
+void springsParse(CSprings& sp) {
+    sp.groups.clear(); sp.colliders.clear();
+    if (sp.fxGroups.empty()) {
+        CSprings::Group g; g.name = "Legacy"; g.roots = sp.bones; g.stiffness = sp.stiffness; g.damping = sp.damping; g.gravity = sp.gravity; g.radius = .02f; g.blend = 1; g.limit = 180;
+        sp.groups.push_back(g);
+        for (int i = 0; i < 4; i++) if (sp.colRad[i] > 0) { CSprings::Collider c; c.type = 0; c.bone = sp.colBone[i]; c.off = sp.colOff[i]; c.rad = sp.colRad[i]; sp.colliders.push_back(c); }
+        return;
+    }
+    try {
+        json j = json::parse(sp.fxGroups);
+        auto arr3 = [](const json& a, vec3& v) { if (a.is_array()) { if (a.size() > 0) v.x = a[0].get<float>(); if (a.size() > 1) v.y = a[1].get<float>(); if (a.size() > 2) v.z = a[2].get<float>(); } };
+        if (j.contains("groups")) for (auto& o : j["groups"]) {
+            CSprings::Group g;
+            g.name = o.value("name", std::string("Group")); g.enabled = o.value("enabled", true); g.roots = o.value("roots", std::string(""));
+            g.stiffness = o.value("stiffness", g.stiffness); g.damping = o.value("damping", g.damping); g.gravity = o.value("gravity", g.gravity);
+            g.radius = o.value("radius", g.radius); g.wind = o.value("wind", 0.f); g.falloff = o.value("falloff", 0.f); g.blend = o.value("blend", 1.f);
+            g.limit = o.value("limit", 180.f); g.loc = o.value("loc", 0.f); g.iters = std::clamp(o.value("iters", 2), 1, 8); g.subs = std::clamp(o.value("subs", 2), 1, 8); g.selfCol = o.value("selfCol", false);
+            sp.groups.push_back(g);
+        }
+        if (j.contains("colliders")) for (auto& o : j["colliders"]) {
+            CSprings::Collider c;
+            c.type = std::clamp(o.value("type", 0), 0, 2); c.bone = o.value("bone", std::string("")); c.bone2 = o.value("bone2", std::string(""));
+            if (o.contains("off")) arr3(o["off"], c.off);
+            if (o.contains("off2")) arr3(o["off2"], c.off2);
+            if (o.contains("nrm")) arr3(o["nrm"], c.nrm);
+            c.rad = o.value("rad", .1f);
+            sp.colliders.push_back(c);
+        }
+    } catch (...) { sp.groups.clear(); sp.colliders.clear(); }
+    if (sp.groups.empty()) { CSprings::Group g; g.name = "Legacy"; g.roots = sp.bones; g.stiffness = sp.stiffness; g.damping = sp.damping; g.gravity = sp.gravity; sp.groups.push_back(g); }
+}
+std::string springsSerialize(const CSprings& sp) {
+    json j; j["v"] = 1; j["groups"] = json::array(); j["colliders"] = json::array();
+    for (auto& g : sp.groups) {
+        json o; o["name"] = g.name; o["enabled"] = g.enabled; o["roots"] = g.roots;
+        o["stiffness"] = g.stiffness; o["damping"] = g.damping; o["gravity"] = g.gravity; o["radius"] = g.radius;
+        o["wind"] = g.wind; o["falloff"] = g.falloff; o["blend"] = g.blend; o["limit"] = g.limit; o["loc"] = g.loc;
+        o["iters"] = g.iters; o["subs"] = g.subs; o["selfCol"] = g.selfCol;
+        j["groups"].push_back(o);
+    }
+    for (auto& c : sp.colliders) {
+        json o; o["type"] = c.type; o["bone"] = c.bone; o["bone2"] = c.bone2;
+        o["off"] = json::array({c.off.x, c.off.y, c.off.z}); o["off2"] = json::array({c.off2.x, c.off2.y, c.off2.z}); o["nrm"] = json::array({c.nrm.x, c.nrm.y, c.nrm.z});
+        o["rad"] = c.rad;
+        j["colliders"].push_back(o);
+    }
+    return j.dump();
+}
+
 }
