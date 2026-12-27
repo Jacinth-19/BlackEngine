@@ -106,7 +106,7 @@ those).
   Assets cards; per-field referenced-by and notes missing)
 - ❌ **Palette asset fields + Apply Palette dialog** (command palette exists)
 - ❌ **Image viewer window**, **Bitmap font inspector**, **Height import
-  fields**, **per-clip model import settings**, **texture import settings view**
+  fields**
 - ❌ **Loading window**, **Build Report window**
 - ✅ **Project Hub** — Window > Project Hub: recents (~/.blackeditor.json),
   folder discovery scan, new-project scaffold (black.project.json +
@@ -442,8 +442,14 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
 - **EQ** — Scene-view draw modes (Unlit/Albedo/Normals/Roughness/
   Metallic/AO/Emission/Mipmaps) via `F.dbg` frame uniform + mesh.frag
   branch, editor Scene tab only, combo in viewport view popup.
+- **EY** — Import Settings window (Tools > Import settings): browse cooked
+  .btex/.bmdl assets, per-asset `<asset>.import.json` sidecars (texture
+  source/kind/max/strength; model source/anim/tris/texmax/scale/skip
+  nodes/only node/per-clip toggles), Reimport via blackcook (new
+  `--clips` filter), project defaults in saved/import_defaults.json
+  seeding the Import dialog (906e178).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
-graph designers, skinning-weight painting, import-settings UI, prefab
+graph designers, skinning-weight painting, prefab
 instance editing, multi-scene editing) — start only on request.
