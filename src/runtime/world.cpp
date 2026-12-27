@@ -1,4 +1,6 @@
 #include "runtime/world.h"
+#include "runtime/cvar.h"
+#include "imgui.h"
 #include "core/zones.h"
 #include "runtime/savegame.h"
 #include "runtime/terrain.h"
@@ -17,11 +19,11 @@
 #include <cstdlib>
 #include <functional>
 namespace blk {
-World world; const char* SHAPES[7] = {"Box", "Sphere", "Cylinder", "Torus", "Plane", "Shard", "Cone"}; const char* SHADINGS[8] = {"Standard", "Skin", "Hair", "Eye", "Glass", "Unlit", "Fabric", "Mirror"}; const char* BODYTYPES[3] = {"Static", "Dynamic", "Kinematic"}; const char* LIGHTTYPES[3] = {"Point", "Spot", "Area"}; const char* SPRFILTERS[2] = {"Linear", "Nearest"}; const char* SPRLOOP[3] = {"Loop", "Once", "Ping Pong"}; const char* TILEORIENT[5] = {"Orthogonal", "Isometric", "Hex Pointy", "Hex Flat", "Staggered"}; const char* BODY2DTYPES[3] = {"Static", "Dynamic", "Kinematic"}; const char* BODY2DSHAPES[2] = {"Box", "Circle"}; const char* JOINTTYPES[6] = {"Fixed", "Hinge", "Slider", "Spring", "Ball Socket", "Configurable"}; const char* JOINTAXES[3] = {"Free", "Limited", "Locked"};
+World world; const char* SHAPES[7] = {"Box", "Sphere", "Cylinder", "Torus", "Plane", "Shard", "Cone"}; const char* SHADINGS[8] = {"Standard", "Skin", "Hair", "Eye", "Glass", "Unlit", "Fabric", "Mirror"}; const char* BODYTYPES[3] = {"Static", "Dynamic", "Kinematic"}; const char* LIGHTTYPES[3] = {"Point", "Spot", "Area"}; const char* LFXTYPES[6] = {"None", "Candle", "Fire", "Strobe", "Pulse", "Lightning"}; const char* SPRFILTERS[2] = {"Linear", "Nearest"}; const char* SPRLOOP[3] = {"Loop", "Once", "Ping Pong"}; const char* TILEORIENT[5] = {"Orthogonal", "Isometric", "Hex Pointy", "Hex Flat", "Staggered"}; const char* BODY2DTYPES[3] = {"Static", "Dynamic", "Kinematic"}; const char* BODY2DSHAPES[2] = {"Box", "Circle"}; const char* JOINTTYPES[6] = {"Fixed", "Hinge", "Slider", "Spring", "Ball Socket", "Configurable"}; const char* JOINTAXES[3] = {"Free", "Limited", "Locked"};
 void CMesh::visit(Visitor& v) { v.f("Shape", shape, SHAPES, 7); v.f("Shading", shading, SHADINGS, 8); v.f("Texture", texture, "tex"); v.f("Shader graph", graph, "graph"); v.f("Graph fresnel", graphFresnel, 0, 1, .01f); v.f("Color", color, true); v.f("Roughness", roughness, 0, 1); v.f("Metallic", metallic, 0, 1); v.f("Tiling (m)", tiling, 0, 20); v.f("Stochastic tiling", stochastic); v.f("Normal strength", normalStrength, 0, 3); v.f("Emissive", emissive, true); v.f("Glow", glow, 0, 40, .05f); v.f("Opacity", opacity, 0, 1); v.f("Dissolve", dissolve, 0, 1, .01f); v.f("Global slot", globalSlot); v.f("Global amount", globalAmt, 0, 4, .05f); v.f("Cast shadows", shadows); }
-std::unique_ptr<Component> makeComponent(int id) { switch (id) { case C_MESH: return std::make_unique<CMesh>(); case C_MODEL: return std::make_unique<CModel>(); case C_ANIMATOR: return std::make_unique<CAnimator>(); case C_FOOTIK: return std::make_unique<CFootIK>(); case C_ATTACH: return std::make_unique<CAttach>(); case C_LIGHT: return std::make_unique<CLight>(); case C_SKY: return std::make_unique<CSky>(); case C_CAMERA: return std::make_unique<CCamera>(); case C_BODY: return std::make_unique<CBody>(); case C_CHARACTER: return std::make_unique<CCharacter>(); case C_GLASS: return std::make_unique<CGlass>(); case C_SCRIPT: return std::make_unique<CScript>(); case C_CLOTH: return std::make_unique<CCloth>(); case C_PCG: return std::make_unique<CPCG>(); case C_VFX: return std::make_unique<CVfx>(); case C_VIDEO: return std::make_unique<CVideo>(); case C_TERRAIN: return std::make_unique<CTerrain>(); case C_DECAL: return std::make_unique<CDecal>(); case C_SPRINGS: return std::make_unique<CSprings>(); case C_HAIR: return std::make_unique<CHair>(); case C_NPC: return std::make_unique<CNpc>(); case C_PATH: return std::make_unique<CPath>(); case C_VOLUME: return std::make_unique<CVolume>(); case C_OCEAN: return std::make_unique<COcean>(); case C_POSTVOL: return std::make_unique<CPostVol>(); case C_NAVAGENT: return std::make_unique<CNavAgent>(); case C_RAGDOLL: return std::make_unique<CRagdoll>(); case C_MORPH: return std::make_unique<CMorph>(); case C_TIMELINE: return std::make_unique<CTimeline>(); case C_JOINT: return std::make_unique<CJoint>(); case C_SPRITE: return std::make_unique<CSprite>(); case C_SPRANIM: return std::make_unique<CSpriteAnimator>(); case C_TILEMAP: return std::make_unique<CTilemap>(); case C_BODY2D: return std::make_unique<CBody2D>(); case C_INDICATOR: return std::make_unique<CIndicator>(); case C_VATCROWD: return std::make_unique<CVatCrowd>(); case C_VOXEL: return std::make_unique<CVoxel>(); case C_PREFAB: return std::make_unique<CPrefab>(); case C_FABRIC: return std::make_unique<CFabric>(); } return nullptr; }
-const char* componentName(int i) { static const char* n[] = {"Mesh", "Model Instance", "Animator", "Foot IK", "Attach to bone", "Light", "Sky and sun", "Camera", "Rigid Body", "Character", "Breakable Glass", "Script", "Cloth", "PCG Building", "VFX Emitter", "Video Screen", "Terrain", "Decal", "Spring Bones", "Hair Strands", "NPC Brain", "Spline Path", "Fog Volume", "Ocean", "Post Volume", "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite", "Sprite Animator", "Tilemap", "Rigid Body 2D", "Off-Screen Indicator", "VAT Crowd", "Voxel Volume", "Prefab Link", "Fabric"}; return n[i]; }
-const char* componentIcon(int i) { static const char* n[] = {PH_SHAPES, PH_CUBE, PH_FILM_STRIP, PH_FOOTPRINTS, PH_LINK, PH_LIGHTBULB, PH_SUN, PH_VIDEO_CAMERA, PH_BOWLING_BALL, PH_PERSON, PH_APP_WINDOW, PH_CODE, PH_T_SHIRT, PH_BUILDINGS, PH_SPARKLE, PH_FILM_STRIP, PH_MOUNTAINS, PH_IMAGE, PH_CIRCLE_DASHED, PH_CIRCLE_NOTCH, PH_PERSON, PH_BEZIER_CURVE, PH_CLOUD_FOG, PH_WAVES, PH_CUBE, PH_PERSON, PH_PERSON, PH_PERSON, PH_FILM_STRIP, PH_LINK_SIMPLE_HORIZONTAL, PH_IMAGE_SQUARE, PH_FILM_SLATE, PH_GRID_FOUR, PH_BOWLING_BALL, PH_CROSSHAIR, PH_GRID_FOUR, PH_PACKAGE, PH_T_SHIRT}; return n[i]; }
+std::unique_ptr<Component> makeComponent(int id) { switch (id) { case C_MESH: return std::make_unique<CMesh>(); case C_MODEL: return std::make_unique<CModel>(); case C_ANIMATOR: return std::make_unique<CAnimator>(); case C_FOOTIK: return std::make_unique<CFootIK>(); case C_ATTACH: return std::make_unique<CAttach>(); case C_LIGHT: return std::make_unique<CLight>(); case C_SKY: return std::make_unique<CSky>(); case C_CAMERA: return std::make_unique<CCamera>(); case C_BODY: return std::make_unique<CBody>(); case C_CHARACTER: return std::make_unique<CCharacter>(); case C_GLASS: return std::make_unique<CGlass>(); case C_SCRIPT: return std::make_unique<CScript>(); case C_CLOTH: return std::make_unique<CCloth>(); case C_PCG: return std::make_unique<CPCG>(); case C_VFX: return std::make_unique<CVfx>(); case C_VIDEO: return std::make_unique<CVideo>(); case C_TERRAIN: return std::make_unique<CTerrain>(); case C_DECAL: return std::make_unique<CDecal>(); case C_SPRINGS: return std::make_unique<CSprings>(); case C_HAIR: return std::make_unique<CHair>(); case C_NPC: return std::make_unique<CNpc>(); case C_PATH: return std::make_unique<CPath>(); case C_VOLUME: return std::make_unique<CVolume>(); case C_OCEAN: return std::make_unique<COcean>(); case C_POSTVOL: return std::make_unique<CPostVol>(); case C_NAVAGENT: return std::make_unique<CNavAgent>(); case C_RAGDOLL: return std::make_unique<CRagdoll>(); case C_MORPH: return std::make_unique<CMorph>(); case C_TIMELINE: return std::make_unique<CTimeline>(); case C_JOINT: return std::make_unique<CJoint>(); case C_SPRITE: return std::make_unique<CSprite>(); case C_SPRANIM: return std::make_unique<CSpriteAnimator>(); case C_TILEMAP: return std::make_unique<CTilemap>(); case C_BODY2D: return std::make_unique<CBody2D>(); case C_INDICATOR: return std::make_unique<CIndicator>(); case C_VATCROWD: return std::make_unique<CVatCrowd>(); case C_VOXEL: return std::make_unique<CVoxel>(); case C_PREFAB: return std::make_unique<CPrefab>(); case C_FABRIC: return std::make_unique<CFabric>(); case C_AMBIENCE: return std::make_unique<CAmbience>(); case C_LATTICE: return std::make_unique<CLattice>(); case C_CROWD: return std::make_unique<CCrowd>(); } return nullptr; }
+const char* componentName(int i) { static const char* n[] = {"Mesh", "Model Instance", "Animator", "Foot IK", "Attach to bone", "Light", "Sky and sun", "Camera", "Rigid Body", "Character", "Breakable Glass", "Script", "Cloth", "PCG Building", "VFX Emitter", "Video Screen", "Terrain", "Decal", "Spring Bones", "Hair Strands", "NPC Brain", "Spline Path", "Fog Volume", "Ocean", "Post Volume", "Nav Agent", "Ragdoll", "Morph Targets", "Timeline", "Joint", "Sprite", "Sprite Animator", "Tilemap", "Rigid Body 2D", "Off-Screen Indicator", "VAT Crowd", "Voxel Volume", "Prefab Link", "Fabric", "Ambience", "Lattice Deformer", "Crowd Agent"}; return n[i]; }
+const char* componentIcon(int i) { static const char* n[] = {PH_SHAPES, PH_CUBE, PH_FILM_STRIP, PH_FOOTPRINTS, PH_LINK, PH_LIGHTBULB, PH_SUN, PH_VIDEO_CAMERA, PH_BOWLING_BALL, PH_PERSON, PH_APP_WINDOW, PH_CODE, PH_T_SHIRT, PH_BUILDINGS, PH_SPARKLE, PH_FILM_STRIP, PH_MOUNTAINS, PH_IMAGE, PH_CIRCLE_DASHED, PH_CIRCLE_NOTCH, PH_PERSON, PH_BEZIER_CURVE, PH_CLOUD_FOG, PH_WAVES, PH_CUBE, PH_PERSON, PH_PERSON, PH_PERSON, PH_FILM_STRIP, PH_LINK_SIMPLE_HORIZONTAL, PH_IMAGE_SQUARE, PH_FILM_SLATE, PH_GRID_FOUR, PH_BOWLING_BALL, PH_CROSSHAIR, PH_GRID_FOUR, PH_PACKAGE, PH_T_SHIRT, PH_SPEAKER_HIGH, PH_GRID_FOUR, PH_PERSON}; return n[i]; }
 struct SaveV : Visitor { json j = json::object(); void f(const char* k, bool& v) override { j[k] = v; } void f(const char* k, float& v, float, float, float) override { j[k] = std::round(v * 10000.) / 10000.; } void f(const char* k, int& v, const char* const* n, int c) override { j[k] = n[std::clamp(v, 0, c - 1)]; } void f(const char* k, int& v) override { j[k] = v; } void f(const char* k, vec3& v, bool) override { auto r = [](float x) { return std::round(x * 10000.) / 10000.; }; j[k] = {r(v.x), r(v.y), r(v.z)}; } void f(const char* k, std::string& v, const char*) override { j[k] = v; } void f(const char* k, std::vector<int>& v, const char*) override { j[k] = v; } };
 struct LoadV : Visitor { const json& j; explicit LoadV(const json& x) : j(x) {} const json* g(const char* k) { auto i = j.find(k); return i == j.end() ? nullptr : &*i; } void f(const char* k, bool& v) override { if (auto x = g(k); x && x->is_boolean()) v = *x; } void f(const char* k, float& v, float, float, float) override { if (auto x = g(k); x && x->is_number()) v = *x; } void f(const char* k, int& v, const char* const* n, int c) override { if (auto x = g(k); x && x->is_string()) for (int i = 0; i < c; i++) if (*x == n[i]) v = i; } void f(const char* k, int& v) override { if (auto x = g(k); x && x->is_number()) v = (int)*x; } void f(const char* k, vec3& v, bool) override { if (auto x = g(k); x && x->is_array() && x->size() == 3) v = {(*x)[0], (*x)[1], (*x)[2]}; } void f(const char* k, std::string& v, const char*) override { if (auto x = g(k); x && x->is_string()) v = *x; } void f(const char* k, std::vector<int>& v, const char*) override { if (auto x = g(k); x && x->is_array()) { v.clear(); for (auto& e2 : *x) if (e2.is_number()) v.push_back((int)(int32_t)e2.get<int64_t>()); } } };
 static Component* compByName(Entity& e, const std::string& n) { for (int i = 0; i < C_COUNT; i++) if (e.c[i] && n == componentName(i)) return e.c[i].get(); return nullptr; }
@@ -32,8 +34,8 @@ World::World() {} World::~World() {}
 void World::clear() { stashPersistent(); if (playing) stop(); for (auto& e : ents) pluginCompDestroy(*e); ents.clear(); byId.clear(); nextId = 1; }
 Entity* World::find(const std::string& n) const { for (auto& e : ents) if (e->name == n && !e->dead) return e.get(); return nullptr; }
 Entity* World::create(const std::string& n, int parent) { auto e = std::make_unique<Entity>(); e->id = nextId++; e->name = n; e->parent = parent; auto* p = e.get(); byId[p->id] = p; if (auto q = get(parent)) q->kids.push_back(p->id); ents.push_back(std::move(e)); return p; }
-json World::entJson(const Entity& e) const { json j; j["id"] = e.id; j["name"] = e.name; if (e.parent) j["parent"] = e.parent; if (!e.visible) j["visible"] = false; if (e.isTemplate) j["template"] = true; if (e.open) j["open"] = true; auto v = [](vec3 a) { auto r = [](float x) { return std::round(x * 10000.) / 10000.; }; return json{r(a.x), r(a.y), r(a.z)}; }; j["pos"] = v(e.pos); if (e.rot.x || e.rot.y || e.rot.z) j["rot"] = v(e.rot); if (e.scale.x != 1 || e.scale.y != 1 || e.scale.z != 1) j["scale"] = v(e.scale); json c = json::object(); for (auto& p : e.c) if (p) { SaveV s; p->visit(s); c[p->name()] = s.j; } j["components"] = c; if (!e.pcomps.empty()) { json pc = json::object(); for (auto& q : e.pcomps) pc[pluginCompName(q.type)] = q.fields; j["pluginComponents"] = pc; } return j; }
-Entity* World::entFrom(const json& j, int over) { auto e = std::make_unique<Entity>(); e->id = over ? over : j.value("id", nextId); nextId = std::max(nextId, e->id + 1); e->name = j.value("name", "Entity"); e->parent = j.value("parent", 0); e->visible = j.value("visible", true); e->isTemplate = j.value("template", false); e->open = j.value("open", false); auto v = [&](const char* k, vec3 d) { auto i = j.find(k); return i == j.end() ? d : vec3((*i)[0], (*i)[1], (*i)[2]); }; e->pos = v("pos", {}); e->rot = v("rot", {}); e->scale = v("scale", vec3(1)); if (j.contains("components")) for (auto& [k, c] : j["components"].items()) for (int i = 0; i < C_COUNT; i++) if (k == componentName(i)) { e->c[i] = makeComponent(i); LoadV l(c); e->c[i]->visit(l); } if (j.contains("pluginComponents") && j["pluginComponents"].is_object()) for (auto& [k, c] : j["pluginComponents"].items()) { int t = pluginCompType(k.c_str()); if (t >= 0) e->pcomps.push_back({t, nullptr, c.is_object() ? c : json::object()}); else LOGW("[plugin] component '%s' is not loaded; its data is kept in the level file only while the plugin is missing", k.c_str()); } auto* p = e.get(); byId[p->id] = p; ents.push_back(std::move(e)); return p; }
+json World::entJson(const Entity& e) const { json j; j["id"] = e.id; j["name"] = e.name; if (!e.notes.empty()) j["notes"] = e.notes; if (e.parent) j["parent"] = e.parent; if (!e.visible) j["visible"] = false; if (e.isTemplate) j["template"] = true; if (e.open) j["open"] = true; auto v = [](vec3 a) { auto r = [](float x) { return std::round(x * 10000.) / 10000.; }; return json{r(a.x), r(a.y), r(a.z)}; }; j["pos"] = v(e.pos); if (e.rot.x || e.rot.y || e.rot.z) j["rot"] = v(e.rot); if (e.scale.x != 1 || e.scale.y != 1 || e.scale.z != 1) j["scale"] = v(e.scale); json c = json::object(); for (auto& p : e.c) if (p) { SaveV s; p->visit(s); c[p->name()] = s.j; } j["components"] = c; if (!e.pcomps.empty()) { json pc = json::object(); for (auto& q : e.pcomps) pc[pluginCompName(q.type)] = q.fields; j["pluginComponents"] = pc; } return j; }
+Entity* World::entFrom(const json& j, int over) { auto e = std::make_unique<Entity>(); e->id = over ? over : j.value("id", nextId); nextId = std::max(nextId, e->id + 1); e->name = j.value("name", "Entity"); e->notes = j.value("notes", std::string("")); e->parent = j.value("parent", 0); e->visible = j.value("visible", true); e->isTemplate = j.value("template", false); e->open = j.value("open", false); auto v = [&](const char* k, vec3 d) { auto i = j.find(k); return i == j.end() ? d : vec3((*i)[0], (*i)[1], (*i)[2]); }; e->pos = v("pos", {}); e->rot = v("rot", {}); e->scale = v("scale", vec3(1)); if (j.contains("components")) for (auto& [k, c] : j["components"].items()) for (int i = 0; i < C_COUNT; i++) if (k == componentName(i)) { e->c[i] = makeComponent(i); LoadV l(c); e->c[i]->visit(l); } if (j.contains("pluginComponents") && j["pluginComponents"].is_object()) for (auto& [k, c] : j["pluginComponents"].items()) { int t = pluginCompType(k.c_str()); if (t >= 0) e->pcomps.push_back({t, nullptr, c.is_object() ? c : json::object()}); else LOGW("[plugin] component '%s' is not loaded; its data is kept in the level file only while the plugin is missing", k.c_str()); } auto* p = e.get(); byId[p->id] = p; ents.push_back(std::move(e)); return p; }
 void World::fromJson(const json& j) { clear(); for (auto& e : j.at("entities")) entFrom(e); for (auto& e : ents) if (auto p = get(e->parent)) p->kids.push_back(e->id); else e->parent = 0; updateTransforms(); applySky(0); for (auto& e : ents) if (e->get<CFabric>()) fabricEnsure(*e); }
 json World::toJson() const { json j; j["version"] = 1; j["entities"] = json::array(); for (auto& e : ents) if (!e->dead) j["entities"].push_back(entJson(*e)); return j; }
 bool World::load(const std::string& p) { std::string t = readText(p); if (t.empty()) { LOGE("level not found: %s", p.c_str()); return false; } json j = json::parse(t, nullptr, false); if (j.is_discarded()) { LOGE("%s is not valid JSON", p.c_str()); return false; } fromJson(j); restorePersistent(); levelPath = p; crashSetContext("level", p); LOGI("level %s: %zu entities", p.c_str(), ents.size()); analyticsTrack("level_load", json{{"level", p}, {"entities", (int)ents.size()}}); return true; }
@@ -274,9 +276,72 @@ static void spriteAnimUpdate(World& w, float dt) {
         vec4 r = sh->rects[a->frames[a->frame]];
         s.rectX = r.x; s.rectY = r.y; s.rectW = r.z; s.rectH = r.w; }
 }
-void World::update(float dt) { BK_ZONE("World update"); frameDt = dt;
+static uint32_t floatBits(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
+void World::update(float dt) { BK_ZONE("World update"); frameDt = dt; dt *= cvarGetFloat("game.timeScale", 1.f); if (dt <= 0) { cvarTick(0); return; }
     float rawDt = std::min(dt, .05f); dt = rawDt * simScale; clothTick(dt); if (!playing) { updateTransforms(); for (auto& e : ents) if (e->get<CAnimator>()) animate(*e, dt); updateTransforms(); for (auto& e : ents) if (!e->dead && e->visible && !e->pcomps.empty()) pluginCompUpdate(*e, dt); updateTransforms(); applySky(0); return; }
-    time += dt; hud.clear(); double t0 = now(); std::vector<int> ids; for (auto& e : ents) if (!e->started && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = get(i)) { bool t = false; for (auto p = e; p; p = get(p->parent)) t |= p->isTemplate; e->started = true; if (!t) { updateTransforms(); addBody(*e); script->start(*e); } }
+    time += dt; hud.clear(); cvarTick(dt);
+    { /* Batch FH: debug draw lifetimes, ambience loops, crowd steering, lattice rebuilds */
+        for (size_t i = 0; i < dbgPrims.size();) { dbgPrims[i].life -= dt; if (dbgPrims[i].ttl > 0 && dbgPrims[i].life <= 0) { dbgPrims[i] = dbgPrims.back(); dbgPrims.pop_back(); } else i++; }
+        for (size_t i = 0; i < dbgTexts.size();) { dbgTexts[i].life -= dt; if (dbgTexts[i].life <= 0) { dbgTexts[i] = dbgTexts.back(); dbgTexts.pop_back(); } else i++; }
+        static std::map<int, int> ambHandles;
+        for (auto& e : ents) { auto* am = e->get<CAmbience>(); if (!am) continue;
+            if (am->playOnAwake && !am->sound.empty()) {
+                auto it = ambHandles.find(e->id);
+                if (it == ambHandles.end()) { int h = audioPlayAt(am->sound, am->volume, am->pitch, true, e->world.pos(), am->range); if (h >= 0) { ambHandles[e->id] = h; am->handle = h; } }
+                else { audioSetPos(it->second, e->world.pos()); am->handle = it->second; }
+            } else if (am->handle >= 0) { audioStop(am->handle); am->handle = -1; ambHandles.erase(e->id); }
+        }
+        for (auto it = ambHandles.begin(); it != ambHandles.end();) { if (!get(it->first)) { audioStop(it->second); it = ambHandles.erase(it); } else it++; }
+        for (auto& e : ents) { auto* cr = e->get<CCrowd>(); if (!cr || e->dead || !e->visible) continue;
+            vec3 tgt = cr->usePoint ? cr->point : vec3(0, 0, 0); if (!cr->usePoint && !cr->target.empty()) { if (auto* te = find(cr->target)) tgt = te->world.pos(); }
+            vec3 to = tgt - e->pos; to.y = 0; float dist = length(to); vec3 want = dist > 1e-4f ? to * (1.f / dist) : vec3(0, 0, 0);
+            float sp = cr->speed; if (dist < cr->arrive) sp *= std::clamp(dist / std::max(.05f, cr->arrive), 0.f, 1.f);
+            vec3 sep(0, 0, 0);
+            for (auto& o : ents) { if (o.get() == e.get()) continue; auto* oc = o->get<CCrowd>(); if (!oc) continue; vec3 d = e->pos - o->pos; d.y = 0; float L = length(d); float rr = cr->sepRadius + oc->sepRadius; if (L > 1e-4f && L < rr) sep += d * ((rr - L) / L); }
+            vec3 des = want * sp + sep * 2.2f;
+            cr->vel += (des - cr->vel) * std::clamp(dt * 3.f, 0.f, 1.f);
+            e->pos += cr->vel * dt; e->pos.y = e->world.pos().y;
+        }
+        for (auto& e : ents) { auto* lt = e->get<CLattice>(); auto* cm = e->get<CMesh>(); if (!lt || !cm) continue;
+            uint64_t sg = std::hash<std::string>{}(lt->src) ^ (uint64_t)lt->divX * 3ull ^ (uint64_t)lt->divY * 131ull ^ (uint64_t)lt->divZ * 8191ull ^ (uint64_t)(floatBits(lt->bend) ^ floatBits(lt->twist) * 2654435761u ^ floatBits(lt->squash) * 40503u ^ floatBits(lt->pinch) * 97u);
+            if (lt->built && sg == lt->sig) continue;
+            auto* mdl = lt->src.empty() ? nullptr : renderer.model(lt->src);
+            if (!mdl || mdl->mesh.cpuV.empty()) continue;
+            auto& V0 = mdl->mesh.cpuV; std::vector<Vertex> V = V0; auto& I = mdl->mesh.cpuI;
+            vec3 mn = mdl->mesh.bmin, mx = mdl->mesh.bmax, sz = mx - mn; sz.x = std::max(sz.x, 1e-4f); sz.y = std::max(sz.y, 1e-4f); sz.z = std::max(sz.z, 1e-4f);
+            int nx = lt->divX + 1, ny = lt->divY + 1, nz = lt->divZ + 1;
+            auto cpRest = [&](int i, int j, int k) { return vec3(mn.x + sz.x * (nx > 1 ? i / float(nx - 1) : .5f), mn.y + sz.y * (ny > 1 ? j / float(ny - 1) : .5f), mn.z + sz.z * (nz > 1 ? k / float(nz - 1) : .5f)); };
+            std::vector<vec3> CP((size_t)nx * ny * nz);
+            for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) for (int k = 0; k < nz; k++) {
+                vec3 p = cpRest(i, j, k); float v = ny > 1 ? j / float(ny - 1) : .5f;
+                vec3 rel = p - vec3((mn.x + mx.x) * .5f, mn.y, (mn.z + mx.z) * .5f);
+                auto rotY = [&](vec3 q, float a) { float c = std::cos(a), s2 = std::sin(a); return vec3(q.x * c + q.z * s2, q.y, -q.x * s2 + q.z * c); };
+                rel = rotY(rel, lt->twist * v + lt->bend * v * v);
+                float pinchK = std::max(0.f, 1.f - std::abs(2.f * v - 1.f)); rel.x *= 1.f - lt->pinch * pinchK; rel.z *= 1.f - lt->pinch * pinchK;
+                vec3 np = vec3((mn.x + mx.x) * .5f, mn.y, (mn.z + mx.z) * .5f) + rel;
+                np.y = mn.y + (np.y - mn.y) * (1.f - lt->squash * .9f); np.y = (mn.y + mx.y) * .5f + (np.y - (mn.y + mx.y) * .5f);
+                float bulge = 1.f + lt->squash * .35f * std::max(0.f, 1.f - std::abs(2.f * v - 1.f));
+                np.x = (mn.x + mx.x) * .5f + (np.x - (mn.x + mx.x) * .5f) * bulge; np.z = (mn.z + mx.z) * .5f + (np.z - (mn.z + mx.z) * .5f) * bulge;
+                CP[((size_t)j * nx + i) * nz + k] = np;
+            }
+            for (auto& vtx : V) {
+                vec3 p(vtx.p[0], vtx.p[1], vtx.p[2]);
+                float u = std::clamp((p.x - mn.x) / sz.x, 0.f, 1.f), vv = std::clamp((p.y - mn.y) / sz.y, 0.f, 1.f), w = std::clamp((p.z - mn.z) / sz.z, 0.f, 1.f);
+                float fu = u * (nx - 1), fv = vv * (ny - 1), fw = w * (nz - 1);
+                int iu = std::min(nx - 2, (int)fu), iv = std::min(ny - 2, (int)fv), iw = std::min(nz - 2, (int)fw);
+                if (iu < 0) iu = 0; if (iv < 0) iv = 0; if (iw < 0) iw = 0;
+                float tu = std::clamp(fu - iu, 0.f, 1.f), tv = std::clamp(fv - iv, 0.f, 1.f), tw2 = std::clamp(fw - iw, 0.f, 1.f);
+                vec3 acc2(0, 0, 0);
+                for (int dj = 0; dj <= 1; dj++) for (int di = 0; di <= 1; di++) for (int dk = 0; dk <= 1; dk++) {
+                    float wgt = (di ? tu : 1 - tu) * (dj ? tv : 1 - tv) * (dk ? tw2 : 1 - tw2);
+                    acc2 += CP[((size_t)(iv + dj) * nx + (iu + di)) * nz + (iw + dk)] * wgt;
+                }
+                vtx.p[0] = acc2.x; vtx.p[1] = acc2.y; vtx.p[2] = acc2.z;
+            }
+            cm->gen = renderer.generated(V, I, GiMesh{});
+            lt->sig = sg; lt->built = true;
+        }
+    } double t0 = now(); std::vector<int> ids; for (auto& e : ents) if (!e->started && !e->dead) ids.push_back(e->id); for (int i : ids) if (auto e = get(i)) { bool t = false; for (auto p = e; p; p = get(p->parent)) t |= p->isTemplate; e->started = true; if (!t) { updateTransforms(); addBody(*e); script->start(*e); } }
     inputMapUpdate(input);
     { static double lastPoll = 0; static std::map<int, std::pair<std::string, int64_t>> seen; double tnow = now();
       if (tnow - lastPoll > .4) { lastPoll = tnow; if (script) for (auto& e : ents) { auto cs = e->get<CScript>(); if (!cs || cs->path.empty() || cs->ref < 0) continue;
@@ -426,7 +491,15 @@ void World::submit(bool editor) {
             }
         } }
         if (auto h = e.get<CHair>(); h && !h->rt.empty()) { int SG = std::clamp(h->segments, 2, 8); for (auto& st : h->rt) for (int k = 0; k < SG - 1; k++) renderer.streak(st.p[k], st.p[k + 1], .013f, h->color, 1); }
-        if (auto l = e.get<CLight>()) { float k = l->nightOnly ? 1 - clamp01(day * 1.6f - .3f) : 1; if (k > .01f && !(l->baked && giStats.ready)) { vec3 lc = l->color * l->color * (l->intensity * k); if (l->type == 1) { float co = std::cos(l->angle * .5f * DEG), ci = std::cos(l->angle * .5f * (1.f - l->penumbra) * DEG); renderer.lightSpot(e.world.pos(), normalize(e.world.col(2)), l->radius, lc, co, ci); } else if (l->type == 2) { float co = std::cos(l->angle * .85f * DEG), ci = std::cos(l->angle * .25f * DEG); renderer.lightSpot(e.world.pos(), normalize(e.world.col(2)), l->radius, lc / std::max(.05f, l->width * l->height), co, ci); /* area: soft oriented cone, intensity spread over the panel */ } else renderer.light(e.world.pos(), l->radius, lc); } }
+        if (auto l = e.get<CLight>()) { float k = l->nightOnly ? 1 - clamp01(day * 1.6f - .3f) : 1;
+        if (l->fxType) { float t = time * std::max(.05f, l->fxRate); float f = 1.f; switch (l->fxType) {
+            case 1: f = .82f + .18f * (std::sin(t * 12.3f) * .5f + std::sin(t * 27.7f + 1.7f) * .35f + std::sin(t * 41.3f + .6f) * .15f); break; /* candle */
+            case 2: f = .78f + .3f * (std::sin(t * 9.1f + std::sin(t * 23.7f) * 1.3f) * .5f + .5f); break; /* fire */
+            case 3: f = std::fmod(t, 1.f) < .12f ? 1.6f : .08f; break; /* strobe */
+            case 4: f = .55f + .45f * std::sin(t * 6.28318f); break; /* pulse */
+            case 5: { static std::unordered_map<int, float> lk; float lv = lk[e.id]; if (std::fmod(t * 7.13f + e.id * 3.7f, 1.f) < .02f) lv = 1.4f + std::fmod(t * 13.7f, 1.f); else lv = std::max(.06f, lv - frameDt * 9.f); lk[e.id] = lv; f = lv; } break; /* lightning */
+            default: break; }
+        k *= std::clamp(1.f + (f - 1.f) * l->fxAmp, 0.f, 3.f); } if (k > .01f && !(l->baked && giStats.ready)) { vec3 lc = l->color * l->color * (l->intensity * k); if (l->type == 1) { float co = std::cos(l->angle * .5f * DEG), ci = std::cos(l->angle * .5f * (1.f - l->penumbra) * DEG); renderer.lightSpot(e.world.pos(), normalize(e.world.col(2)), l->radius, lc, co, ci); } else if (l->type == 2) { float co = std::cos(l->angle * .85f * DEG), ci = std::cos(l->angle * .25f * DEG); renderer.lightSpot(e.world.pos(), normalize(e.world.col(2)), l->radius, lc / std::max(.05f, l->width * l->height), co, ci); /* area: soft oriented cone, intensity spread over the panel */ } else renderer.light(e.world.pos(), l->radius, lc); } }
         for (int k : e.kids) if (auto c = get(k)) rec(*c); };
     for (auto& e : ents) if (!get(e->parent)) rec(*e);
     if (!shards.empty()) { if (!shardMatOk) { MaterialPush p; p.mr = {.06f, 0, 0, 0}; p.base = {1, 1, 1, .22f}; p.emissive.w = 1; p.shading = SH_GLASS; p.flags = MF_BLEND | MF_DOUBLE; shardMat = renderer.material("", "", "", p); shardMatOk = true; } for (auto& s : shards) { InstanceData i; i.model = phys->xf(s.body) * s.local; if (s.life < 1) for (int k = 0; k < 12; k++) i.model.m[k] *= s.life; i.tint = s.tint; renderer.draw(renderer.shape(5), 0, &shardMat, i, false, i.model.pos(), 1); } }
@@ -436,7 +509,7 @@ void World::submit(bool editor) {
               while ((int)rain.size() < want) { RainDrop d; spawnDrop(d, anchor.y + 2.f + rnd() * 10.f); rain.push_back(d); }
               vec3 wv = wind * .55f; for (auto& d : rain) { d.p.y -= d.sp * dt; d.p.x += wv.x * dt; d.p.z += wv.z * dt; if (snow) d.p.x += std::sin(time * 1.7f + d.sway) * dt * .6f; if (d.p.y < .03f || length(d.p - anchor) > 27.f) spawnDrop(d, anchor.y + 11.f); vec3 tail = snow ? d.p + vec3(0, d.len, 0) : d.p + vec3(-wv.x, d.sp, -wv.z) * (d.len / std::max(d.sp, .1f)); renderer.streak(d.p, tail, snow ? .02f : .006f, snow ? vec3(1.25f) : vec3(.62f, .72f, .9f), snow ? .8f : .34f * inten); }
           } else if (!rain.empty() && inten == 0) rain.clear(); } /* rain/snow streaks around the camera, wind-slanted */
-        for (auto& p : parts) { float k = p.life / p.max; renderer.sprite(p.p, p.size * (.4f + .6f * k), p.c, k); } for (auto& t : tracers) { float k = t.life / t.max; renderer.streak(t.a, t.b, t.w * k, t.c, k); } for (auto& f : flashes) renderer.light(f.p, f.r, f.c * (f.life / f.max)); (void)editor; giScene(*this); if (navDebugOn()) navDrawDebug();
+        for (auto& p : parts) { float k = p.life / p.max; renderer.sprite(p.p, p.size * (.4f + .6f * k), p.c, k); } for (auto& t : tracers) { float k = t.life / t.max; renderer.streak(t.a, t.b, t.w * k, t.c, k); } for (auto& f : flashes) renderer.light(f.p, f.r, f.c * (f.life / f.max)); (void)editor; giScene(*this); if (navDebugOn()) navDrawDebug(); dbgFlush();
 }
 static float rnd() { return rand() / float(RAND_MAX); }
 FxParams fxResolve(const CVfx& fx, const json& fj) {
@@ -569,6 +642,55 @@ std::string springsSerialize(const CSprings& sp) {
         j["colliders"].push_back(o);
     }
     return j.dump();
+}
+
+// ---- Batch FH: debug draw (lines/boxes/spheres/rays/text) ----------------------------------
+void dbgLine(vec3 a, vec3 b, vec3 c, float life) { if (world.dbgPrims.size() < 4096) world.dbgPrims.push_back({0, a, b, 0, c, life > 0 ? life : 3.f, life > 0 ? life : 0}); }
+void dbgBox(vec3 center, vec3 size, vec3 c, float life) { if (world.dbgPrims.size() < 4096) world.dbgPrims.push_back({1, center, size, 0, c, life > 0 ? life : 3.f, life > 0 ? life : 0}); }
+void dbgSphere(vec3 center, float r, vec3 c, float life) { if (world.dbgPrims.size() < 4096) world.dbgPrims.push_back({2, center, {}, r, c, life > 0 ? life : 3.f, life > 0 ? life : 0}); }
+void dbgRay(vec3 origin, vec3 dir, float len, vec3 c, float life) { if (world.dbgPrims.size() < 4096) world.dbgPrims.push_back({3, origin, dir, len, c, life > 0 ? life : 3.f, life > 0 ? life : 0}); }
+void dbgText(vec3 p, const std::string& s, vec3 c, float life) { if (world.dbgTexts.size() < 512) world.dbgTexts.push_back({p, s, c, life > 0 ? life : 3.f}); }
+void dbgFlush() {
+    if (!cvarGetBool("dev.debugDraw", true)) return;
+    auto seg = [&](vec3 a, vec3 b, vec3 c) { renderer.line(a, b, rgba(c.x, c.y, c.z, .9f)); };
+    for (auto& d : world.dbgPrims) {
+        float fade = d.ttl > 0 ? std::clamp(d.life / std::max(.01f, d.ttl), 0.f, 1.f) : 1.f;
+        vec3 c = d.c * (.35f + .65f * fade);
+        if (d.kind == 0) seg(d.a, d.b, c);
+        else if (d.kind == 1) {
+            vec3 h = d.b * .5f;
+            vec3 cn[8] = {d.a + vec3(-h.x, -h.y, -h.z), d.a + vec3(h.x, -h.y, -h.z), d.a + vec3(h.x, -h.y, h.z), d.a + vec3(-h.x, -h.y, h.z), d.a + vec3(-h.x, h.y, -h.z), d.a + vec3(h.x, h.y, -h.z), d.a + vec3(h.x, h.y, h.z), d.a + vec3(-h.x, h.y, h.z)};
+            const int E[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+            for (auto& e2 : E) seg(cn[e2[0]], cn[e2[1]], c);
+        } else if (d.kind == 2) {
+            const int NS = 20;
+            for (int plane = 0; plane < 3; plane++) for (int i = 0; i < NS; i++) {
+                auto pt = [&](int k) { float a2 = (k % NS) * 6.2831853f / NS; float ca = std::cos(a2) * d.r, sa = std::sin(a2) * d.r; return plane == 0 ? vec3(d.a.x + ca, d.a.y, d.a.z + sa) : plane == 1 ? vec3(d.a.x + ca, d.a.y + sa, d.a.z) : vec3(d.a.x, d.a.y + ca, d.a.z + sa); };
+                seg(pt(i), pt(i + 1), c);
+            }
+        } else if (d.kind == 3) {
+            vec3 dir = normalize(d.b); vec3 tip = d.a + dir * d.r;
+            seg(d.a, tip, c);
+            vec3 side = std::fabs(dir.y) < .9f ? normalize(cross(dir, vec3(0, 1, 0))) : normalize(cross(dir, vec3(1, 0, 0)));
+            float hl = std::min(.18f, d.r * .22f);
+            seg(tip, tip - dir * hl + side * hl * .5f, c); seg(tip, tip - dir * hl - side * hl * .5f, c);
+            seg(tip, tip - dir * hl + cross(dir, side) * hl * .5f, c); seg(tip, tip - dir * hl - cross(dir, side) * hl * .5f, c);
+        }
+    }
+}
+void debugTextOverlay(const mat4& vp, float w, float h) {
+    if (world.dbgTexts.empty() || w <= 0 || h <= 0) return;
+    auto* dl = ImGui::GetForegroundDrawList();
+    for (auto& t : world.dbgTexts) {
+        vec4 cp = vp * vec4(t.p.x, t.p.y, t.p.z, 1);
+        if (cp.w <= .01f) continue;
+        float nx = cp.x / cp.w, ny = cp.y / cp.w;
+        if (nx < -1.05f || nx > 1.05f || ny < -1.05f || ny > 1.05f) continue;
+        ImVec2 sp((nx * .5f + .5f) * w, (.5f - ny * .5f) * h);
+        ImU32 col = IM_COL32(un8(t.c.x), un8(t.c.y), un8(t.c.z), 235);
+        dl->AddText(sp + ImVec2(1, 1), IM_COL32(0, 0, 0, 160), t.s.c_str());
+        dl->AddText(sp, col, t.s.c_str());
+    }
 }
 
 }

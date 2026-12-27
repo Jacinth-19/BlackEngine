@@ -548,7 +548,32 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   probe (72 baked frames x 15 bones from a wind-excited bump) +
   screenshot + CI 13/13 (d801f1e).
 
-Still ❌ by design or deferred: the ❌ entries above (animation
-dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
-graph designers, skinning-weight painting, multi-scene
-editing) — start only on request.
+- **FH** — mega-batch closing the remaining gap list: runtime adds
+  CAmbience (positional looping beds via audioPlayAt/SetPos/Stop),
+  CLattice (FFD bend/twist/squash/pinch over a source bmdl into
+  CMesh.gen), CCrowd (seek + separation steering), Entity.notes,
+  animated CLight FX (candle/fire/strobe/pulse/lightning), CAnimator
+  avatar masks (body-part JSON weights blended toward rest pose),
+  springs type-3 mesh colliders (dominant-bone triangles, animated
+  with the bone) and clip-excited springs baking, debug draw
+  (dbgSphere/line/box/ray → renderer lines + ImGui text overlay,
+  dev.debugDraw gated), typed cvars (settings/cvars.json, remote
+  console 127.0.0.1:7777 gated by dev.remoteConsole, game.timeScale)
+  and Lua native/ui/debug/cvar/breakpoint libraries. Editor adds
+  Title Designer (atlas-rendered PNG), VCS panel, Image Viewer,
+  Bitmap Font Inspector, Height Import, Loading-screen designer,
+  Build Report, Animation Statistics, Game Stats (transport +
+  timeScale), Shadow Budgets, basic Dopesheet (scrub/pose preview/
+  key export), Lattice/Mask/Morphs/Ragdoll authoring, Post
+  Authoring, Fluid/Dye VFX panel, Crowd spawner, Cvars table,
+  file-picker modal, inspector notes + Referenced By, and a
+  missing-asset check on Play. ufbx is vendored
+  (third_party/ufbx) for a binary-FBX pass; the ASCII FBX cook
+  path is unchanged. Verified by fhprobe (lattice/mask/cvar/dbg/
+  crowd/bake all pass, clip-excited bake 36 frames x 15 bones) +
+  CI 13/13.
+
+Still ❌ by design or deferred: the ❌ entries above (dopesheet
+tangent editing, terrain sculpting + foliage painting, skinning-
+weight painting, multi-scene editing, binary-FBX cook via ufbx)
+— start only on request.

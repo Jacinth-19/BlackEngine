@@ -1,5 +1,7 @@
 // Black Engine - Lua 5.4 bindings
 #include "runtime/world.h"
+#include "runtime/cvar.h"
+#include "imgui.h"
 #include "runtime/physics2d.h"
 #include "runtime/app.h"   // Project (build profile player settings)
 #include "runtime/savegame.h"
@@ -651,6 +653,125 @@ F(g_gi_save) { lua_pushboolean(L, giSave(lua_gettop(L) > 0 ? luaL_checkstring(L,
 F(g_gi_load) { lua_pushboolean(L, giLoad(lua_gettop(L) > 0 ? luaL_checkstring(L, 1) : world.levelPath + ".gi")); return 1; }
 F(g_gi_stats) { lua_newtable(L); auto S = [&](const char* k, lua_Number v) { lua_pushnumber(L, v); lua_setfield(L, -2, k); }; S("probes", giStats.probes); S("tris", giStats.tris); S("lights", giStats.lights); S("bakeMs", giStats.bakeMs); lua_pushboolean(L, giStats.ready); lua_setfield(L, -2, "ready"); lua_pushboolean(L, giStats.busy); lua_setfield(L, -2, "busy"); return 1; }
 F(g_texprefetch) { renderer.prefetchTexture(luaL_checkstring(L, 1)); return B(L, true); }
+
+// ---- Batch FH: native bridge, UI toolkit, debug draw, cvars, Lua breakpoints -------------
+std::function<void(const std::string&, int, int)> gLuaBreakCb;
+namespace {
+std::map<std::string, std::function<std::string(const std::vector<std::string>&)>>& nativeCpp() { static std::map<std::string, std::function<std::string(const std::vector<std::string>&)>> m; return m; }
+std::map<std::string, int>& nativeLua() { static std::map<std::string, int> m; return m; }
+bool nativeInitDone = false;
+void nativeInit() {
+    if (nativeInitDone) return; nativeInitDone = true;
+    nativeRegister("log", [](const std::vector<std::string>& a) { std::string m2; for (size_t i = 0; i < a.size(); i++) { if (i) m2 += " "; m2 += a[i]; } LOGI("[native] %s", m2.c_str()); return std::string("ok"); });
+    nativeRegister("toast", [](const std::vector<std::string>& a) { std::string m2 = a.empty() ? "" : a[0]; LOGI("[toast] %s", m2.c_str()); return m2; });
+    nativeRegister("version", [](const std::vector<std::string>&) { return std::string("BlackEngine FH (batch FH)"); });
+    nativeRegister("vibrate", [](const std::vector<std::string>&) { LOGI("[native] vibrate"); return std::string("ok"); });
+    nativeRegister("openUrl", [](const std::vector<std::string>& a) { LOGI("[native] openUrl %s", a.empty() ? "" : a[0].c_str()); return std::string("ok"); });
+}
+struct UiEl { int kind = 0; std::string id, text; float x = 0, y = 0, w = 120, h = 24, v = 0, v0 = 0, v1 = 1; int cbRef = 0; bool clicked = false; }; /* 0 label 1 button 2 slider 3 box */
+std::map<std::string, UiEl>& uiEls() { static std::map<std::string, UiEl> m; return m; }
+vec3 dbgColor(lua_State* L, int idx, vec3 def) { if (idx <= lua_gettop(L) && lua_istable(L, idx)) { lua_rawgeti(L, idx, 1); float r = (float)lua_tonumber(L, -1); lua_pop(L, 1); lua_rawgeti(L, idx, 2); float g = (float)lua_tonumber(L, -1); lua_pop(L, 1); lua_rawgeti(L, idx, 3); float b = (float)lua_tonumber(L, -1); lua_pop(L, 1); return {r, g, b}; } return def; }
+std::map<std::pair<std::string, int>, int>& breakReg() { static std::map<std::pair<std::string, int>, int> m; return m; }
+bool endsWithStr(const std::string& s, const std::string& suf) { return s.size() >= suf.size() && s.compare(s.size() - suf.size(), suf.size(), suf) == 0; }
+void fhLineHook(lua_State* L, lua_Debug* ar) {
+    auto& reg = breakReg(); if (reg.empty()) return;
+    const char* src = ar->short_src; int line = ar->currentline; if (!src || line < 0) return;
+    for (auto& [key, kind] : reg) {
+        if (key.second != line) continue;
+        if (!endsWithStr(src, key.first)) continue;
+        static std::string lastHit; static int lastLine = -1;
+        std::string hit = std::string(src) + ":" + std::to_string(line);
+        if (hit == lastHit && line == lastLine) return; /* suppress repeats on the same line */
+        lastHit = hit; lastLine = line;
+        if (kind == 2) LOGI("[logpoint] %s:%d", src, line);
+        else LOGI("[breakpoint] %s:%d", src, line);
+        if (gLuaBreakCb) gLuaBreakCb(src, line, kind);
+        return;
+    }
+}
+void breakRefreshHook() { if (auto* S = world.script.get(); S && S->L) { if (breakReg().empty()) lua_sethook(S->L, nullptr, 0, 0); else lua_sethook(S->L, fhLineHook, LUA_MASKLINE, 0); } }
+} // namespace
+void nativeRegister(const std::string& name, std::function<std::string(const std::vector<std::string>&)> fn) { nativeInitDone = true; nativeCpp()[name] = std::move(fn); }
+void luaBreakSet(const std::string& file, int line, int kind) {
+    if (kind <= 0) breakReg().erase({file, line});
+    else breakReg()[{file, line}] = kind;
+    breakRefreshHook();
+}
+bool fhLuaEval(const std::string& code, std::string& out) {
+    Script* S = world.script.get();
+    if (!S || !S->L) { out = "no script vm"; return false; }
+    lua_State* L = S->L;
+    int top = lua_gettop(L);
+    auto run = [&](const std::string& c) { return luaL_loadstring(L, c.c_str()) == 0 && lua_pcall(L, 0, LUA_MULTRET, 0) == 0; };
+    bool ok = run(code);
+    if (!ok) { lua_settop(L, top); ok = run("return " + code); }
+    if (ok) {
+        int n = lua_gettop(L) - top; out.clear();
+        for (int i = 1; i <= n; i++) { const char* s2 = lua_tostring(L, top + i); out += s2 ? s2 : lua_typename(L, lua_type(L, top + i)); if (i < n) out += " "; }
+    } else { const char* s2 = lua_tostring(L, -1); out = s2 ? s2 : "error"; }
+    lua_settop(L, top);
+    return ok;
+}
+F(nt_has) { nativeInit(); const char* n = luaL_checkstring(L, 1); lua_pushboolean(L, nativeCpp().count(n) || nativeLua().count(n)); return 1; }
+F(nt_register) { const char* n = luaL_checkstring(L, 1); if (!lua_isfunction(L, 2)) return 0; auto& m2 = nativeLua(); auto it = m2.find(n); if (it != m2.end()) luaL_unref(L, LUA_REGISTRYINDEX, it->second); lua_pushvalue(L, 2); m2[n] = luaL_ref(L, LUA_REGISTRYINDEX); return 0; }
+F(nt_call) {
+    nativeInit(); const char* n = luaL_checkstring(L, 1);
+    std::vector<std::string> args;
+    for (int i = 2; i <= lua_gettop(L); i++) { if (lua_type(L, i) == LUA_TNUMBER) { char b[64]; snprintf(b, 64, "%g", lua_tonumber(L, i)); args.push_back(b); } else if (lua_type(L, i) == LUA_TSTRING) args.push_back(lua_tostring(L, i)); else args.push_back(""); }
+    auto itl = nativeLua().find(n);
+    if (itl != nativeLua().end()) { lua_rawgeti(L, LUA_REGISTRYINDEX, itl->second); int base = lua_gettop(L); for (auto& a2 : args) lua_pushstring(L, a2.c_str()); if (lua_pcall(L, (int)args.size(), 1, 0)) { LOGE("[native] %s: %s", n, lua_tostring(L, -1)); lua_pop(L, 1); lua_pushnil(L); return 1; } (void)base; return 1; }
+    auto itc = nativeCpp().find(n);
+    if (itc != nativeCpp().end()) { lua_pushstring(L, itc->second(args).c_str()); return 1; }
+    lua_pushnil(L); return 1;
+}
+F(ui_clear) { Script* S = world.script.get(); if (S && S->L) for (auto& [k, e2] : uiEls()) if (e2.cbRef) luaL_unref(S->L, LUA_REGISTRYINDEX, e2.cbRef); uiEls().clear(); return 0; }
+F(ui_count) { lua_pushinteger(L, (lua_Integer)uiEls().size()); return 1; }
+static UiEl& uiGet(lua_State* L, const char* id, int kind) { auto& m2 = uiEls(); auto it = m2.find(id); if (it == m2.end()) { UiEl e; e.kind = kind; e.id = id; m2[id] = e; return m2[id]; } it->second.kind = kind; return it->second; }
+static void uiCb(lua_State* L, UiEl& e2, int fnIdx) { if (fnIdx >= 1 && fnIdx <= lua_gettop(L) && lua_isfunction(L, fnIdx)) { if (e2.cbRef) luaL_unref(L, LUA_REGISTRYINDEX, e2.cbRef); lua_pushvalue(L, fnIdx); e2.cbRef = luaL_ref(L, LUA_REGISTRYINDEX); } }
+F(ui_label) { const char* id = luaL_checkstring(L, 1); UiEl& e2 = uiGet(L, id, 0); e2.text = luaL_optstring(L, 2, ""); e2.x = N(L, 3); e2.y = N(L, 4); return 0; }
+F(ui_box) { const char* id = luaL_checkstring(L, 1); UiEl& e2 = uiGet(L, id, 3); e2.x = N(L, 2); e2.y = N(L, 3); e2.w = N(L, 4, 120); e2.h = N(L, 5, 24); return 0; }
+F(ui_button) { const char* id = luaL_checkstring(L, 1); UiEl& e2 = uiGet(L, id, 1); e2.text = luaL_optstring(L, 2, id); e2.x = N(L, 3); e2.y = N(L, 4); e2.w = N(L, 5, 120); e2.h = N(L, 6, 24); uiCb(L, e2, 7); bool was = e2.clicked; e2.clicked = false; lua_pushboolean(L, was); return 1; }
+F(ui_slider) { const char* id = luaL_checkstring(L, 1); UiEl& e2 = uiGet(L, id, 2); e2.text = luaL_optstring(L, 2, ""); e2.x = N(L, 3); e2.y = N(L, 4); e2.w = N(L, 5, 160); e2.v0 = N(L, 6); e2.v1 = N(L, 7, 1); if (lua_gettop(L) >= 8 && lua_type(L, 8) == LUA_TNUMBER && !e2.cbRef && e2.v == 0) e2.v = N(L, 8); uiCb(L, e2, 9); lua_pushnumber(L, e2.v); return 1; }
+F(db_line) { if (!cvarGetBool("dev.debugDraw", true)) return 0; vec3 a = V(L, 1), b = V(L, 4); vec3 c = dbgColor(L, 7, {1, 1, 0}); float life = lua_type(L, 8) == LUA_TNUMBER ? N(L, 8) : (lua_type(L, 7) == LUA_TNUMBER ? N(L, 7) : 0); dbgLine(a, b, c, life); return 0; }
+F(db_box) { if (!cvarGetBool("dev.debugDraw", true)) return 0; vec3 cen = V(L, 1), sz = V(L, 4); vec3 c = dbgColor(L, 7, {0, 1, 1}); float life = lua_type(L, 8) == LUA_TNUMBER ? N(L, 8) : 0; dbgBox(cen, sz, c, life); return 0; }
+F(db_sphere) { if (!cvarGetBool("dev.debugDraw", true)) return 0; vec3 cen = V(L, 1); float r = N(L, 4, .3f); vec3 c = dbgColor(L, 5, {1, .5f, 0}); float life = lua_type(L, 6) == LUA_TNUMBER ? N(L, 6) : 0; dbgSphere(cen, r, c, life); return 0; }
+F(db_ray) { if (!cvarGetBool("dev.debugDraw", true)) return 0; vec3 o = V(L, 1), d = V(L, 4); float len = N(L, 7, 2); vec3 c = dbgColor(L, 8, {1, 0, 1}); float life = lua_type(L, 9) == LUA_TNUMBER ? N(L, 9) : 0; dbgRay(o, d, len, c, life); return 0; }
+F(db_text) { if (!cvarGetBool("dev.debugDraw", true)) return 0; vec3 p = V(L, 1); const char* s2 = luaL_optstring(L, 4, ""); vec3 c = dbgColor(L, 5, {1, 1, 1}); float life = lua_type(L, 6) == LUA_TNUMBER ? N(L, 6) : 0; dbgText(p, s2, c, life); return 0; }
+F(db_clear) { world.dbgPrims.clear(); world.dbgTexts.clear(); return 0; }
+F(cv_get) { const char* n = luaL_checkstring(L, 1); auto lst = cvarList(); for (auto& ci : lst) if (ci.name == n) { if (ci.type == 0) lua_pushinteger(L, strtoll(ci.value.c_str(), nullptr, 10)); else if (ci.type == 1) lua_pushnumber(L, strtod(ci.value.c_str(), nullptr)); else if (ci.type == 2) lua_pushboolean(L, ci.value == "1"); else lua_pushstring(L, ci.value.c_str()); return 1; } lua_pushnil(L); return 1; }
+F(cv_set) { const char* n = luaL_checkstring(L, 1); std::string v = lua_gettop(L) >= 2 ? (lua_type(L, 2) == LUA_TBOOLEAN ? (lua_toboolean(L, 2) ? "1" : "0") : lua_tostring(L, 2) ? lua_tostring(L, 2) : "") : ""; lua_pushboolean(L, cvarSet(n, v)); return 1; }
+F(cv_list) { lua_newtable(L); int i = 1; for (auto& ci : cvarList()) { lua_newtable(L); lua_pushstring(L, ci.name.c_str()); lua_setfield(L, -2, "name"); lua_pushstring(L, ci.value.c_str()); lua_setfield(L, -2, "value"); lua_pushstring(L, ci.desc.c_str()); lua_setfield(L, -2, "desc"); lua_pushinteger(L, ci.type); lua_setfield(L, -2, "type"); lua_seti(L, -2, i++); } return 1; }
+F(cv_remote) { lua_pushboolean(L, cvarRemoteActive()); return 1; }
+F(bp_set) { const char* f = luaL_checkstring(L, 1); int line = I(L, 2); int kind = I(L, 3); luaBreakSet(f, line, kind); return 0; }
+F(bp_clear) { breakReg().clear(); breakRefreshHook(); return 0; }
+F(bp_list) { lua_newtable(L); int i = 1; for (auto& [k, kind] : breakReg()) { lua_newtable(L); lua_pushstring(L, k.first.c_str()); lua_setfield(L, -2, "file"); lua_pushinteger(L, k.second); lua_setfield(L, -2, "line"); lua_pushinteger(L, kind); lua_setfield(L, -2, "kind"); lua_seti(L, -2, i++); } return 1; }
+void uiToolkitDraw() {
+    Script* S = world.script.get(); lua_State* L = S ? S->L : nullptr;
+    if (cvarGetBool("dev.overlay", false)) {
+        static float fpsEma = 60;
+        float dt = world.frameDt; if (dt > 1e-5f) fpsEma += (1.f / dt - fpsEma) * .06f;
+        ImGui::SetNextWindowPos({8, 8}, ImGuiCond_Always);
+        if (ImGui::Begin("##devoverlay", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBackground)) {
+            if (cvarGetBool("perf.showFps", false) || true) ImGui::Text("%.0f fps", fpsEma);
+            ImGui::Text("%zu ents · %d bodies · %d draws", world.ents.size(), world.stats.bodies, (int)renderer.stats.draws);
+            if (cvarRemoteActive()) ImGui::Text("remote console :7777");
+        }
+        ImGui::End();
+    }
+    if (uiEls().empty()) return;
+    ImGui::SetNextWindowPos({0, 0}, ImGuiCond_Always); ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize, ImGuiCond_Always);
+    if (ImGui::Begin("##uitoolkit", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize)) {
+        for (auto& [id, e2] : uiEls()) {
+            ImGui::SetCursorScreenPos({e2.x, e2.y});
+            if (e2.kind == 0) ImGui::TextUnformatted(e2.text.c_str());
+            else if (e2.kind == 3) { ImGui::Dummy({std::max(1.f, e2.w), std::max(1.f, e2.h)}); }
+            else if (e2.kind == 1) { ImGui::SetNextItemWidth(e2.w); if (ImGui::Button((e2.text + "##" + id).c_str(), {e2.w, e2.h})) { e2.clicked = true; if (L && e2.cbRef) { lua_rawgeti(L, LUA_REGISTRYINDEX, e2.cbRef); if (lua_pcall(L, 0, 0, 0)) { LOGE("[ui] %s", lua_tostring(L, -1)); lua_pop(L, 1); } } } }
+            else if (e2.kind == 2) { ImGui::SetNextItemWidth(e2.w); char lb[160]; snprintf(lb, 160, "%s", e2.text.c_str()); if (ImGui::SliderFloat((std::string(lb) + "##" + id).c_str(), &e2.v, e2.v0, e2.v1) && L && e2.cbRef) { lua_rawgeti(L, LUA_REGISTRYINDEX, e2.cbRef); lua_pushnumber(L, e2.v); if (lua_pcall(L, 1, 0, 0)) { LOGE("[ui] %s", lua_tostring(L, -1)); lua_pop(L, 1); } } }
+        }
+    }
+    ImGui::End();
+}
+
 Script::Script() { L = luaL_newstate(); luaL_openlibs(L); lua_register(L, "print", l_print); lua_register(L, "loadscript", [](lua_State* L) { std::string str = readText(luaL_checkstring(L, 1)); if (str.empty()) { lua_pushnil(L); return 1; } if (luaL_loadbuffer(L, str.data(), str.size(), luaL_checkstring(L, 1))) { lua_pop(L, 1); lua_pushnil(L); return 1; } return 1; }); auto lib = [&](const char* n, std::initializer_list<luaL_Reg> r) { lua_newtable(L); for (auto& x : r) { lua_pushcfunction(L, x.func); lua_setfield(L, -2, x.name); } lua_setglobal(L, n); };
 lib("cloth", {{"hit", l_hit}, {"blast", l_blast}, {"cut", l_cut}, {"release", l_release}, {"pin", l_repin}, {"reset", l_reset}, {"wind", l_wind}, {"grab", l_grab}, {"drag", l_drag}, {"letgo", l_letgo}, {"strain", l_strain}, {"drop", l_drop}, {"drops", l_drops}, {"falling", l_falling}, {"dropY", l_dropy}, {"wipe", l_wipe}, {"near", l_near}, {"bounds", l_bounds}});
     lib("weather", {{"set", w_set}, {"get", w_get}, {"wet", w_wet}, {"cloud", w_cloud}, {"hour", w_hour}, {"time", w_time}});
@@ -672,6 +793,11 @@ lib("video", {{"play", vd_play}, {"pause", vd_pause}, {"stop", vd_stop}, {"seek"
     lib("PlayerPrefs", {{"setInt", pp_setInt}, {"getInt", pp_getInt}, {"setFloat", pp_setFloat}, {"getFloat", pp_getFloat}, {"setString", pp_setString}, {"getString", pp_getString}, {"hasKey", pp_hasKey}, {"deleteKey", pp_deleteKey}, {"deleteAll", pp_deleteAll}, {"save", pp_save}});
     lib("Timer", {{"after", tm_after}, {"every", tm_every}});
     lib("Tween", {{"to", tw_to}, {"number", tw_number}});
+    lib("native", {{"call", nt_call}, {"register", nt_register}, {"has", nt_has}});
+    lib("ui", {{"label", ui_label}, {"button", ui_button}, {"slider", ui_slider}, {"box", ui_box}, {"clear", ui_clear}, {"count", ui_count}});
+    lib("debug", {{"line", db_line}, {"box", db_box}, {"sphere", db_sphere}, {"ray", db_ray}, {"text", db_text}, {"clear", db_clear}});
+    lib("cvar", {{"get", cv_get}, {"set", cv_set}, {"list", cv_list}, {"remote", cv_remote}});
+    lib("breakpoint", {{"set", bp_set}, {"clear", bp_clear}, {"list", bp_list}});
     lib("GameObject", {{"find", e_find}, {"findAll", e_all}, {"ofType", go_ofType}, {"destroy", e_destroy}, {"spawn", e_spawn}});
     pluginLuaBind(L); }
 Script::~Script() { if (L) lua_close(L); } void Script::reset() { if (L) { for (auto& t : timers) if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); for (auto& t : tweens) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); } for (auto& c : cos) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } } timers.clear(); tweens.clear(); { extern std::unordered_map<int, blk_http_job> g_httpJobs; for (auto& r : httpReqs) { if (r.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, r.fnRef); g_httpJobs.erase(r.id); } httpReqs.clear(); } cos.clear(); unscaledTime = 0; frameCount = 0; }

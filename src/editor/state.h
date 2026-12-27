@@ -56,6 +56,21 @@ static struct Ed {
     /* Batch FD: Jobs/Memory + Sound Browser/Captures */ bool showJobs = false, jobsProbe = false, jobsLogged = false; bool showSounds = false, soundProbe = false; int sndStage = 0, sndFrame = 0, sndHandle = -1; float sndVol = .8f; std::string sndStatus, sndName;
     /* Batch FE: edit-time physics placement */ bool physEdit = false, gizmoDrag = false, physProbe = false; int physProbeFrame = 0, physProbeCube = 0, physProbeSlab = 0; float physProbeY0 = 0, physProbeY1 = 0; std::map<int, FePose> feSnap;
     /* Batch FF: input recording/replay */ bool showFF = false, ffProbe = false;
+    /* Batch FH: mega-batch windows + probes */
+    bool showTitle = false, showVC = false, showImgView = false, showFontInsp = false, showHeight = false, showLoading = false, showBuildRep = false, showAnimStats = false, showGameStats = false, showShadowBud = false, showDope = false, showLattice = false, showMask = false, showMorphs = false, showRagdoll = false, showPostAuth = false, showFluid = false, showCrowd = false, showCvars = false;
+    bool fhProbe = false; int fhStage = 0, fhFrame = 0, fhEnt = -1; float fhT0 = 0;
+    char fhTitleText[128] = "BLACKENGINE", fhTitleFile[128] = "title1"; float fhTitleSize = 90, fhTitleBevel = 2, fhTitleGlow = 14, fhTitleFlare = .7f; bool fhTitleGrad = true; float fhTitleTop[3] = {.95f, .8f, .45f}, fhTitleBot[3] = {.55f, .3f, .12f};
+    char fhVcMsg[256] = ""; int fhVcTab = 0; std::string fhVcOut;
+    char fhImgPath[192] = "textures/wood.png"; float fhImgZoom = 1;
+    char fhHeightPath[192] = "textures/height.png"; float fhHeightScale = 10, fhHeightBase = 0; bool fhHeightInvert = false;
+    char fhLoadTitle[128] = "Loading", fhLoadSub[192] = "Please wait..."; char fhLoadTips[512] = "Tip: press Ctrl+P to play"; float fhLoadCol[3] = {.3f, .7f, 1.f};
+    int fhDopeClip = 0; float fhDopeT = 0; int fhDopeJoint = -1; char fhDopePreview[128] = "anim/_dope_preview.json";
+    char fhMaskName[64] = "hero"; float fhMaskW[7] = {1, 1, 1, 1, 1, 1, 1}; /* All Head Torso LArm RArm LLeg RLeg */
+    int fhCrowdN = 8; float fhCrowdRad = 6, fhCrowdSpeed = 1.4f;
+    char fhFluidGraph[128] = "fx/sparks.json"; float fhFluidRate = 60, fhFluidGrav = 3, fhFluidSize = .08f; float fhFluidCol[3] = {.3f, .7f, 1.f};
+    bool fhFilePick = false; char fhFilePickTarget[8] = ""; char fhFileFilter[64] = ""; std::string fhFileDir = "";
+    char fhSprClip[128] = ""; bool fhSprUseClip = false; int fhSprExc = 0; /* 0 bump 1 clip */
+    std::string fhStatus; std::vector<int> fhCrowdEnts;
     /* Batch FG: SpringFX window + bake + probe */
     bool showSprings = false, sprProbe = false; int sprProbeStage = 0, sprSelEnt = -1, sprSelGroup = -1, sprPreset = 0; char sprRootBuf[128] = "", sprNewBuf[64] = ""; float sprBakeSecs = 2.5f; bool sprLoop = true; std::string sprStatus; int sprBakeEnt = -1; float sprBakeT = 0, sprBumpT = 0; bool sprPreRoll = true, sprBakeRec = false; int sprBakeFps = 60, sprBakeFrames = 0; std::vector<int> sprBakeJoints; std::vector<quat> sprBakeOut; char ffPath[128] = "input/rec1.json"; bool ffLoop = false; std::string ffStatus;
     std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
@@ -409,7 +424,22 @@ static void undo(int d) { if (world.playing || ed.hi + d < 0 || ed.hi + d >= (in
 static void release() { uiInputCaptured = false; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_NORMAL); ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse; }
 static void capture() { uiInputCaptured = true; glfwSetInputMode(ed.win, GLFW_CURSOR, GLFW_CURSOR_DISABLED); ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse; }
 static void feSet(bool on); static void feBake(); /* Batch FE (defined in editor.cpp) */
-static void startPlay() { if (world.playing) return; feSet(false); ed.snapshot = editorSnapJson().dump(); ed.paused = ed.eject = false; world.play(); audioPause(false); capture(); }
+static void fhPlayCheck() { /* Batch FH: warn when Play loads assets missing from disk (Check Build Content in Play) */
+    int missing = 0, checked = 0;
+    auto chk = [&](const std::string& ref, const char* what) { if (ref.empty()) return; checked++; std::string full = ref.rfind("engine/", 0) == 0 ? vfs().engineDir + "/" + ref.substr(7) : vfs().projectDir + "/content/" + ref; std::error_code ec; if (!fs::exists(full, ec)) { missing++; LOGW("[playcheck] missing %s: %s", what, ref.c_str()); } };
+    for (auto& e : world.ents) { if (!e || e->dead) continue;
+        if (auto* m2 = e->get<CModel>()) chk(m2->path, "model");
+        if (auto* m2 = e->get<CMesh>()) chk(m2->texture, "texture");
+        if (auto* sc = e->get<CScript>()) chk(sc->path, "script");
+        if (auto* an = e->get<CAnimator>()) { chk(an->graph, "anim graph"); chk(an->pose, "pose"); chk(an->maskPath, "avatar mask"); }
+        if (auto* vd = e->get<CVideo>()) chk(vd->source, "video");
+        if (auto* am = e->get<CAmbience>()) chk(am->sound, "ambience");
+        if (auto* lt = e->get<CLattice>()) chk(lt->src, "lattice source");
+    }
+    LOGI("[playcheck] %d asset refs checked, %d missing", checked, missing);
+    if (missing) LOGW("[playcheck] %d assets missing from disk (would fail a stripped build)", missing);
+}
+static void startPlay() { if (world.playing) return; fhPlayCheck(); feSet(false); ed.snapshot = editorSnapJson().dump(); ed.paused = ed.eject = false; world.play(); audioPause(false); capture(); }
 static void stopPlay() { if (!world.playing) return; release(); world.stop(); editorRestoreJson(json::parse(ed.snapshot)); fixSel(); }
 static void openLevelNow(const std::string& p) { stopPlay(); feSet(false); if (!ed.prefabStage.empty()) { ed.prefabStage.clear(); ed.prefabStash = json(); ed.prefabStashPath.clear(); } if (!world.load(p)) return; if (ends(world.levelPath, ".autosave")) world.levelPath = world.levelPath.substr(0, world.levelPath.size() - 9); scenesResetSingle(world.levelPath); ed.hist.clear(); ed.hi = -1; commit(); ed.dirty = false; for (auto& sc : ed.scenes) sc.dirty = false; ed.autoT = 0; ed.sel.clear(); View v; if (world.camera(v, 1.6f)) { ed.cam.p = v.cam; ed.cam.aim(-inverse(v.view).col(2)); } { std::error_code ec; auto ap = fs::path(world.levelPath + ".autosave"); auto lp = fs::path(world.levelPath); if (fs::exists(ap, ec) && fs::exists(lp, ec) && fs::last_write_time(ap, ec) > fs::last_write_time(lp, ec)) { ed.confirmKind = "recover"; ed.confirmPath = ap.string(); ed.confirmOpen = true; } } }
 static void save(const std::string& p) { if (ed.scenes.empty()) { if (world.playing) { LOGW("stop the game before saving"); return; } if (world.save(p)) { ed.dirty = false; ed.autoT = 0; if (!ends(p, ".autosave")) { std::error_code ec; fs::remove(fs::path(p + ".autosave"), ec); } LOGI("saved %s", p.c_str()); } else LOGE("could not write %s", p.c_str()); return; } std::string base = ends(p, ".autosave") ? p.substr(0, p.size() - 9) : p; for (int i = 0; i < (int)ed.scenes.size(); i++) if (ed.scenes[i].path == base) { saveSceneGo(i, p, false); return; } saveSceneGo(ed.activeScene, p, true); }

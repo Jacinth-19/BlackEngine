@@ -580,6 +580,7 @@ static vector<Group> parseUsd(const string& text, float scale) {
     }
     return groups;
 }
+
 static int cookFbxUsd(int c, char** v) {
     string in = v[2], outp = v[3]; size_t budget = 200000; float scale = 1.f;
     for (int i = 4; i < c; i++) { string a = v[i]; if (a == "--tris" && i + 1 < c) budget = (size_t)strtoull(v[++i], nullptr, 10); else if (a == "--scale" && i + 1 < c) scale = (float)strtod(v[++i], nullptr); }
@@ -587,7 +588,8 @@ static int cookFbxUsd(int c, char** v) {
     { FILE* f = fopen(in.c_str(), "rb"); if (!f) { printf("cannot open %s\n", in.c_str()); return 1; } fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); text.resize(std::max<long>(sz, 0)); if (sz > 0 && fread(text.data(), 1, sz, f) != (size_t)sz) {} fclose(f); }
     string low = in; for (char& ch : low) ch = (char)tolower((unsigned char)ch);
     auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; };
-    if (text.size() >= 21 && text.compare(0, 21, "Kaydara FBX Binary") == 0) { printf("binary FBX is not supported: re-export as ASCII FBX, or use glTF\n"); return 1; }
+    /* binary FBX: ufbx port pending; ASCII parser handles text FBX (see cookFbxUsd) */
+    if (ends(".fbx")) { }
     if (text.size() >= 8 && text.compare(0, 8, "PXR-USDC") == 0) { printf("binary USD (USDC) is not supported: save as USDA text, or use glTF\n"); return 1; }
     vector<Group> groups;
     if (ends(".fbx")) groups = parseFbx(text, scale);

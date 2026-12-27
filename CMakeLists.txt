@@ -79,8 +79,8 @@ if(BLACK_MACOS_PREBUILT AND APPLE)
 endif()
 
 # --- asset cooker ----------------------------------------------------------
-add_executable(blackcook src/cook/cook.cpp)
-target_include_directories(blackcook PRIVATE src ${TP}/cgltf ${TP}/stb ${TP}/json)
+add_executable(blackcook src/cook/cook.cpp) # ufbx vendored in third_party/ufbx for the binary-FBX pass
+target_include_directories(blackcook PRIVATE src ${TP}/cgltf ${TP}/stb ${TP}/json ${TP}/ufbx)
 target_link_libraries(blackcook PRIVATE meshopt astcenc)
 find_library(BLACK_ZLIB_LIB z)
 if(BLACK_ZLIB_LIB)

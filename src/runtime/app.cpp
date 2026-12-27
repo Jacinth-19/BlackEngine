@@ -177,7 +177,7 @@ void playerFrame(uint32_t w, uint32_t h, float dt) {
         if (const char* mp = getenv("BLACK_MENU_PAGE"); mp && !strcmp(mp, "settings")) { menuActive = true; menuPage = 1; } }   /* headless captures of the settings page */
     
     renderer.resize(w, h); perf.frame(dt); touchPad.apply(world.input, (float)w, (float)h); world.update(dt);  world.input.begin(); View v; if (!world.camera(v, w / float(h))) { v.cam = {0, 2, -5}; v.view = lookAt(v.cam, {0, 1, 0}, {0, 1, 0}); v.proj = perspective(1, w / float(h), .1f, 200); } if (debugEyeOn) { v.cam = {debugEye[0], debugEye[1], debugEye[2]}; v.view = lookAt(v.cam, {debugEye[3], debugEye[4], debugEye[5]}, {0, 1, 0}); }
-    ui.begin(); auto d = ImGui::GetBackgroundDrawList(); auto S = ImGui::GetIO().DisplaySize; d->AddImage((ImTextureID)renderer.output(), {0, 0}, S); drawHud(d, {0, 0}, S);
+    ui.begin(); auto d = ImGui::GetBackgroundDrawList(); auto S = ImGui::GetIO().DisplaySize; d->AddImage((ImTextureID)renderer.output(), {0, 0}, S); drawHud(d, {0, 0}, S); uiToolkitDraw(); { View dv3; float asp3 = S.x / std::max(1.f, S.y); if (world.camera(dv3, asp3)) debugTextOverlay(dv3.proj * dv3.view, S.x, S.y); }
     if (!menuActive && project.mainMenu && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) { menuActive = true; world.stop(); world.clear(); LOGI("[menu] back to main menu"); }
     if (menuActive) drawMainMenu(d, S); touchPad.draw(d, S.x, S.y); if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) perf.open = !perf.open; if (ImGui::IsKeyPressed(ImGuiKey_F4, false)) perf.startTest(); perf.draw(d, S.x, S.y); ImGui::Render();
     auto c = gpu.beginFrame(w, h); if (!c) return; renderer.begin(); world.submit(false); renderer.render(c, v); gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c);

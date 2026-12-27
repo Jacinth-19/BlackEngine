@@ -287,6 +287,30 @@ void World::animate(Entity& e, float dt) {
     if (a.actT >= 0) { int c = clipOf(a.action); if (c < 0) a.actT = -1; else { a.actT += dt; float d = clips[c].duration, w = clamp01(a.actT * 5) * clamp01((d - a.actT) * 5); if (a.actT >= d) a.actT = -1; else { vec3 r; std::vector<char> up(n); int sp1 = J("Spine1"); sample(c, a.actT / d, [&](size_t j, quat v) { int p = m->joints[j].parent; up[j] = (int)j == sp1 || (p >= 0 && up[p]); if (up[j]) a.local[j] = nlerp(a.local[j], v, w); }, r); } } }
     int hips = J("Hips"); a.pos[hips] += root; if (hips >= 0 && dot(a.rootBump, a.rootBump) > 0) a.pos[hips] += a.rootBump; a.landK = damp(a.landK, 0, 9, dt); a.pos[hips].y -= a.landK * .16f; Rig R(*m, a); R.fk();
     if (!a.pose.empty() && a.poseW > 0.001f) { poseLoad(a, *m); if (!a.poseCache.empty()) { for (auto& [j, pq] : a.poseCache) a.local[j] = normalize(nlerp(a.local[j], pq, a.poseW)); R.fk(); } }
+    if (!a.maskPath.empty()) { /* Batch FH avatar mask: scale joint influence toward rest by body-part weight */
+        if (a.maskLoaded != a.maskPath) { a.maskLoaded = a.maskPath; a.maskW.clear(); std::string mt = readText(a.maskPath); if (!mt.empty()) try { json mj = json::parse(mt); if (mj.is_object()) for (auto& [k, v] : mj.items()) if (v.is_number()) a.maskW[k] = v.get<float>(); } catch (...) {} }
+        if (!a.maskW.empty()) {
+            auto partOf = [](const std::string& nm) -> std::string {
+                auto has = [&](const char* k) { return nm.find(k) != std::string::npos; };
+                if (has("Head") || has("Neck")) return "Head";
+                if (has("LeftArm") || has("LeftHand") || has("LeftShoulder") || has("LeftForeArm")) return "LeftArm";
+                if (has("RightArm") || has("RightHand") || has("RightShoulder") || has("RightForeArm")) return "RightArm";
+                if (has("LeftUpLeg") || has("LeftLeg") || has("LeftFoot") || has("LeftToe")) return "LeftLeg";
+                if (has("RightUpLeg") || has("RightLeg") || has("RightFoot") || has("RightToe")) return "RightLeg";
+                if (has("Spine") || has("Chest") || has("Hips") || has("Waist")) return "Torso";
+                return "";
+            };
+            for (size_t j = 0; j < n; j++) {
+                std::string part = partOf(m->joints[j].name);
+                float wgt = 1.f;
+                auto itw = a.maskW.find(part); if (itw != a.maskW.end()) wgt = itw->second;
+                auto ita = a.maskW.find("All"); if (ita != a.maskW.end()) wgt *= ita->second;
+                wgt = std::clamp(wgt, 0.f, 1.f);
+                if (wgt < .999f) { quat rest{m->joints[j].q[0], m->joints[j].q[1], m->joints[j].q[2], m->joints[j].q[3]}; a.local[j] = normalize(nlerp(rest, a.local[j], wgt)); }
+            }
+            R.fk();
+        }
+    }
     if (std::fabs(ang) > .01f) { quat y = axisAngle({0, 1, 0}, ang * (1 - a.airW)); R.rot(hips, y); quat b = axisAngle({0, 1, 0}, -ang * (1 - a.airW) / 3); for (auto x : {"Spine", "Spine1", "Spine2"}) R.rot(J(x), b); }
     if ((a.pushT -= dt) < 0) a.pushF = a.pushF * std::exp(-8 * dt); if (length(a.pushF) > .05f || length(a.lean) > 1e-4f) { vec3 f = xfDir(inverse(e.world), a.pushF); f.y = 0; float l = length(f), k = std::min(.4f, l * .004f); vec3 t = l > 1e-4f ? f * (k / l) : vec3(); a.lean = a.lean + (t - a.lean) * std::min(1.f, dt * 6); float g = length(a.lean); if (g > 1e-4f) { quat q = axisAngle(normalize(cross({0, 1, 0}, a.lean)), g / 3); for (auto x : {"Spine", "Spine1", "Spine2"}) R.rot(J(x), q); } }
     if (s > .1f && a.aimW < .5f) R.rot(J("Spine"), axisAngle({1, 0, 0}, .05f * wr)); a.aimW = damp(a.aimW, a.aimT, 16, dt); a.kick = damp(a.kick, 0, 14, dt); float aw = a.aimW;
@@ -367,6 +391,22 @@ void World::animate(Entity& e, float dt) {
                 }
             }
             sp->bakeSig.clear(); /* force baked-clip parse below */
+            sp->colBoneIdx.assign(sp->colliders.size(), -1); sp->colTris.clear(); sp->colTriRange.assign(sp->colliders.size() * 2, 0);
+            for (size_t ci3 = 0; ci3 < sp->colliders.size(); ci3++) {
+                auto& c3 = sp->colliders[ci3]; if (c3.type != 3) continue;
+                int bj = c3.bone.empty() ? -1 : m->joint(c3.bone); sp->colBoneIdx[ci3] = bj; sp->colTriRange[ci3 * 2] = (int)(sp->colTris.size() / 3);
+                if (bj < 0 || m->mesh.cpuV.empty() || m->mesh.cpuI.empty()) continue;
+                auto dominant = [&](uint32_t vi) { const Vertex& v = m->mesh.cpuV[vi]; int bk = -1; float bw = 0; for (int k = 0; k < 4; k++) if (v.w[k] > bw) { bw = v.w[k]; bk = v.j[k]; } return bw > 127 ? bk : -2; };
+                size_t trisN = 0;
+                for (size_t ti = 0; ti + 2 < m->mesh.cpuI.size() && trisN < 20000; ti += 3) {
+                    uint32_t i0 = m->mesh.cpuI[ti], i1 = m->mesh.cpuI[ti + 1], i2 = m->mesh.cpuI[ti + 2];
+                    if (i0 >= m->mesh.cpuV.size() || i1 >= m->mesh.cpuV.size() || i2 >= m->mesh.cpuV.size()) continue;
+                    if (dominant(i0) != bj && dominant(i1) != bj && dominant(i2) != bj) continue;
+                    for (uint32_t ii : {i0, i1, i2}) { const Vertex& v = m->mesh.cpuV[ii]; sp->colTris.push_back(vec3(v.p[0], v.p[1], v.p[2])); }
+                    trisN++;
+                }
+                sp->colTriRange[ci3 * 2 + 1] = (int)(sp->colTris.size() / 3);
+            }
         }
         // body sway: damped soft-tissue lag driven by spine velocity, as a gentle tilt
         if (sp->sway > .01f) { int s2 = J("Spine2");
@@ -399,7 +439,22 @@ void World::animate(Entity& e, float dt) {
             int fi = std::clamp((int)(tt * sp->bakeFps), 0, std::max(0, nf - 1));
             for (int bi2 = 0; bi2 < nb2; bi2++) R.setGlobal(sp->bakeJoints[bi2], normalize(sp->bakeFrames[(size_t)fi * nb2 + bi2]), 1);
         } else {
-            struct ColX { int type; vec3 a, b2, n; float rad; };
+            struct ColX { int type; vec3 a, b2, n; float rad; int tri0 = 0, tri1 = 0; };
+            std::vector<vec3> colTrisAnim = sp->colTris;
+            { /* Batch FH: transform mesh-collider triangles from rest space into this frame's animated model space */
+                bool hasMesh = false; for (auto& c9 : sp->colliders) if (c9.type == 3) { hasMesh = true; break; }
+                if (hasMesh && !sp->colTris.empty()) {
+                    int nj9 = (int)m->joints.size();
+                    std::vector<quat> restG(nj9); std::vector<vec3> restP(nj9);
+                    for (int pass = 0; pass < nj9; pass++) { bool ch = false; for (int j = 0; j < nj9; j++) { int par = m->joints[j].parent; quat qj{m->joints[j].q[0], m->joints[j].q[1], m->joints[j].q[2], m->joints[j].q[3]}; vec3 tj{m->joints[j].t[0], m->joints[j].t[1], m->joints[j].t[2]}; quat ng = par >= 0 && par < nj9 && pass > 0 ? normalize(restG[par] * qj) : qj; vec3 np = par >= 0 && par < nj9 && pass > 0 ? restP[par] + rotate(restG[par], tj) : tj; if (ng.x != restG[j].x || np.x != restP[j].x) ch = true; restG[j] = ng; restP[j] = np; } if (!ch) break; }
+                    for (size_t ci9 = 0; ci9 < sp->colliders.size() && ci9 * 2 + 1 < sp->colTriRange.size(); ci9++) {
+                        if (sp->colliders[ci9].type != 3) continue;
+                        int bj9 = sp->colBoneIdx[ci9]; if (bj9 < 0 || bj9 >= nj9) continue;
+                        quat dq = normalize(animG[bj9] * conj(restG[bj9]));
+                        for (int tt9 = sp->colTriRange[ci9 * 2] * 3; tt9 < sp->colTriRange[ci9 * 2 + 1] * 3 && tt9 < (int)colTrisAnim.size(); tt9++) colTrisAnim[tt9] = animP[bj9] + rotate(dq, sp->colTris[tt9] - restP[bj9]);
+                    }
+                }
+            }
             std::vector<ColX> cols;
             for (auto& c : sp->colliders) {
                 auto bonePos = [&](const std::string& bn, vec3 off) -> vec3 { int j = bn.empty() ? -1 : m->joint(bn); return j >= 0 && j < (int)animP.size() ? animP[j] + rotate(animG[j], off) : off; };
@@ -407,6 +462,7 @@ void World::animate(Entity& e, float dt) {
                 if (c.type == 0) cx.a = bonePos(c.bone, c.off);
                 else if (c.type == 1) { cx.a = bonePos(c.bone, c.off); cx.b2 = bonePos(c.bone2.empty() ? c.bone : c.bone2, c.off2); }
                 else { cx.a = bonePos(c.bone, c.off); int j = c.bone.empty() ? -1 : m->joint(c.bone); cx.n = normalize(j >= 0 && j < (int)animG.size() ? rotate(animG[j], c.nrm) : c.nrm); if (dot(cx.n, cx.n) < 1e-8f) cx.n = {0, 1, 0}; }
+                if (c.type == 3) { size_t cidx = &c - &sp->colliders[0]; if (cidx * 2 + 1 < sp->colTriRange.size()) { cx.tri0 = sp->colTriRange[cidx * 2]; cx.tri1 = sp->colTriRange[cidx * 2 + 1]; } }
                 cols.push_back(cx);
             }
             auto segSeg = [](vec3 p1, vec3 q1, vec3 p2, vec3 q2, vec3& c1, vec3& c2, float& t1) {
@@ -450,6 +506,23 @@ void World::animate(Entity& e, float dt) {
                             for (auto& cx : cols) {
                                 if (cx.type == 0) { vec3 ab = r.cur - anchorCur; float tt2 = dot(ab, ab) > 1e-12f ? std::clamp(dot(cx.a - anchorCur, ab) / dot(ab, ab), 0.f, 1.f) : 1.f; vec3 cp = anchorCur + ab * tt2; vec3 dv = cp - cx.a; float L = length(dv); float need = cx.rad + segRad; if (L > 1e-6f && L < need) r.cur += dv * ((need - L) / L) * std::min(1.f, tt2 + .25f); }
                                 else if (cx.type == 1) { vec3 c1, c2; float tt2; segSeg(anchorCur, r.cur, cx.a, cx.b2, c1, c2, tt2); vec3 dv = c1 - c2; float L = length(dv); float need = cx.rad + segRad; if (L > 1e-6f && L < need) r.cur += dv * ((need - L) / L) * std::min(1.f, tt2 + .25f); }
+                                else if (cx.type == 3) { /* mesh collider: push segment samples out of the bone's triangles (animated model space) */
+                                    for (int tt3 = cx.tri0 * 3; tt3 + 2 < cx.tri1 * 3 && tt3 + 2 < (int)colTrisAnim.size(); tt3 += 3) {
+                                        vec3 t0 = colTrisAnim[tt3], t1 = colTrisAnim[tt3 + 1], t2 = colTrisAnim[tt3 + 2];
+                                        vec3 tn = normalize(cross(t1 - t0, t2 - t0)); if (dot(tn, tn) < 1e-8f) continue;
+                                        for (float ft3 : {0.f, .5f, 1.f}) {
+                                            vec3 pp3 = anchorCur + (r.cur - anchorCur) * ft3;
+                                            vec3 pq = pp3 - t0; float dn3 = dot(pq, tn);
+                                            vec3 proj = pp3 - tn * dn3;
+                                            vec3 e0 = t1 - t0, e1 = t2 - t0, ep = proj - t0;
+                                            float d00 = dot(e0, e0), d01 = dot(e0, e1), d11 = dot(e1, e1), d20 = dot(ep, e0), d21 = dot(ep, e1);
+                                            float den3 = d00 * d11 - d01 * d01; if (std::fabs(den3) < 1e-12f) continue;
+                                            float vv3 = (d11 * d20 - d01 * d21) / den3, ww3 = (d00 * d21 - d01 * d20) / den3;
+                                            if (vv3 < 0 || ww3 < 0 || vv3 + ww3 > 1) continue;
+                                            if (std::fabs(dn3) < segRad) { vec3 push3 = tn * (segRad - dn3) * (dn3 >= 0 ? 1.f : -1.f); r.cur += push3 * std::min(1.f, ft3 + .25f); }
+                                        }
+                                    }
+                                }
                                 else { float dpl = dot(r.cur - cx.a, cx.n); if (dpl < segRad) r.cur += cx.n * (segRad - dpl); }
                             }
                             { vec3 d = r.cur - anchorCur; float L = length(d); if (L > 1e-6f) r.cur = anchorCur + d * (r.len / L); }
