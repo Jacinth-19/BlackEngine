@@ -613,3 +613,37 @@ iOS export, Web export (Vulkan-only, no WebGPU/Dawn backend),
 Metal/D3D11/OpenGL backends, signed .jbundle, encrypted
 content, notarized macOS pipeline, HLSL/Metal shader
 cross-translation.
+
+Batch FJ (on FI): everything on the FI "remaining" list that is
+feasible in-engine. Timeline Custom tangents (per-key in/out
+slopes, cubic Hermite evaluation, dopesheet + Annotator tangent
+sliders). Terrain grass-density paint mask (uint8 grid persisted
+like heights; viewport paint/erase stroke; scatter masked) and
+baked AO (4-direction horizon occlusion in vertex tint + Terrain
+Tools slider). Sprite normal maps (CSprite "Normal map"; second
+descriptor binding, sun-lambert delta in sprite.frag, flat-normal
+fallback). Player CLIs: --place-physics [level]
+[static|dynamic|kinematic] (adds Rigid Body boxes to Mesh/Model
+entities, saves) and --benchmark <secs> (fixed-step sim timing).
+Safe-area simulation (deviceWin presets + X/Y/W/H sliders writing
+the dev.safeArea cvar, viewport overlay). Test runner per-lane CI
+buttons (BLACK_CI_LANES + --skip-build). YAML shortcut catalog
+(editor export/import + shipped content/shortcuts.yaml, 25
+actions). Project Hub templates (Blank / 3D starter / 2D starter).
+Per-platform texture stacks (mobile quality prefers <base>_astc
+.btex/.ktx2). Profiler CSV export, user shader presets persisted
+to content/shaders/presets.json, skin-weights batch ops
+(normalize / smooth x2 / zero bone). fjprobe self-test ok=1
+(tangent x=2.50, grass mask 0->0 tris / 255->25600 tris,
+place-physics, sprite normal round-trip); fhprobe ok=1
+(lattice/mask/cvar/dbg/crowd/bake); CI 13/13 PASS.
+
+Still ❌ / remaining after FJ: sprite shadow casters (sprites
+receive 2D light + normal shading, do not cast); binary-FBX
+skinned joints/clips via ufbx are coded but still untested (no
+skinned FBX sample obtainable in the sandbox — cook verified on
+unskinned meshes only). By design (not feasible in this engine):
+iOS export, Web export (Vulkan-only, no WebGPU/Dawn backend),
+Metal/D3D11/OpenGL backends, signed .jbundle (CRC + optional XOR
+today), encrypted content, notarized macOS pipeline, HLSL/Metal
+shader cross-translation.

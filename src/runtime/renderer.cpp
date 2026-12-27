@@ -49,7 +49,7 @@ bool Renderer::init() {
     VkFormatProperties fp; vkGetPhysicalDeviceFormatProperties(gpu.phys, VK_FORMAT_B10G11R11_UFLOAT_PACK32, &fp); if (quality.mobile && (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT)) hdr = VK_FORMAT_B10G11R11_UFLOAT_PACK32; // half the bandwidth on tilers
     const VkFormat ND = VK_FORMAT_R16G16B16A16_SFLOAT, Z = VK_FORMAT_D32_SFLOAT; auto RO = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     mainPass = gpu.pass({hdr, ND}, Z, true, RO, false); shadowPass = gpu.pass({}, VK_FORMAT_D16_UNORM, true, RO, true); colorPass = gpu.pass({hdr}, VK_FORMAT_UNDEFINED, false, RO, false); ldrPass = gpu.pass({VK_FORMAT_R8G8B8A8_SRGB}, VK_FORMAT_UNDEFINED, false, RO, false); outPass = gpu.pass({VK_FORMAT_R8G8B8A8_UNORM}, VK_FORMAT_UNDEFINED, false, RO, false); envPass = gpu.pass({VK_FORMAT_R16G16B16A16_SFLOAT}, VK_FORMAT_UNDEFINED, false, RO, false);
-    frameL = gpu.setLayout({B(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VS_ | FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, TEX_, FS_), B(4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VS_), B(5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VS_), B(6, TEX_, FS_), B(7, TEX_, FS_), B(8, TEX_, FS_), B(9, TEX_, FS_), B(10, TEX_, FS_), B(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VS_)}); tripleL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_)}); triplePL = gpu.layout({tripleL}, 128, FS_); matL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, TEX_, FS_), B(4, TEX_, FS_), B(5, TEX_, FS_)}); texL = gpu.setLayout({B(0, TEX_, FS_)}); outlineL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FS_)});
+    frameL = gpu.setLayout({B(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VS_ | FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, TEX_, FS_), B(4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VS_), B(5, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VS_), B(6, TEX_, FS_), B(7, TEX_, FS_), B(8, TEX_, FS_), B(9, TEX_, FS_), B(10, TEX_, FS_), B(11, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VS_)}); tripleL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_)}); triplePL = gpu.layout({tripleL}, 128, FS_); matL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, TEX_, FS_), B(4, TEX_, FS_), B(5, TEX_, FS_)}); texL = gpu.setLayout({B(0, TEX_, FS_)}); spriteNL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_)}); outlineL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, FS_)});
     meshPL = gpu.layout({frameL, matL}, sizeof(MaterialPush), VS_ | FS_);
     vatL = gpu.setLayout({B(0, TEX_, VS_), B(1, TEX_, VS_), B(2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VS_)}); vatPL = gpu.layout({frameL, matL, vatL}, sizeof(MaterialPush), VS_ | FS_);   /* Batch AJ */ skyPL = gpu.layout({}, 96, VS_ | FS_); texPL = gpu.layout({texL}, 64, FS_); aoBlurL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_)}); postL = gpu.setLayout({B(0, TEX_, FS_), B(1, TEX_, FS_), B(2, TEX_, FS_), B(3, TEX_, FS_)}); ssaoPL = gpu.layout({texL}, 96, FS_); aoBlurPL = gpu.layout({aoBlurL}, 32, FS_); postPL = gpu.layout({postL}, 128, FS_); ssrPL = gpu.layout({aoBlurL}, 96, FS_); outlinePL = gpu.layout({outlineL}, 0, 0); colorPL = gpu.layout({}, 64, VS_);
 buildMeshPipelines(); buildVatPipelines();
@@ -65,13 +65,13 @@ buildMeshPipelines(); buildVatPipelines();
       for (int j = 0; j < ON; j++) for (int i = 0; i < ON; i++) { uint32_t a = j * (ON + 1) + i, c = a + ON + 1; for (uint32_t x : {a, c, a + 1, a + 1, c, c + 1}) oi.push_back(x); }
       oceanVB = gpu.upload(ov.data(), ov.size() * sizeof(vec3), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); oceanIB = gpu.upload(oi.data(), oi.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT); oceanIdx = (uint32_t)oi.size();
       oceanPL = gpu.layout({frameL}, 128, VS_ | FS_); Gpu::PipeDesc od; od.vs = "ocean.vert"; od.fs = "ocean.frag"; od.layout = oceanPL; od.pass = mainPass; od.targets = 2; od.depthTest = true; od.depthWrite = false; od.blend = 1; od.vb = {{0, (uint32_t)sizeof(vec3), VK_VERTEX_INPUT_RATE_VERTEX}}; od.va = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}}; pOcean = gpu.pipeline(od); }
-    { spritePL = gpu.layout({frameL, texL}, 0, VS_ | FS_); Gpu::PipeDesc sd; sd.vs = "sprite.vert"; sd.fs = "sprite.frag"; sd.layout = spritePL; sd.pass = mainPass; sd.targets = 2; sd.depthTest = true; sd.depthWrite = false; sd.blend = 1; sd.vb = {{0, (uint32_t)sizeof(SpriteVertex), VK_VERTEX_INPUT_RATE_VERTEX}}; sd.va = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 20}, {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 28}}; pSprite = gpu.pipeline(sd); }
+    { spritePL = gpu.layout({frameL, spriteNL}, 0, VS_ | FS_); Gpu::PipeDesc sd; sd.vs = "sprite.vert"; sd.fs = "sprite.frag"; sd.layout = spritePL; sd.pass = mainPass; sd.targets = 2; sd.depthTest = true; sd.depthWrite = false; sd.blend = 1; sd.vb = {{0, (uint32_t)sizeof(SpriteVertex), VK_VERTEX_INPUT_RATE_VERTEX}}; sd.va = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 20}, {3, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 28}}; pSprite = gpu.pipeline(sd); }
 
     // environment cubes
     auto RT = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT; envSky = gpu.image(ENV, ENV, ND, RT, 5, 6); envMap = gpu.image(ENV, ENV, ND, RT, ENV_MIPS, 6); irrMap = gpu.image(8, 8, ND, RT, 1, 6);
     for (uint32_t f = 0; f < 6; f++) { auto v = [&](Image& i, uint32_t m) { return gpu.view(i, VK_IMAGE_VIEW_TYPE_2D, m, 1, f, 1); }; skyFb[f] = gpu.framebuffer(envPass, {v(envSky, 0)}, ENV, ENV); for (uint32_t m = 0; m < ENV_MIPS; m++) envFb[f][m] = gpu.framebuffer(envPass, {v(envMap, m)}, ENV >> m, ENV >> m); irrFb[f] = gpu.framebuffer(envPass, {v(irrMap, 0)}, 8, 8); }
     envSet = gpu.set(texL); gpu.bindImage(envSet, 0, envSky.view, gpu.sampLinear); for (auto* s : {&taaSet[0], &taaSet[1], &downSet[0], &downSet[1], &meterSet}) *s = gpu.set(tripleL); postSet[0] = gpu.set(postL); postSet[1] = gpu.set(postL); ssrSet[0] = gpu.set(aoBlurL); ssrSet[1] = gpu.set(aoBlurL); for (int k = 1; k < 6; k++) { chainSet[k] = gpu.set(tripleL); upSet[k] = gpu.set(tripleL); } meter = gpu.image(32, 18, ND, RT); meterF = gpu.framebuffer(envPass, {meter.view}, 32, 18); for (int i = 0; i < FRAMES; i++) { meterB[i] = gpu.buffer(32 * 18 * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); skyB[i] = gpu.buffer(2 * 64 * 8, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true); } fxaaSet = gpu.set(texL); fsrSet = gpu.set(texL); rcasSet = gpu.set(texL); ssaoSet = gpu.set(texL); aoBlurSet = gpu.set(aoBlurL);
-    uint32_t w = 0xffffffff, fl = 0xffff8080; white = gpu.image(1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); gpu.uploadImage(white, &w, 4, {0}); flat = gpu.image(1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); gpu.uploadImage(flat, &fl, 4, {0});
+    uint32_t w = 0xffffffff, fl = 0xffff8080; white = gpu.image(1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); gpu.uploadImage(white, &w, 4, {0}); flat = gpu.image(1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); gpu.uploadImage(flat, &fl, 4, {0}); uint32_t fn = 0x00ff8080; flatN = gpu.image(1, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT); gpu.uploadImage(flatN, &fn, 4, {0});
     for (int i = 0; i < FRAMES; i++) { ubo[i] = gpu.buffer(sizeof(FrameU), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); outlineU[i] = gpu.buffer(sizeof(OutlineU), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); instB[i] = gpu.buffer(MAX_INST * sizeof(InstanceData), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); jointB[i] = gpu.buffer(MAX_JOINT * 64, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); morphB[i] = gpu.buffer((1 << 20) * sizeof(vec4), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true); dynV[i] = gpu.buffer(MAX_DYN * sizeof(ColorVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true); sprB[i] = gpu.buffer(MAX_SPRV * sizeof(SpriteVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
         frameSet[i] = gpu.set(frameL); outlineSet[i] = gpu.set(outlineL); gpu.bindBuffer(frameSet[i], 0, ubo[i], VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); gpu.bindImage(frameSet[i], 2, envMap.view, gpu.sampLinear); gpu.bindImage(frameSet[i], 3, irrMap.view, gpu.sampLinear); gpu.bindBuffer(frameSet[i], 4, instB[i], VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); gpu.bindBuffer(frameSet[i], 5, jointB[i], VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); gpu.bindBuffer(frameSet[i], 11, morphB[i], VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); for (int k = 0; k < 4; k++) gpu.bindImage(frameSet[i], 6 + k, giView(k), gpu.sampLinear); gpu.bindBuffer(outlineSet[i], 3, outlineU[i], VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); mirUbo[i] = gpu.buffer(sizeof(FrameU), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true); mirSet[i] = gpu.set(frameL); gpu.bindBuffer(mirSet[i], 0, mirUbo[i], VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER); gpu.bindImage(mirSet[i], 2, envMap.view, gpu.sampLinear); gpu.bindImage(mirSet[i], 3, irrMap.view, gpu.sampLinear); gpu.bindBuffer(mirSet[i], 4, instB[i], VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); gpu.bindBuffer(mirSet[i], 5, jointB[i], VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); gpu.bindBuffer(mirSet[i], 11, morphB[i], VK_DESCRIPTOR_TYPE_STORAGE_BUFFER); for (int k = 0; k < 4; k++) gpu.bindImage(mirSet[i], 6 + k, giView(k), gpu.sampLinear); }
     makeShapes(); createShadow();  return true;
@@ -127,7 +127,10 @@ int Renderer::texPoolCount() { std::lock_guard<std::mutex> lk(texPoolMutex); ret
 VkImageView Renderer::texture(const std::string& p, const Image& fb) {
     if (p.empty()) return fb.view; auto it = textures.find(p); if (it != textures.end()) { texUse[p] = frameNo; return it->second.view ? it->second.view : fb.view; } BK_ZONE("Texture load"); Image im; std::vector<uint8_t> f;
     { std::lock_guard<std::mutex> lk(texPoolMutex); auto pi = texPool.find(p); if (pi != texPool.end()) { f = std::move(pi->second); texPool.erase(pi); } }
-    if (f.empty() && !readFile(p, f)) { // .btex/.ktx2 are interchangeable containers: retry with the other extension
+    if (f.empty() && !readFile(p, f) && quality.mobile) { // Batch FJ per-platform stacks: phones prefer <base>_astc.btex/.ktx2
+        std::string base = p; for (const char* ext : {".btex", ".ktx2"}) { std::string e = ext; if (base.size() > e.size() && base.compare(base.size() - e.size(), e.size(), e) == 0) base = base.substr(0, base.size() - e.size()); }
+        for (const char* ext : {".btex", ".ktx2"}) { std::string cand = base + "_astc" + ext; if (readFile(cand, f)) { LOGI("texture %s using platform variant %s", p.c_str(), cand.c_str()); break; } } }
+    if (f.empty()) { // .btex/.ktx2 are interchangeable containers: retry with the other extension
         std::string alt = p;
         if (p.size() > 5 && p.substr(p.size() - 5) == ".btex") alt = p.substr(0, p.size() - 5) + ".ktx2";
         else if (p.size() > 5 && p.substr(p.size() - 5) == ".ktx2") alt = p.substr(0, p.size() - 5) + ".btex";
@@ -317,13 +320,13 @@ void Renderer::drawOceans(VkCommandBuffer c) {
     for (auto& o : oceans) { pp.model = o.model; pp.deep = {o.deep.x, o.deep.y, o.deep.z, float(frameNo) / 60.f}; pp.shallow = {o.shallow.x, o.shallow.y, o.shallow.z, 0}; pp.wave = {o.amp, o.len, o.speed, o.steep}; pp.misc = {o.fresnel, o.foam, o.opacity, o.reflect}; vkCmdPushConstants(c, oceanPL, VS_ | FS_, 0, sizeof(pp), &pp); vkCmdDrawIndexed(c, oceanIdx, 1, 0, 0, 0); stats.draws++; stats.tris += oceanIdx / 3; if (fdCapturing) fdDraws.push_back({2, -1, nullptr, -1, 0, (uint32_t)oceanIdx, 1, 0, false, -1}); }
 }
 void Renderer::pushSprite(const SpriteQuad& q) { sprs.push_back(q); }
-VkDescriptorSet Renderer::spriteSet(const std::string& tex, bool nearest) {
-    std::string key = tex + (nearest ? "|n" : "|l");
+VkDescriptorSet Renderer::spriteSet(const std::string& tex, const std::string& nrm, bool nearest) {
+    std::string key = tex + "|" + nrm + (nearest ? "|n" : "|l");
     uint64_t view = (uint64_t)(uintptr_t)textureView(tex);
     auto it = sprSets.find(key);
     if (it != sprSets.end() && it->second.second == view) return it->second.first;
-    VkDescriptorSet set = it == sprSets.end() ? gpu.set(texL) : it->second.first;
-    gpu.bindImage(set, 0, (VkImageView)view, nearest ? gpu.sampNearest : gpu.sampLinear);
+    VkDescriptorSet set = it == sprSets.end() ? gpu.set(spriteNL) : it->second.first;
+    gpu.bindImage(set, 0, (VkImageView)view, nearest ? gpu.sampNearest : gpu.sampLinear); gpu.bindImage(set, 1, nrm.empty() ? flatN.view : textureView(nrm), gpu.sampLinear);
     sprSets[key] = {set, view};
     return set;
 }
@@ -333,7 +336,7 @@ void Renderer::drawSprites(VkCommandBuffer c, const View& v) {
     for (auto& q : sprs) dist.push_back(length(xfPoint(q.model, {}) - v.cam));
     std::vector<uint32_t> idx(sprs.size()); for (uint32_t i = 0; i < idx.size(); i++) idx[i] = i;
     std::sort(idx.begin(), idx.end(), [&](uint32_t a, uint32_t b) { auto& A = sprs[a]; auto& B = sprs[b]; if (A.layer != B.layer) return A.layer < B.layer; if (A.order != B.order) return A.order < B.order; return dist[a] > dist[b]; });
-    struct Run { std::string tex; bool nearest; uint32_t first, count; };
+    struct Run { std::string tex, nrm; bool nearest; uint32_t first, count; };
     std::vector<SpriteVertex> verts; verts.reserve(std::min<size_t>(sprs.size(), MAX_SPRV / 6) * 6);
     std::vector<Run> runs;
     for (uint32_t id : idx) {
@@ -346,8 +349,8 @@ void Renderer::drawSprites(VkCommandBuffer c, const View& v) {
         if (q.transpose && q.rect.z && q.rect.w) for (auto& sv : vs) { float fu = (sv.uv.x - u0) / q.rect.z, fv = (sv.uv.y - vv0) / q.rect.w; sv.uv = {u0 + fv * q.rect.z, vv0 + fu * q.rect.w}; sv.nuv = sv.uv; }
         uint32_t first = (uint32_t)verts.size();
         for (auto& sv : vs) verts.push_back(sv);
-        if (!runs.empty() && runs.back().tex == q.tex && runs.back().nearest == q.nearest) runs.back().count += 6;
-        else runs.push_back({q.tex, q.nearest, first, 6});
+        if (!runs.empty() && runs.back().tex == q.tex && runs.back().nrm == q.normalTex && runs.back().nearest == q.nearest) runs.back().count += 6;
+        else runs.push_back({q.tex, q.normalTex, q.nearest, first, 6});
     }
     size_t drawn = verts.size() / 6;
     if (!verts.empty()) {
@@ -355,7 +358,7 @@ void Renderer::drawSprites(VkCommandBuffer c, const View& v) {
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, pSprite);
         VkDescriptorSet fs = frameSet[fr]; vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, spritePL, 0, 1, &fs, 0, nullptr);
         VkDeviceSize z = 0; vkCmdBindVertexBuffers(c, 0, 1, &sprB[fr].h, &z);
-        for (auto& r : runs) { VkDescriptorSet s = spriteSet(r.tex, r.nearest); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, spritePL, 1, 1, &s, 0, nullptr); vkCmdDraw(c, r.count, 1, r.first, 0); stats.draws++; if (fdCapturing) fdDraws.push_back({3, -1, nullptr, -1, 0, (uint32_t)r.count, 1, 0, false, -1}); }
+        for (auto& r : runs) { VkDescriptorSet s = spriteSet(r.tex, r.nrm, r.nearest); vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, spritePL, 1, 1, &s, 0, nullptr); vkCmdDraw(c, r.count, 1, r.first, 0); stats.draws++; if (fdCapturing) fdDraws.push_back({3, -1, nullptr, -1, 0, (uint32_t)r.count, 1, 0, false, -1}); }
         stats.instances += (int)drawn;
     }
     sprs.clear();

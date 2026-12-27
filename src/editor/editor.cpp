@@ -888,6 +888,12 @@ static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto d
             ImGui::PopID(); }
         if (!capMsg.empty()) textC(DIM, capMsg.c_str());
         if (ImGui::SmallButton("Reset all shortcuts")) { userSettings.keys.clear(); userSettings.save(); capMsg = "All shortcuts reset to defaults."; }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Export catalog (YAML)")) { std::string y = "# Black Engine shortcut catalog: action-id: keys  # label\n"; for (auto& a : KEYACTIONS) y += std::string(a.id) + ": " + bindingOf(a.id) + "  # " + a.label + "\n"; writeText(vfs().projectDir + "/shortcuts.yaml", y); capMsg = "Catalog written to content/shortcuts.yaml"; }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Import catalog")) { std::string t = readText("shortcuts.yaml"); int n = 0; auto trimS = [](std::string v) { size_t a = v.find_first_not_of(" \t\r"); if (a == std::string::npos) return std::string(); return v.substr(a, v.find_last_not_of(" \t\r") - a + 1); };
+            if (!t.empty()) { std::stringstream ss(t); std::string line; while (std::getline(ss, line)) { std::string ln = trimS(line); if (ln.empty() || ln[0] == '#') continue; auto cpos = ln.find(':'); if (cpos == std::string::npos) continue; std::string id = trimS(ln.substr(0, cpos)); std::string keys = ln.substr(cpos + 1); auto hpos = keys.find('#'); if (hpos != std::string::npos) keys = keys.substr(0, hpos); keys = trimS(keys); for (auto& a : KEYACTIONS) if (id == a.id) { setBinding(a.id, keys); n++; } } }
+            capMsg = "Imported " + std::to_string(n) + " bindings from content/shortcuts.yaml"; }
         ImGui::End(); }
     if (dlg(ed.hubOpen, "Project Hub")) {
         static std::vector<HubEntry> recents; static bool recInit = false;
@@ -950,6 +956,7 @@ static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto d
         ImGui::TextUnformatted("New project");
         ImGui::SetNextItemWidth(340); ImGui::InputTextWithHint("##newpath", "Project folder (relative = projects/<name>)", &newPath);
         ImGui::SetNextItemWidth(340); ImGui::InputTextWithHint("##newname", "Project name", &newName);
+        static int hubTpl = 0; ImGui::SetNextItemWidth(280); ImGui::Combo("Template", &hubTpl, "Blank\03D starter (sky, sun, ground)\02D starter (pixel-perfect camera)\0");
         if (!createArmed) {
             if (ImGui::Button("Create project")) createArmed = true;
         } else {
@@ -960,7 +967,7 @@ static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto d
             if (ImGui::Button("Yes, create it")) {
                 createArmed = false;
                 std::string err;
-                if (hubScaffold(eff, newName, err)) {
+                if (hubScaffold(eff, newName, hubTpl, err)) {
                     hubStatus = "Created " + eff; hubErr.clear();
                     hubRememberProject(eff); recents = hubRecents(); openAsk = eff;
                 } else { hubStatus = err; hubErr = "1"; }
@@ -1060,14 +1067,14 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
         if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true; else if (!strcmp(ep, "texture")) { ed.showTexS = true; ed.showNoiseG = true; }
         else if (!strcmp(ep, "import")) ed.showImport = true; else if (!strcmp(ep, "fabric")) ed.showFabric = true; else if (!strncmp(ep, "fabricprobe", 11)) ed.fabricProbe = atoi(ep + 11); else if (!strcmp(ep, "scenes")) ed.showScenes = true; else if (!strncmp(ep, "msprobe", 7)) ed.msProbe = atoi(ep + 7); else if (!strcmp(ep, "framedebug")) { ed.showFrameDbg = true; renderer.fdArmed = true; } else if (!strcmp(ep, "fdprobe")) { ed.showFrameDbg = true; ed.fdProbe = true; renderer.fdArmed = true; }
         else if (!strcmp(ep, "springs")) ed.showSprings = true; else if (!strcmp(ep, "sprprobe")) { ed.showSprings = true; ed.sprProbe = true; } else if (!strcmp(ep, "jobs")) ed.showJobs = true; else if (!strcmp(ep, "jobsprobe")) { ed.showJobs = true; ed.jobsProbe = true; }
-        else if (!strcmp(ep, "title")) ed.showTitle = true; else if (!strcmp(ep, "vc")) ed.showVC = true; else if (!strcmp(ep, "imgview")) ed.showImgView = true; else if (!strcmp(ep, "fontinsp")) ed.showFontInsp = true; else if (!strcmp(ep, "height")) ed.showHeight = true; else if (!strcmp(ep, "loading")) ed.showLoading = true; else if (!strcmp(ep, "buildrep")) ed.showBuildRep = true; else if (!strcmp(ep, "animstats")) ed.showAnimStats = true; else if (!strcmp(ep, "gamestats")) ed.showGameStats = true; else if (!strcmp(ep, "shadowbud")) ed.showShadowBud = true; else if (!strcmp(ep, "dopesheet")) ed.showDope = true; else if (!strcmp(ep, "lattice")) ed.showLattice = true; else if (!strcmp(ep, "mask")) ed.showMask = true; else if (!strcmp(ep, "morphs")) ed.showMorphs = true; else if (!strcmp(ep, "ragdoll")) ed.showRagdoll = true; else if (!strcmp(ep, "postauth")) ed.showPostAuth = true; else if (!strcmp(ep, "fluid")) ed.showFluid = true; else if (!strcmp(ep, "crowd")) ed.showCrowd = true; else if (!strcmp(ep, "cvars")) ed.showCvars = true; else if (!strcmp(ep, "fhprobe")) { ed.fhProbe = true; ed.showSprings = true; }
+        else if (!strcmp(ep, "title")) ed.showTitle = true; else if (!strcmp(ep, "vc")) ed.showVC = true; else if (!strcmp(ep, "imgview")) ed.showImgView = true; else if (!strcmp(ep, "fontinsp")) ed.showFontInsp = true; else if (!strcmp(ep, "height")) ed.showHeight = true; else if (!strcmp(ep, "loading")) ed.showLoading = true; else if (!strcmp(ep, "buildrep")) ed.showBuildRep = true; else if (!strcmp(ep, "animstats")) ed.showAnimStats = true; else if (!strcmp(ep, "gamestats")) ed.showGameStats = true; else if (!strcmp(ep, "shadowbud")) ed.showShadowBud = true; else if (!strcmp(ep, "dopesheet")) ed.showDope = true; else if (!strcmp(ep, "lattice")) ed.showLattice = true; else if (!strcmp(ep, "mask")) ed.showMask = true; else if (!strcmp(ep, "morphs")) ed.showMorphs = true; else if (!strcmp(ep, "ragdoll")) ed.showRagdoll = true; else if (!strcmp(ep, "postauth")) ed.showPostAuth = true; else if (!strcmp(ep, "fluid")) ed.showFluid = true; else if (!strcmp(ep, "crowd")) ed.showCrowd = true; else if (!strcmp(ep, "cvars")) ed.showCvars = true; else if (!strcmp(ep, "fhprobe")) { ed.fhProbe = true; ed.showSprings = true; } else if (!strcmp(ep, "fjprobe")) ed.fjProbe = true;
         else if (!strcmp(ep, "sounds")) ed.showSounds = true; else if (!strcmp(ep, "soundprobe")) { ed.showSounds = true; ed.soundProbe = true; }
         else if (!strcmp(ep, "ff")) ed.showFF = true; else if (!strcmp(ep, "ffprobe")) { ed.showFF = true; ed.ffProbe = true; }
         else if (!strcmp(ep, "physprobe")) ed.physProbe = true; else if (!strcmp(ep, "fe")) feSet(true);
         else if (!strcmp(ep, "prefab")) ed.prefabProbeStage = true; else if (!strcmp(ep, "prefabtest")) ed.prefabProbeTest = true; else if (!strcmp(ep, "prefabinst")) ed.prefabProbeInst = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
-    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play || ed.fhProbe) startPlay(); if (ed.prefabProbeStage) prefabProbeStageOpen(); if (ed.prefabProbeTest) prefabSelfTest(true); if (ed.prefabProbeInst) prefabSelfTest(false); if (ed.fabricProbe) fabricProbeTest(ed.fabricProbe); if (ed.msProbe) msProbeTest(ed.msProbe); }
+    openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play || ed.fhProbe || ed.fjProbe) startPlay(); if (ed.prefabProbeStage) prefabProbeStageOpen(); if (ed.prefabProbeTest) prefabSelfTest(true); if (ed.prefabProbeInst) prefabSelfTest(false); if (ed.fabricProbe) fabricProbeTest(ed.fabricProbe); if (ed.msProbe) msProbeTest(ed.msProbe); }
 void editorShutdown() { if (world.playing) stopPlay(); }
 
 // ---- Jasper-ported tool windows (Dec 2026) ---------------------------------------------------------------------
@@ -1153,6 +1160,10 @@ static void testWin() { if (!ed.showTests) return; ImGui::SetNextWindowSize({460
     btn("Run full CI (13 checks)", "cd " + quote(er) + " && bash tools/ci.sh");
     btn("Validate current level", "cd " + quote(pr) + " && " + quote(er + "/bin/blackplayer") + " --validate --level " + quote(world.levelPath) + " --size 640x360");
     btn("Systems smoke test", "cd " + quote(pr) + " && " + quote(er + "/bin/blackplayer") + " --level levels/systems.blevel --frames 300 --size 640x360");
+    ImGui::Separator(); textC(TXT, "Individual CI lanes (no rebuild)");
+    { struct TL2 { const char* n; const char* lane; }; static const TL2 tls[] = {{"Systems (systest)", "systest"}, {"Migration (migtest)", "migtest"}, {"Flow (flowtest)", "flowtest"}, {"Adventure (advtest)", "advtest"}, {"Shoe (shoetest)", "shoetest"}, {"Parlour (parlourtest)", "parlourtest"}, {"Golden capture", "golden"}, {"Loc check", "loccheck"}};
+      for (auto& t : tls) btn(t.n, "cd " + quote(er) + " && BLACK_CI_LANES=" + t.lane + " bash tools/ci.sh --skip-build"); }
+    btn("All tests (no build)", "cd " + quote(er) + " && bash tools/ci.sh --skip-build");
     ImGui::Separator(); textC(DIM, "Output streams into the Console. Full CI = build + systest/migtest/flow/advance/shoe/parlour, golden capture, loccheck, packaging (tools/ci.sh).");
 } ImGui::End(); }
 static void deviceWin() { if (!ed.showDevices) return; ImGui::SetNextWindowSize({540, 360}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_DEVICE_MOBILE "  Device Profiles###devices", &ed.showDevices)) {
@@ -1163,6 +1174,14 @@ static void deviceWin() { if (!ed.showDevices) return; ImGui::SetNextWindowSize(
         {"Balanced (Auto)", "Auto preset — Ultra Quality 1.3x upscaling", 0, 1, 2048, true, 1.f, .2f},
         {"Desktop discrete", "Desktop path — no upscaling, 4096 shadow map", 1, 0, 4096, true, 1.f, .25f}};
     for (auto& dp : dps) { ImGui::PushID(dp.n); ImGui::TextUnformatted(dp.n); ImGui::SameLine(); if (ImGui::Button("Apply")) { auto& st = userSettings; st.qualityPreset = dp.preset; st.fsr = dp.fsr; st.fsrSet = true; st.shadowSize = dp.shadow; st.taa = dp.taa; st.scale = dp.scale; st.fsrSharp = dp.sharp; st.sharpSet = true; st.apply(); st.save(); LOGI("device profile applied: %s", dp.n); } textC(DIM, dp.d); ImGui::PopID(); ImGui::Dummy({0, 4}); }
+    ImGui::Separator(); textC(TXT, "Safe area simulation (viewport overlay; also read by Lua game.safeArea())");
+    ImGui::Checkbox("Show safe area in Scene view", &ed.safeShow);
+    { struct SP { const char* n; float x, y, w, h; }; static const SP sps[] = {{"Full frame", 0, 0, 1, 1}, {"Phone notch (portrait)", .06f, .075f, .88f, .85f}, {"Phone hole-punch (landscape)", .045f, .05f, .91f, .9f}, {"Legacy title safe", .05f, .05f, .9f, .9f}};
+      static float saX = 0, saY = 0, saW = 1, saH = 1;
+      for (auto& sp : sps) { ImGui::PushID(sp.n); if (ImGui::Button(sp.n, {230, 0})) { saX = sp.x; saY = sp.y; saW = sp.w; saH = sp.h; char buf[96]; snprintf(buf, sizeof buf, "%.3f,%.3f,%.3f,%.3f", saX, saY, saW, saH); cvarSet("dev.safeArea", buf); ed.safeShow = true; LOGI("safe area: %s (%s)", sp.n, buf); } ImGui::PopID(); }
+      auto sf = [&](const char* n, float& v) { ImGui::SetNextItemWidth(90); if (ImGui::SliderFloat(n, &v, 0, 1, "%.3f")) { char buf[96]; snprintf(buf, sizeof buf, "%.3f,%.3f,%.3f,%.3f", saX, saY, saW, saH); cvarSet("dev.safeArea", buf); } };
+      ImGui::TextDisabled("Custom insets (x, y, w, h fractions)"); sf("X", saX); sf("Y", saY); sf("W", saW); sf("H", saH);
+      ImGui::TextDisabled("dev.safeArea:"); ImGui::SameLine(); ImGui::TextUnformatted(cvarGetString("dev.safeArea", "0,0,1,1").c_str()); }
 } ImGui::End(); }
 static void crashWin() { if (!ed.showCrashes) return; ImGui::SetNextWindowSize({560, 420}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_BUG "  Crash Reports###crash", &ed.showCrashes)) {
     std::vector<fs::path> files; std::error_code ec; for (auto& de : fs::directory_iterator(crashDir(), ec)) if (de.path().extension() == ".txt") files.push_back(de.path());
@@ -1237,6 +1256,13 @@ static void shaderWin() { if (!ed.showShaders) return; ImGui::SetNextWindowSize(
     { std::error_code ec; std::vector<std::string> mods; for (auto& de : fs::directory_iterator(engineRoot() + "/content/shaders", ec)) if (de.path().extension() == ".spv") mods.push_back(de.path().filename().string()); std::sort(mods.begin(), mods.end());
         char b[128]; snprintf(b, sizeof b, "%zu modules in content/shaders/", mods.size()); textC(DIM, b);
         ImGui::BeginChild("shadmods", {0, 130}); for (auto& mname : mods) { ImGui::TextUnformatted(mname.c_str()); ImGui::SameLine(220); textC(DIM, mname.find("mesh") != std::string::npos ? "lit surface + skin/hair/glass/mirror" : mname.find("ocean") != std::string::npos ? "water surface" : mname.find("graph") != std::string::npos ? "procedural material graph" : mname.find("cloth") != std::string::npos ? "cloth simulation compute" : mname.find("fsr") != std::string::npos ? "FSR upscaling" : mname.find("taa") != std::string::npos ? "temporal AA resolve" : mname.find("bloom") != std::string::npos ? "HDR bloom" : ""); } ImGui::EndChild(); }
+    ImGui::Separator(); textC(TXT, "User presets (content/shaders/presets.json)");
+    static std::vector<json> userPresets; static bool upLoaded = false;
+    if (!upLoaded) { upLoaded = true; std::string t = readText("shaders/presets.json"); if (!t.empty()) { json j = json::parse(t, nullptr, false); if (j.is_array()) for (auto& p : j) if (p.is_object()) userPresets.push_back(p); } }
+    auto upSave = [&]() { json arr = json::array(); for (auto& p : userPresets) arr.push_back(p); writeText(vfs().projectDir + "/shaders/presets.json", arr.dump(2)); };
+    auto jv3 = [&](const json& p, const char* k, vec3& out) { auto it = p.find(k); if (it != p.end() && it->is_array() && it->size() >= 3) out = {(*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>()}; };
+    for (int pi = 0; pi < (int)userPresets.size(); pi++) { auto& p = userPresets[pi]; ImGui::PushID(9500 + pi); std::string nm = p.value("name", std::string("preset")); if (ImGui::Button(nm.c_str(), {170, 0}) && mm) { mm->shading = p.value("shading", 0); jv3(p, "color", mm->color); jv3(p, "emissive", mm->emissive); mm->roughness = p.value("roughness", 1.f); mm->metallic = p.value("metallic", 0.f); mm->glow = p.value("glow", 0.f); mm->opacity = p.value("opacity", 1.f); mm->tiling = p.value("tiling", 2.f); mm->normalStrength = p.value("normalStrength", 1.f); mm->dissolve = p.value("dissolve", 0.f); commit(); LOGI("shader library: user preset '%s' applied", nm.c_str()); } ImGui::SameLine(); if (ImGui::SmallButton("x")) { userPresets.erase(userPresets.begin() + pi); upSave(); ImGui::PopID(); break; } ImGui::PopID(); }
+    { static char upName[64] = ""; ImGui::SetNextItemWidth(170); ImGui::InputTextWithHint("##upname", "Preset name", upName, sizeof upName); ImGui::SameLine(); if (ImGui::Button("Save current as preset") && mm && upName[0]) { json p; p["name"] = upName; p["shading"] = mm->shading; p["color"] = {mm->color.x, mm->color.y, mm->color.z}; p["emissive"] = {mm->emissive.x, mm->emissive.y, mm->emissive.z}; p["roughness"] = mm->roughness; p["metallic"] = mm->metallic; p["glow"] = mm->glow; p["opacity"] = mm->opacity; p["tiling"] = mm->tiling; p["normalStrength"] = mm->normalStrength; p["dissolve"] = mm->dissolve; userPresets.push_back(p); upSave(); LOGI("shader library: preset '%s' saved", upName); upName[0] = 0; } ImGui::SameLine(); if (ImGui::SmallButton("Reload")) upLoaded = false; }
     ImGui::Separator(); textC(DIM, "Presets tune the Mesh component; texture and shader graph are kept. Applied via the normal Inspector undo stack.");
 } ImGui::End(); }
 static void lightingWin() { if (!ed.showLighting) return; ImGui::SetNextWindowSize({480, 430}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_LIGHTBULB "  Lighting (Baked Indirect)###lighting", &ed.showLighting)) {
@@ -1428,7 +1454,7 @@ static void terrainWin() {
         textC(DIM, (std::to_string(tc->tris) + " triangles · " + std::to_string(fold ? fold->kids.size() : 0) + " foliage instances").c_str());
         ImGui::Separator();
         if (ImGui::CollapsingHeader("Sculpt brushes", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (ImGui::Checkbox("Sculpt mode (drag on terrain)", &ed.sculpt)) if (ed.sculpt) folS.active = false;
+            if (ImGui::Checkbox("Sculpt mode (drag on terrain)", &ed.sculpt)) if (ed.sculpt) { folS.active = false; ed.grassPaint = false; }
             const char* sm[] = {"Raise", "Lower", "Smooth", "Flatten"};
             ImGui::SetNextItemWidth(170); ImGui::Combo("Brush mode", &ed.sculptMode, sm, 4);
             ImGui::SetNextItemWidth(170); ImGui::SliderFloat("Brush size", &ed.brushSize, 1, 60, "%.1f m");
@@ -1446,6 +1472,10 @@ static void terrainWin() {
             ImGui::SetNextItemWidth(170); ImGui::SliderFloat("Scale max", &folS.scaleMax, .05f, 5, "%.2f");
             if (folS.scaleMax < folS.scaleMin) folS.scaleMax = folS.scaleMin;
             ImGui::Checkbox("Align to slope", &folS.alignSlope);
+            if (ImGui::Checkbox("Paint grass density (drag on terrain)", &ed.grassPaint)) if (ed.grassPaint) { ed.sculpt = false; folS.active = false; }
+            textC(DIM, "Grass paint writes the terrain density mask (Shift erases). Needs Grass density > 0 on the Terrain component.");
+            ImGui::SetNextItemWidth(170); if (ImGui::SliderFloat("Baked AO", &tc->ao, 0, 2, "%.2f")) commit();
+            textC(DIM, "Baked AO darkens crevices by horizon occlusion (rebuilds the terrain mesh).");
             if (folS.stroking) textC(TXT, (folS.mode == 0 ? ("Painting... +" + std::to_string(folS.painted) + " this stroke") : ("Erasing... -" + std::to_string(folS.erased) + " this stroke")).c_str());
             textC(DIM, "Painted instances are entities under a \"Foliage\" folder on the terrain entity.");
             if (!folS.status.empty()) textC(folS.statusErr ? YELLOW : GREEN, folS.status.c_str());
@@ -1682,6 +1712,17 @@ static void skinWin() {
             if (fs::remove(wp, ec)) LOGI("[skinw] removed %s", weightsPathFor(cm->path).c_str());
             renderer.reloadContent(); LOGI("[skinw] model reloaded from .bmdl");
         }
+        ImGui::Separator(); textC(TXT, "Batch ops (all vertices)");
+        auto skinNorm = [&](Vertex& v) { int sum = 0; for (int k = 0; k < 4; k++) sum += v.w[k]; if (sum <= 0) { v.j[0] = 0; v.w[0] = 255; for (int k = 1; k < 4; k++) v.w[k] = 0; return; } for (int k = 0; k < 4; k++) v.w[k] = (uint8_t)(v.w[k] * 255 / sum); };
+        if (ImGui::Button("Normalize all weights")) { for (auto& v : md->mesh.cpuV) skinNorm(v); if (weightsWriteSidecar(cm->path, md->mesh.cpuV)) LOGI("[skinw] normalized + saved"); }
+        ImGui::SameLine();
+        if (ImGui::Button("Smooth weights x2")) { auto& V = md->mesh.cpuV; std::vector<std::vector<int>> adj(V.size()); for (size_t t = 0; t + 2 < md->mesh.cpuI.size(); t += 3) { uint32_t a = md->mesh.cpuI[t], b = md->mesh.cpuI[t + 1], c = md->mesh.cpuI[t + 2]; adj[a].push_back(b); adj[a].push_back(c); adj[b].push_back(a); adj[b].push_back(c); adj[c].push_back(a); adj[c].push_back(b); }
+            for (int pass = 0; pass < 2; pass++) { std::vector<std::array<float, 4>> nw(V.size()); std::vector<std::array<uint8_t, 4>> nj(V.size()); for (size_t vi = 0; vi < V.size(); vi++) { float acc[256] = {}; for (int nb : adj[vi]) for (int k = 0; k < 4; k++) acc[V[nb].j[k]] += V[nb].w[k]; for (int k = 0; k < 4; k++) acc[V[vi].j[k]] += V[vi].w[k]; int bi[4] = {-1, -1, -1, -1}; float bw[4] = {}; for (int j2 = 0; j2 < 256; j2++) { if (acc[j2] <= 0) continue; int slot = 0; while (slot < 4 && bw[slot] >= acc[j2]) slot++; if (slot >= 4) continue; for (int s2 = 3; s2 > slot; s2--) { bw[s2] = bw[s2 - 1]; bi[s2] = bi[s2 - 1]; } bw[slot] = acc[j2]; bi[slot] = j2; }
+                for (int k = 0; k < 4; k++) { nj[vi][k] = (uint8_t)(bi[k] < 0 ? 0 : bi[k]); nw[vi][k] = bw[k]; } }
+            for (size_t vi = 0; vi < V.size(); vi++) { float sum = nw[vi][0] + nw[vi][1] + nw[vi][2] + nw[vi][3]; for (int k = 0; k < 4; k++) { V[vi].j[k] = nj[vi][k]; V[vi].w[k] = sum > 0 ? (uint8_t)(nw[vi][k] * 255.f / sum + .5f) : 0; } skinNorm(V[vi]); } }
+            if (weightsWriteSidecar(cm->path, V)) LOGI("[skinw] smoothed + saved"); }
+        ImGui::SameLine();
+        if (ImGui::Button("Zero selected bone")) { for (auto& v : md->mesh.cpuV) { for (int k = 0; k < 4; k++) if (v.j[k] == skinS.bone) v.w[k] = 0; skinNorm(v); } if (weightsWriteSidecar(cm->path, md->mesh.cpuV)) LOGI("[skinw] bone %d zeroed + saved", skinS.bone); }
         textC(DIM, "Painting is in bind pose. Strokes save automatically to\n<model>.weights.json next to the .bmdl and apply at load.");
     }
     ImGui::End();
@@ -2066,6 +2107,11 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Delete key##ds")) { doc[selTrack]["keys"].erase(doc[selTrack]["keys"].begin() + dsKey); dump(); commit(); dsKey = -1; }
                 ImGui::SameLine(); textC(DIM, "drag = retime - right-click = segment ease - double-click row = add key");
+                { auto& kk = doc[selTrack]["keys"][dsKey]; while (kk.size() < 5) kk.push_back(0); if (!kk[3].is_number()) kk[3] = 0; if (!kk[4].is_number()) kk[4] = 0;
+                  auto setTan = [&](int slot, float v) { kk[slot] = v; if (kk.size() < 3) kk.push_back(""); kk[2] = "Custom"; dump(); };
+                  float tIn = kk[3].get<float>(), tOut = kk[4].get<float>();
+                  ImGui::TextDisabled("Tangents (Custom hermite ease)"); ImGui::SameLine(); ImGui::SetNextItemWidth(110); if (ImGui::SliderFloat("In##tan", &tIn, -3, 3, "%.2f")) setTan(3, tIn); if (ImGui::IsItemDeactivatedAfterEdit()) commit();
+                  ImGui::SameLine(); ImGui::SetNextItemWidth(110); if (ImGui::SliderFloat("Out##tan", &tOut, -3, 3, "%.2f")) setTan(4, tOut); if (ImGui::IsItemDeactivatedAfterEdit()) commit(); }
             } else textC(DIM, "Dopesheet: click a row to select its track - drag diamonds to retime - right-click a key for its segment ease");
             if (dsEaseOpen) { ImGui::OpenPopup("dsease"); dsEaseOpen = false; }
             if (ImGui::BeginPopup("dsease")) {
@@ -2073,7 +2119,7 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
                 if (dsEaseT >= 0 && dsEaseT < (int)doc.size() && dsEaseK >= 0 && dsEaseK < (int)doc[dsEaseT]["keys"].size()) {
                     auto& kk = doc[dsEaseT]["keys"][dsEaseK];
                     std::string curEz = kk.size() >= 3 && kk[2].is_string() ? kk[2].get<std::string>() : "";
-                    const char* eopts[13] = {"(track default)", "Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack", ""};
+                    const char* eopts[14] = {"(track default)", "Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack", "Custom", ""};
                     for (int ei = 0; eopts[ei][0]; ei++) if (ImGui::Selectable(eopts[ei], (ei == 0 && curEz.empty()) || curEz == eopts[ei])) {
                         if (ei == 0) { if (kk.size() >= 3) kk.erase(kk.begin() + 2); }
                         else { if (kk.size() < 3) kk.push_back(nullptr); kk[2] = eopts[ei]; }
@@ -2161,7 +2207,7 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
                 if (selKey >= 0 && selKey < (int)ka.size()) {
                     auto& kk = ka[selKey];
                     char kb[160]; snprintf(kb, sizeof kb, "Key @ %.2f s = %.4g - segment ease to this key:", kk[0].get<float>(), keyVal(selKey, curveCh)); ImGui::Text("%s", kb); ImGui::SameLine();
-                    const char* eopts[13] = {"(track default)", "Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack", ""};
+                    const char* eopts[14] = {"(track default)", "Linear", "Step", "Smooth", "InQuad", "OutQuad", "InOutQuad", "InOutCubic", "OutCubic", "InOutSine", "OutSine", "OutBack", "Custom", ""};
                     std::string curEz = kk.size() >= 3 && kk[2].is_string() ? kk[2].get<std::string>() : "";
                     const char* curlab = "(track default)"; int curIdx = 0; for (int ei = 1; eopts[ei][0]; ei++) if (curEz == eopts[ei]) { curlab = eopts[ei]; curIdx = ei; }
                     ImGui::SetNextItemWidth(150);
@@ -3699,6 +3745,39 @@ static void fhWindows() {
     titleWin(); vcWin(); imgViewWin(); fontInspWin(); heightWin(); loadingWin(); buildRepWin();
     animStatsWin(); gameStatsWin(); shadowBudWin(); dopeWin(); latticeWin(); maskWin(); morphsWin(); ragdollWin(); postAuthWin(); fluidWin(); crowdWin(); cvarWin(); fhFilePickerWin();
 }
+static void fjProbeTick() { // Batch FJ verification: tangents, grass mask, place-physics, sprite normal
+    if (!ed.fjProbe || ed.fjStage > 2) return;
+    if (++ed.fjStage < 3) return;
+    auto* tgt = world.create("FJTgt");
+    auto* host = world.create("FJHost");
+    auto& tl = host->add<CTimeline>();
+    tl.duration = 1; tl.scrub = .5f; tl.loop = false; tl.autoplay = false;
+    tl.tracksJson = "[{\"target\":\"FJTgt\",\"property\":\"Position\",\"keys\":[[0,[0,0,0]],[1,[10,0,0],\"Custom\",2,0]]}]";
+    world.update(1 / 60.f);
+    bool tan = std::fabs(tgt->pos.x - 2.5f) < .05f;
+    auto* te = world.create("FJTerrain");
+    te->add<CMesh>();
+    auto& tc = te->add<CTerrain>();
+    tc.size = 40; tc.res = 2; tc.seed = 3; tc.heightScale = 2; tc.grassDensity = 5; tc.collision = false;
+    terrainRegen(tc);
+    int nn = terrainResN(2);
+    tc.gmask.assign((size_t)nn * nn, 0); terrainGrassEncode(tc);
+    terrainEnsure(*te, true);
+    bool g0 = tc.grassTris == 0;
+    tc.gmask.assign((size_t)nn * nn, 255); terrainGrassEncode(tc);
+    terrainEnsure(*te, true);
+    bool g1 = tc.grassTris > 0;
+    auto* pe = world.create("FJPhys");
+    pe->add<CMesh>();
+    int placed = world.placePhysics(0);
+    bool phys = placed >= 1 && pe->get<CBody>() != nullptr;
+    auto* se = world.create("FJSpr");
+    se->add<CSprite>();
+    setProperty(*se, "Sprite", "Normal map", json("tex/x_nrm.btex"));
+    json got = getProperty(*se, "Sprite", "Normal map");
+    bool spr = got.is_string() && got.get<std::string>() == "tex/x_nrm.btex";
+    LOGI("[fjprobe] tangent=%d (x=%.2f) grass0=%d grass255=%d (tris=%d) place=%d spriteN=%d ok=%d", tan ? 1 : 0, tgt->pos.x, g0 ? 1 : 0, g1 ? 1 : 0, tc.grassTris, phys ? 1 : 0, spr ? 1 : 0, (tan && g0 && g1 && phys && spr) ? 1 : 0);
+}
 static void fhProbeTick() {
     static bool dbgQueued0 = false;
     if (!ed.fhProbe || ed.fhStage >= 3) return;
@@ -3865,6 +3944,7 @@ static void profilerWin() { if (!ed.showProfiler) return; ImGui::SetNextWindowSi
     auto SBtn = [&](const char* t, int k) { bool on = sortKey == k; if (ImGui::Button(on ? (desc ? std::string(t) + " v" : std::string(t) + " ^").c_str() : t)) { if (sortKey == k) desc = !desc; else { sortKey = k; desc = true; } } ImGui::SameLine(); };
     textC(TXT, "Sort:"); ImGui::SameLine(); SBtn("Avg", 0); SBtn("Last", 1); SBtn("Max", 2); SBtn("Name", 3);
     ImGui::SameLine(); if (ImGui::Button("Reset")) { zoneStats().clear(); luaGcReset(); hist.clear(); }
+    ImGui::SameLine(); if (ImGui::Button("Export CSV")) { std::string csv = "zone,last_ms,avg_ms,max_ms,calls\n"; for (auto& [zn, zs] : zoneStats()) { char ln[256]; snprintf(ln, sizeof ln, "%s,%.3f,%.3f,%.3f,%d\n", zn.c_str(), zs.last, zs.avg, zs.mx, zs.n); csv += ln; } { char ln[96]; snprintf(ln, sizeof ln, "frame_ms_avg,%.3f\n", favg); csv += ln; } writeText(projectRoot() + "/profiler.csv", csv); LOGI("profiler: exported %s (%zu zones)", (projectRoot() + "/profiler.csv").c_str(), zoneStats().size()); }
     ImGui::Separator();
     textC(DIM, "Zone"); ImGui::SameLine(300); textC(DIM, "Last"); ImGui::SameLine(370); textC(DIM, "Avg"); ImGui::SameLine(440); textC(DIM, "Max"); ImGui::SameLine(510); textC(DIM, "Calls"); ImGui::SameLine(572); textC(DIM, "% frame");
     std::vector<std::pair<std::string, ZoneStat>> rows(zoneStats().begin(), zoneStats().end());
@@ -3883,7 +3963,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); fdWin(); jobsWin(); soundWin(); ffWin(); springsWin(); fhWindows(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); feTick(dt); physProbeTick(); sprBakeTick(dt); sprProbeTick(); fhProbeTick(); if (!world.playing) world.updateTransforms(); if (world.playing) { uiToolkitDraw(); View dv2; float asp2 = ImGui::GetIO().DisplaySize.x / std::max(1.f, ImGui::GetIO().DisplaySize.y); if (world.camera(dv2, asp2)) debugTextOverlay(dv2.proj * dv2.view, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y); } ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); fdWin(); jobsWin(); soundWin(); ffWin(); springsWin(); fhWindows(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); feTick(dt); physProbeTick(); sprBakeTick(dt); sprProbeTick(); fhProbeTick(); fjProbeTick(); if (!world.playing) world.updateTransforms(); if (world.playing) { uiToolkitDraw(); View dv2; float asp2 = ImGui::GetIO().DisplaySize.x / std::max(1.f, ImGui::GetIO().DisplaySize.y); if (world.camera(dv2, asp2)) debugTextOverlay(dv2.proj * dv2.view, ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y); } ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }

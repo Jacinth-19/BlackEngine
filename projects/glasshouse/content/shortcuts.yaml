@@ -1,0 +1,28 @@
+# Black Engine shortcut catalog (defaults). Edit bindings in the editor Shortcuts dialog;
+# export from there to overwrite this project copy at content/shortcuts.yaml.
+# Format: action-id: keys  # label
+playToggle: Ctrl+P  # Play / Stop
+eject: F8  # Camera: play / edit toggle
+palette: Ctrl+K  # Command palette
+save: Ctrl+S  # Save level
+saveAs: Ctrl+Shift+S  # Save level as...
+undo: Ctrl+Z  # Undo
+redo: Ctrl+Y;Ctrl+Shift+Z  # Redo
+duplicate: Ctrl+D  # Duplicate
+selectAll: Ctrl+A  # Select all
+copy: Ctrl+C  # Copy
+cut: Ctrl+X  # Cut
+paste: Ctrl+V  # Paste
+bookmark1: Ctrl+1  # Camera bookmark 1
+bookmark2: Ctrl+2  # Camera bookmark 2
+bookmark3: Ctrl+3  # Camera bookmark 3
+bookmark4: Ctrl+4  # Camera bookmark 4
+gizmoToggle: Q  # Toggle gizmo
+toolMove: W;1  # Move tool
+toolRotate: E;2  # Rotate tool
+toolScale: R;3  # Scale tool
+gizmoLocal: X  # Gizmo local / world
+grid: G  # Toggle grid
+focus: F  # Frame selection
+rename: F2  # Rename entity
+delete: Delete;Backspace  # Delete selection

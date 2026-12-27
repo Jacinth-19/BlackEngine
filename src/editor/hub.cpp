@@ -128,7 +128,7 @@ std::vector<HubFound> hubDiscover(const std::string& root) {
 }
 
 // ---- new project scaffolding -------------------------------------------------
-bool hubScaffold(const std::string& root, const std::string& name, std::string& err) {
+bool hubScaffold(const std::string& root, const std::string& name, int kind, std::string& err) {
     std::error_code ec;
     fs::path base(root);
     if (name.empty()) { err = "Name is empty."; return false; }
@@ -152,8 +152,11 @@ bool hubScaffold(const std::string& root, const std::string& name, std::string& 
     ent2["pos"] = {0, 3, -9}; ent2["rot"] = {17, 0, 0}; ent2["scale"] = {1, 1, 1};
     ent2["components"] = {{"Camera", {{"Field of view", 60}, {"Near", 0.08}, {"Far", 400}}}};
     ent2["children"] = json::array();
+    json ents = {ent1, ent2};
+    if (kind == 1) { json e3; e3["id"] = 3; e3["name"] = "Sky"; e3["parent"] = 0; e3["visible"] = true; e3["template"] = false; e3["open"] = false; e3["pos"] = {0, 0, 0}; e3["rot"] = {0, 0, 0}; e3["scale"] = {1, 1, 1}; e3["components"] = {{"Sky and sun", {{"Time of day", 16.5}, {"Sun strength", 2.2}, {"Volumetric fog", 0.12}}}}; e3["children"] = json::array(); ents.push_back(e3); }
+    if (kind == 2) { ent2["components"]["Camera"]["Pixel perfect"] = true; ent2["components"]["Camera"]["Pixels per unit"] = 16; ents[1] = ent2; json e3; e3["id"] = 3; e3["name"] = "Sun2D"; e3["parent"] = 0; e3["visible"] = true; e3["template"] = false; e3["open"] = false; e3["pos"] = {0, 2, 0}; e3["rot"] = {0, 0, 0}; e3["scale"] = {1, 1, 1}; e3["components"] = {{"2D Light", {{"Color", {1, 0.95, 0.8}}, {"Radius", 6}, {"Intensity", 1.2}}}}; e3["children"] = json::array(); ents.push_back(e3); }
     lvl["version"] = 1;
-    lvl["entities"] = {ent1, ent2};
+    lvl["entities"] = ents;
     if (!hubWriteAbs((base / "content/levels/main.blevel").string(), lvl.dump(2))) { err = "Cannot write the starter level."; return false; }
     json pj;
     pj["name"] = name;

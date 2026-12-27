@@ -58,7 +58,7 @@ static struct Ed {
     /* Batch FF: input recording/replay */ bool showFF = false, ffProbe = false;
     /* Batch FH: mega-batch windows + probes */
     bool showTitle = false, showVC = false, showImgView = false, showFontInsp = false, showHeight = false, showLoading = false, showBuildRep = false, showAnimStats = false, showGameStats = false, showShadowBud = false, showDope = false, showLattice = false, showMask = false, showMorphs = false, showRagdoll = false, showPostAuth = false, showFluid = false, showCrowd = false, showCvars = false;
-    bool fhProbe = false; int fhStage = 0, fhFrame = 0, fhEnt = -1; float fhT0 = 0;
+    bool fhProbe = false; int fhStage = 0, fhFrame = 0, fhEnt = -1; float fhT0 = 0; bool fjProbe = false; int fjStage = 0; bool safeShow = false; bool grassPaint = false;
     char fhTitleText[128] = "BLACKENGINE", fhTitleFile[128] = "title1"; float fhTitleSize = 90, fhTitleBevel = 2, fhTitleGlow = 14, fhTitleFlare = .7f; bool fhTitleGrad = true; float fhTitleTop[3] = {.95f, .8f, .45f}, fhTitleBot[3] = {.55f, .3f, .12f};
     char fhVcMsg[256] = ""; int fhVcTab = 0; std::string fhVcOut;
     char fhImgPath[192] = "textures/wood.png"; float fhImgZoom = 1;

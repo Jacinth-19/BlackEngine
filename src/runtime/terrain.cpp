@@ -48,6 +48,37 @@ void terrainEncode(CTerrain& t) {
     for (float y : t.h) { int16_t v = (int16_t)std::clamp((float)std::lround(y * 100.f), -32767.f, 32767.f); uint8_t b[2]; std::memcpy(b, &v, 2); d.push_back(b[0]); d.push_back(b[1]); }
     t.heights = b64enc(d);
 }
+void terrainGrassMaskDecode(CTerrain& t) { // Batch FJ grass density mask (uint8 grid at res N, like heights)
+    int n = terrainResN(t.res);
+    if ((int)t.gmask.size() == n * n) return;
+    t.gmask.assign((size_t)n * n, 255);
+    std::vector<uint8_t> d;
+    if (!t.grassMask.empty() && b64dec(t.grassMask, d) && d.size() == (size_t)n * n) t.gmask = d;
+}
+void terrainGrassEncode(CTerrain& t) { terrainGrassMaskDecode(t); t.grassMask = b64enc(t.gmask); }
+float terrainGrassAt(CTerrain& t, float lx, float lz) {
+    terrainGrassMaskDecode(t);
+    int n = terrainResN(t.res); if (n < 2) return 1;
+    float gx = std::clamp((lx / t.size + .5f) * (n - 1), 0.f, float(n - 1)), gz = std::clamp((lz / t.size + .5f) * (n - 1), 0.f, float(n - 1));
+    int x0 = int(gx), z0 = int(gz), x1 = std::min(x0 + 1, n - 1), z1 = std::min(z0 + 1, n - 1);
+    float fx = gx - x0, fz = gz - z0;
+    auto M = [&](int ix, int iz) { return float(t.gmask[(size_t)iz * n + ix]) / 255.f; };
+    return lerp(lerp(M(x0, z0), M(x1, z0), fx), lerp(M(x0, z1), M(x1, z1), fx), fz);
+}
+void terrainGrassPaint(CTerrain& t, float lx, float lz, float radius, float amt) {
+    terrainGrassMaskDecode(t);
+    int n = terrainResN(t.res);
+    float rCells = std::max(.5f, radius / t.size * (n - 1));
+    float gx = (lx / t.size + .5f) * (n - 1), gz = (lz / t.size + .5f) * (n - 1);
+    int x0 = std::max(0, int(gx - rCells)), x1 = std::min(n - 1, int(gx + rCells) + 1), z0 = std::max(0, int(gz - rCells)), z1 = std::min(n - 1, int(gz + rCells) + 1);
+    for (int iz = z0; iz <= z1; iz++) for (int ix = x0; ix <= x1; ix++) {
+        float d = std::sqrt(float(ix - gx) * float(ix - gx) + float(iz - gz) * float(iz - gz)) / rCells;
+        if (d >= 1) continue;
+        float fall = (1 - d) * (1 - d);
+        uint8_t& m = t.gmask[(size_t)iz * n + ix];
+        m = (uint8_t)std::clamp(float(m) + amt * fall * 255.f, 0.f, 255.f);
+    }
+}
 void terrainRegen(CTerrain& t) {
     int n = terrainResN(t.res);
     uint32_t s = (uint32_t)std::lround(std::fabs(t.seed)) * 747796405u + 2891336453u;
@@ -74,7 +105,7 @@ bool terrainHeights(CTerrain& t) {
     terrainRegen(t);
     return (int)t.h.size() == n * n;
 }
-static uint64_t terrainSig(const CTerrain& t) { uint64_t g = (uint64_t)std::hash<float>{}(t.grassDensity * 1000.f) ^ (uint64_t)std::hash<float>{}(t.grassHeight * 1000.f) ^ (uint64_t)(uint32_t)(t.grassColorA.x * 1e5f) ^ (uint64_t)(uint32_t)(t.grassColorB.y * 1e5f) << 13; return (uint64_t)std::hash<std::string>{}(t.heights) ^ (uint64_t)(terrainResN(t.res) + 1) * 0x9E3779B97F4A7C15ull ^ (uint64_t)std::hash<float>{}(t.size) ^ g; } // Batch FI: grass params in sig
+static uint64_t terrainSig(const CTerrain& t) { uint64_t g = (uint64_t)std::hash<float>{}(t.grassDensity * 1000.f) ^ (uint64_t)std::hash<float>{}(t.grassHeight * 1000.f) ^ (uint64_t)(uint32_t)(t.grassColorA.x * 1e5f) ^ (uint64_t)(uint32_t)(t.grassColorB.y * 1e5f) << 13 ^ (uint64_t)std::hash<std::string>{}(t.grassMask) ^ (uint64_t)std::hash<float>{}(t.ao * 1000.f) << 7; return (uint64_t)std::hash<std::string>{}(t.heights) ^ (uint64_t)(terrainResN(t.res) + 1) * 0x9E3779B97F4A7C15ull ^ (uint64_t)std::hash<float>{}(t.size) ^ g; } // Batch FI: grass params in sig
 static void buildTerrainMesh(Entity& e, CTerrain& t) {
     auto* cm = e.get<CMesh>(); if (!cm) return;
     int n = terrainResN(t.res);
@@ -93,6 +124,7 @@ static void buildTerrainMesh(Entity& e, CTerrain& t) {
         vtx.uv[0] = x * uvrep; vtx.uv[1] = z * uvrep;
         float rock = std::clamp(((1 - nn.y) - .35f) / .35f, 0.f, 1.f); rock = rock * rock * (3 - 2 * rock);
         vec3 tint = lerp(vec3(1), vec3(.6f, .56f, .52f), rock);
+        if (t.ao > 0) { float occ = 0; const int dirs[4][2] = {{2, 0}, {-2, 0}, {0, 2}, {0, -2}}; for (auto& d : dirs) { int ni = std::clamp(i + d[0], 0, n - 1), nj = std::clamp(j + d[1], 0, n - 1); float rise = H(ni, nj) - y; if (rise > 0) occ += rise / (2 * step); } float af = std::clamp(1.f - t.ao * std::clamp(occ * .18f, 0.f, .85f), .15f, 1.f); tint = tint * af; }
         for (int k = 0; k < 3; k++) vtx.c[k] = (uint8_t)un8(tint[k]);
         vtx.c[3] = 255; vtx.mr[0] = vtx.mr[1] = vtx.mr[2] = 255; vtx.mr[3] = 0;
         v.push_back(vtx);
@@ -108,6 +140,7 @@ static void buildTerrainMesh(Entity& e, CTerrain& t) {
             float x = (U(rng) - .5f) * t.size, z = (U(rng) - .5f) * t.size;
             float e2 = step * .5f; float sx = (terrainHeightAt(t, x + e2, z) - terrainHeightAt(t, x - e2, z)) / (2 * e2), sz2 = (terrainHeightAt(t, x, z + e2) - terrainHeightAt(t, x, z - e2)) / (2 * e2);
             if (sx * sx + sz2 * sz2 > 1.7f) continue;
+            if (terrainGrassAt(t, x, z) < U(rng)) continue; // Batch FJ painted grass mask (1 = unpainted)
             float y = terrainHeightAt(t, x, z);
             float hgt = t.grassHeight * (.65f + .7f * U(rng)); float yaw = U(rng) * 6.28318f; float wdt = .045f * (.7f + U(rng) * .6f);
             vec3 dir{std::cos(yaw), 0, std::sin(yaw)}, side{-dir.z, 0, dir.x};

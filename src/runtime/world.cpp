@@ -82,6 +82,21 @@ bool World::loadAdd(const std::string& p, const std::string& tag) {
     LOGI("[stream] added %s as '%s' (%zu entities)", p.c_str(), tag.c_str(), fresh.size());
     return true;
 }
+int World::placePhysics(int type) { // Batch FJ: --place-physics core (CLI + editor)
+    updateTransforms();
+    int added = 0;
+    for (auto& ep : ents) { Entity& e = *ep;
+        if (e.dead || e.isTemplate) continue;
+        if (!e.get<CMesh>() && !e.get<CModel>()) continue;
+        if (e.get<CBody>()) continue;
+        auto& b = e.add<CBody>();
+        b.type = std::clamp(type, 0, 2); b.box = true;
+        if (playing) addBody(e);
+        added++;
+    }
+    if (added) LOGI("[physics] placed Rigid Body on %d entities", added);
+    return added;
+}
 int World::unloadTag(const std::string& tag) {
     std::vector<int> ids;
     for (auto& e : ents) if (e->streamTag == tag && !e->dead) ids.push_back(e->id);
@@ -491,7 +506,7 @@ void World::submit(bool editor) {
             if (sig != d->sig) { d->sig = sig; MaterialPush p; bool tx = !d->texture.empty(); p.base = {1, 1, 1, d->opacity}; p.mr = {1, 0, 0, 0}; p.flags = MF_BLEND | MF_DOUBLE; d->gpu = renderer.material(tx ? "tex/" + d->texture + "_col.btex" : "", "", "", p); }
             InstanceData i; vec3 off = e.world.col(1) * d->offset; i.model = e.world; i.model.m[12] += off.x; i.model.m[13] += off.y; i.model.m[14] += off.z; i.tint = vec4(d->color * d->color, 1); i.misc = {-1, 0, e.flash, 0}; auto* g = renderer.shape(4); renderer.draw(g, 0, &d->gpu, i, d->shadows, xfPoint(e.world, g->center), g->radius * ms); }
         if (auto v = e.get<CVideo>(); v && !cl) { videoEnsure(*v); if (v->vp && v->vp->view()) { if (!v->gpu.set) { MaterialPush p; p.base = {1, 1, 1, 1}; p.mr = {1, 0, 0, 0}; p.shading = SH_UNLIT; v->gpu = renderer.material("video:" + std::to_string(e.id), "", "", p); } if (v->boundView != (uint64_t)v->vp->view()) { gpu.bindImage(v->gpu.set, 0, v->vp->view(), gpu.sampLinear); v->boundView = (uint64_t)v->vp->view(); } InstanceData i; i.model = e.world; i.tint = {1, 1, 1, 1}; i.misc = {-1, 0, e.flash, 0}; auto* g = renderer.shape(0); renderer.draw(g, 0, &v->gpu, i, false, xfPoint(e.world, g->center), g->radius * ms); } }
-        if (auto s = e.get<CSprite>(); s && !cl && !s->path.empty()) { SpriteQuad q; q.model = e.world; q.size = {s->width, s->height}; q.pivot = {s->pivotX, s->pivotY}; q.rect = {s->rectX + (s->flipX ? s->rectW : 0.f), s->rectY + (s->flipY ? s->rectH : 0.f), s->flipX ? -s->rectW : s->rectW, s->flipY ? -s->rectH : s->rectH}; q.color = {s->color.x, s->color.y, s->color.z, s->opacity}; { vec3 lf = light2At(e.world.pos()); q.color.x *= lf.x; q.color.y *= lf.y; q.color.z *= lf.z; } q.tex = s->path; q.nearest = s->filter == 1; q.layer = s->layer; q.order = s->order; renderer.pushSprite(q); }
+        if (auto s = e.get<CSprite>(); s && !cl && !s->path.empty()) { SpriteQuad q; q.model = e.world; q.size = {s->width, s->height}; q.pivot = {s->pivotX, s->pivotY}; q.rect = {s->rectX + (s->flipX ? s->rectW : 0.f), s->rectY + (s->flipY ? s->rectH : 0.f), s->flipX ? -s->rectW : s->rectW, s->flipY ? -s->rectH : s->rectH}; q.color = {s->color.x, s->color.y, s->color.z, s->opacity}; { vec3 lf = light2At(e.world.pos()); q.color.x *= lf.x; q.color.y *= lf.y; q.color.z *= lf.z; } q.tex = s->path; q.normalTex = s->normal; q.nearest = s->filter == 1; q.layer = s->layer; q.order = s->order; renderer.pushSprite(q); }
         if (auto t = e.get<CTilemap>(); t && !cl && (!t->tileset.empty() || !t->mapFile.empty())) { tilemapEnsure(*t); if (auto* ts = tileSet(t->tileset); ts && !ts->tex.empty() && ts->w && ts->h && ts->cols > 0 && ts->count > 0) for (int cy = 0; cy < t->gridH; cy++) for (int cx = 0; cx < t->gridW; cx++) { size_t ti = (size_t)cy * (size_t)t->gridW + (size_t)cx; if (ti >= t->tiles.size()) continue; uint32_t u = (uint32_t)t->tiles[ti]; uint32_t gid = u & 0x1FFFFFFFu; if (!gid) continue; int local = (int)gid - ts->firstgid; if (local < 0 || local >= ts->count) continue; vec2 ctr = tileLocalCenter(*t, cx, cy); vec3 wp = xfPoint(e.world, {ctr.x, ctr.y, 0}); SpriteQuad q; q.model = e.world; q.model.m[12] = wp.x; q.model.m[13] = wp.y; q.model.m[14] = wp.z; int tcol = local % ts->cols, trow = local / ts->cols; float px = ts->margin + tcol * (ts->tileW + ts->spacing), py = ts->margin + trow * (ts->tileH + ts->spacing); float rw = ts->tileW / (float)ts->w, rh = ts->tileH / (float)ts->h; bool fhT = (u >> 31) != 0, fvT = ((u >> 30) & 1u) != 0; q.rect = {px / ts->w + (fhT ? rw : 0.f), py / ts->h + (fvT ? rh : 0.f), fhT ? -rw : rw, fvT ? -rh : rh}; q.transpose = ((u >> 29) & 1u) != 0; q.size = {t->cellW, t->cellH}; q.pivot = {.5f, .5f}; q.color = {t->tint.x, t->tint.y, t->tint.z, t->opacity}; { vec3 lf = light2At(wp); q.color.x *= lf.x; q.color.y *= lf.y; q.color.z *= lf.z; } q.tex = ts->tex; q.nearest = t->filter == 1; q.layer = t->layer; q.order = t->order; renderer.pushSprite(q); } }
         if (auto m = e.get<CModel>(); m && !cl) if (auto g = renderer.model(m->path)) { InstanceData i; i.model = e.world; i.tint = vec4(m->tint, 1); i.misc = {-1, 0, e.flash, 0}; if (auto a = e.get<CAnimator>(); a && a->palette.size() == g->joints.size() && !a->palette.empty()) { i.misc.x = (float)renderer.joints(a->palette); i.misc.y = a->blink; } if (auto* mo = e.get<CMorph>(); mo) { for (int k = 0; k < 4 && k < (int)g->morphNames.size(); k++) mo->names[k] = g->morphNames[k]; bool any = false; for (int k = 0; k < 4; k++) any = any || mo->w[k] != 0.f; if (any) { int moff = renderer.morphs(*g); if (moff >= 0) { i.morph = {mo->w[0], mo->w[1], mo->w[2], mo->w[3]}; i.moff = {(float)moff, (float)g->mesh.cpuP.size(), 0, 0}; } } } vec3 c = xfPoint(e.world, g->mesh.center); for (size_t s = 0; s < g->mesh.subs.size(); s++) renderer.draw(&g->mesh, (int)s, &g->mats[g->mesh.subs[s].mat], i, m->shadows, c, g->mesh.radius * ms); }
         if (auto vc = e.get<CVatCrowd>(); vc && !cl) { if (auto* vd = vatEnsure(*vc)) if (auto g = renderer.model(vc->model)) {
@@ -591,8 +606,8 @@ void World::applyTimelines(float dt) {
         uint64_t h = tlHash(tl->tracksJson);
         if (h != tl->jhash) { tl->jhash = h; tl->tracks.clear(); json d = json::parse(tl->tracksJson, nullptr, false);
             if (d.is_array()) for (auto& tr : d) { if (!tr.is_object()) continue; CTimeline::Track rt; rt.target = tr.value("target", ""); rt.comp = tr.value("component", ""); rt.prop = tr.value("property", ""); rt.ease = tr.value("ease", "Linear");
-                if (tr.contains("keys") && tr["keys"].is_array()) for (auto& k : tr["keys"]) if (k.is_array() && k.size() >= 2 && k[0].is_number()) { rt.keys.push_back({k[0].get<float>(), k[1]}); rt.keyEase.push_back(k.size() >= 3 && k[2].is_string() ? k[2].get<std::string>() : ""); }
-                { std::vector<int> o2; for (int i2 = 0; i2 < (int)rt.keys.size(); i2++) o2.push_back(i2); std::sort(o2.begin(), o2.end(), [&](int a2, int b2) { return rt.keys[a2].first < rt.keys[b2].first; }); decltype(rt.keys) sk; std::vector<std::string> se; for (int i2 : o2) { sk.push_back(rt.keys[i2]); se.push_back(i2 < (int)rt.keyEase.size() ? rt.keyEase[i2] : ""); } rt.keys = sk; rt.keyEase = se; }
+                if (tr.contains("keys") && tr["keys"].is_array()) for (auto& k : tr["keys"]) if (k.is_array() && k.size() >= 2 && k[0].is_number()) { rt.keys.push_back({k[0].get<float>(), k[1]}); rt.keyEase.push_back(k.size() >= 3 && k[2].is_string() ? k[2].get<std::string>() : ""); rt.keyTan.push_back({k.size() >= 4 && k[3].is_number() ? k[3].get<float>() : 0.f, k.size() >= 5 && k[4].is_number() ? k[4].get<float>() : 0.f}); }
+                { std::vector<int> o2; for (int i2 = 0; i2 < (int)rt.keys.size(); i2++) o2.push_back(i2); std::sort(o2.begin(), o2.end(), [&](int a2, int b2) { return rt.keys[a2].first < rt.keys[b2].first; }); decltype(rt.keys) sk; std::vector<std::string> se; std::vector<std::pair<float, float>> st; for (int i2 : o2) { sk.push_back(rt.keys[i2]); se.push_back(i2 < (int)rt.keyEase.size() ? rt.keyEase[i2] : ""); st.push_back(i2 < (int)rt.keyTan.size() ? rt.keyTan[i2] : std::pair<float, float>{0, 0}); } rt.keys = sk; rt.keyEase = se; rt.keyTan = st; }
                 if (!rt.target.empty() && !rt.prop.empty() && !rt.keys.empty()) tl->tracks.push_back(std::move(rt)); } }
         float tt;
         if (tl->scrub >= 0) tt = tl->scrub;
@@ -601,9 +616,11 @@ void World::applyTimelines(float dt) {
         for (auto& tr : tl->tracks) { Entity* te = find(tr.target); if (!te || te->dead) continue;
             const auto& ks = tr.keys; json val = ks.back().second;
             if (tt <= ks.front().first) val = ks.front().second;
-            else if (tt < ks.back().first) { for (size_t i = 1; i < ks.size(); i++) if (tt <= ks[i].first) { float span = ks[i].first - ks[i - 1].first; std::string en = (i < tr.keyEase.size() && !tr.keyEase[i].empty()) ? tr.keyEase[i] : tr.ease; float u = span > 1e-6f ? timelineEase(en, (tt - ks[i - 1].first) / span) : 0; const json& a = ks[i - 1].second; const json& b = ks[i].second;
-                if (a.is_number() && b.is_number()) val = a.get<float>() + (b.get<float>() - a.get<float>()) * u;
-                else if (a.is_array() && b.is_array() && a.size() >= 3 && b.size() >= 3) val = {a[0].get<float>() + (b[0].get<float>() - a[0].get<float>()) * u, a[1].get<float>() + (b[1].get<float>() - a[1].get<float>()) * u, a[2].get<float>() + (b[2].get<float>() - a[2].get<float>()) * u};
+            else if (tt < ks.back().first) { for (size_t i = 1; i < ks.size(); i++) if (tt <= ks[i].first) { float span = ks[i].first - ks[i - 1].first; std::string en = (i < tr.keyEase.size() && !tr.keyEase[i].empty()) ? tr.keyEase[i] : tr.ease; float ur = span > 1e-6f ? (tt - ks[i - 1].first) / span : 0; float u = timelineEase(en, ur); const json& a = ks[i - 1].second; const json& b = ks[i].second;
+                float tanO = (i - 1) < tr.keyTan.size() ? tr.keyTan[i - 1].second : 0.f, tanI = i < tr.keyTan.size() ? tr.keyTan[i].first : 0.f; /* Batch FJ Custom tangents */
+                auto interp = [&](float av, float bv) { if (en != "Custom") return av + (bv - av) * u; float u2 = ur * ur, u3 = u2 * ur, d = bv - av; return (2 * u3 - 3 * u2 + 1) * av + (u3 - 2 * u2 + ur) * (tanO * d) + (-2 * u3 + 3 * u2) * bv + (u3 - u2) * (tanI * d); };
+                if (a.is_number() && b.is_number()) val = interp(a.get<float>(), b.get<float>());
+                else if (a.is_array() && b.is_array() && a.size() >= 3 && b.size() >= 3) val = {interp(a[0].get<float>(), b[0].get<float>()), interp(a[1].get<float>(), b[1].get<float>()), interp(a[2].get<float>(), b[2].get<float>())};
                 else val = u < 1 ? a : b; break; } }
             if (tr.comp.empty()) { if (!val.is_array() || val.size() < 3) continue; vec3 v{val[0].get<float>(), val[1].get<float>(), val[2].get<float>()};
                 if (tr.prop == "Position") te->pos = v; else if (tr.prop == "Rotation") te->rot = v; else if (tr.prop == "Scale") te->scale = v; }
