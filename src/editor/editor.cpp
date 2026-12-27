@@ -161,7 +161,7 @@ static void assets() { if (ImGui::Begin(PH_FOLDER_OPEN "  Assets###Assets")) { s
         ImGui::SameLine();
         if (ImGui::Button("content")) ed.dir = ""; std::string acc, dirNow = ed.dir; for (auto part : fs::path(dirNow)) { acc = acc.empty() ? part.string() : acc + "/" + part.string(); ImGui::SameLine(0, 5); textC(DIM, "/"); ImGui::SameLine(0, 5); if (ImGui::Button(part.string().c_str())) ed.dir = acc; } float W = ImGui::GetContentRegionMax().x; ImGui::SameLine(std::max(200.f, W - 308)); ImGui::SetNextItemWidth(98); const char* fl[] = {"All", "Levels", "Models", "Textures", "Scripts", "Animation", "Sounds"}; ImGui::Combo("##f", &ed.aFilter, fl, 7); ImGui::SameLine(); ImGui::SetNextItemWidth(164); ImGui::InputTextWithHint("##s", "Search", ed.aSearch, sizeof ed.aSearch); ImGui::SameLine(); if (iconBtn("up", PH_FOLDER, {24, 24}, false)) ed.dir = fs::path(ed.dir).parent_path().string(); tip("Up one folder");
         static ImVec2 gridMin{0, 0}, gridMax{0, 0}; { auto& io = ImGui::GetIO(); if (io.MouseWheel != 0 && ImGui::IsMouseHoveringRect(gridMin, gridMax)) { float wh = io.MouseWheel; ed.assetSize = std::clamp(ed.assetSize + wh * ed.assetSize * .12f, 54.f, 220.f); io.MouseWheel = 0; } } /* scroll wheel over the Assets grid = item size (scroll up = bigger); the panel still scrolls via its scrollbar */
-        ImGui::BeginChild("grid"); gridMin = ImGui::GetWindowPos(); gridMax = {gridMin.x + ImGui::GetWindowSize().x, gridMin.y + ImGui::GetWindowSize().y}; struct It { std::string path, name; bool dir; }; static std::vector<It> items; static double next = 0; static std::string key; std::string k = ed.dir + "|" + ed.aSearch + "|" + std::to_string(ed.aFilter); if (now() > next || k != key) { key = k; next = now() + 1; items.clear(); std::error_code ec; bool deep = ed.aSearch[0] || ed.aFilter; auto add = [&](const fs::directory_entry& e) { std::string rel = fs::relative(e.path(), base, ec).generic_string(), n = e.path().filename().string(); bool dir = e.is_directory(); if (ends(n, ".meta.json")) return; /* importer sidecars are not assets */ auto a = atype(n); if (dir ? deep : !a) return; if (ed.aFilter && std::string(a->name) != fl[ed.aFilter]) return; if (match(n, ed.aSearch)) items.push_back({rel, n, dir}); }; if (deep) for (auto& e : fs::recursive_directory_iterator(base, ec)) add(e); else for (auto& e : fs::directory_iterator(fs::path(base) / ed.dir, ec)) add(e); std::sort(items.begin(), items.end(), [](auto& a, auto& b) { return a.dir != b.dir ? a.dir > b.dir : a.name < b.name; }); }
+        ImGui::BeginChild("grid"); gridMin = ImGui::GetWindowPos(); gridMax = {gridMin.x + ImGui::GetWindowSize().x, gridMin.y + ImGui::GetWindowSize().y}; struct It { std::string path, name; bool dir; }; static std::vector<It> items; static double next = 0; static std::string key; std::string k = ed.dir + "|" + ed.aSearch + "|" + std::to_string(ed.aFilter); if (now() > next || k != key) { key = k; next = now() + 1; items.clear(); std::error_code ec; bool deep = ed.aSearch[0] || ed.aFilter; auto add = [&](const fs::directory_entry& e) { std::string rel = fs::relative(e.path(), base, ec).generic_string(), n = e.path().filename().string(); bool dir = e.is_directory(); if (ends(n, ".meta.json") || ends(n, ".import.json")) return; /* importer sidecars are not assets */ auto a = atype(n); if (dir ? deep : !a) return; if (ed.aFilter && std::string(a->name) != fl[ed.aFilter]) return; if (match(n, ed.aSearch)) items.push_back({rel, n, dir}); }; if (deep) for (auto& e : fs::recursive_directory_iterator(base, ec)) add(e); else for (auto& e : fs::directory_iterator(fs::path(base) / ed.dir, ec)) add(e); std::sort(items.begin(), items.end(), [](auto& a, auto& b) { return a.dir != b.dir ? a.dir > b.dir : a.name < b.name; }); }
         float cw = ed.assetSize, x = 0, av = ImGui::GetContentRegionAvail().x; auto d = ImGui::GetWindowDrawList(); std::string go; ImGui::Dummy({0, 1}); for (auto& i : items) { if (x + cw > av && x > 0) x = 0; if (x > 0) ImGui::SameLine(0, 13); x += cw + 13; ImGui::PushID(i.path.c_str()); V2 p = ImGui::GetCursorScreenPos(); ImGui::InvisibleButton("c", {cw, cw + 26}); bool h = ImGui::IsItemHovered();
         if (!i.dir && ImGui::BeginPopupContextItem("actx")) { if (ImGui::MenuItem(PH_LINK "  Find References")) findRefs(i.path); if (ImGui::MenuItem(PH_ARROW_SQUARE_OUT "  Copy Path")) { ImGui::SetClipboardText(i.path.c_str()); LOGI("copied %s", i.path.c_str()); } ImGui::EndPopup(); } auto a = atype(i.name); ImU32 col = i.dir ? C(0xa8a8ae) : a->col; d->AddRectFilled(p, {p.x + cw, p.y + 76}, h ? cCardBgHover : cCardBg, 6); const char* ic = i.dir ? PH_FOLDER_SIMPLE : a->icon; float th = cw * .8f + 8; bool drew = false;
         bool vis = ImGui::IsRectVisible(p, {p.x + cw, p.y + cw + 26});
@@ -452,7 +452,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
         ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T(PH_MOUNTAINS "  Terrain tools", &ed.showTerrain); T(PH_CUBE "  Voxel editor", &ed.showVoxel); T("  Getting started", &ed.tutOpen); }
-    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
+    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_GEAR "  Import settings")) ed.showImport = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
     at(160); if (iconBtn("sel", PH_CURSOR, {22, 18}, !ed.gizmo)) ed.gizmo = false; tip("Select tool (Q)");
@@ -723,6 +723,91 @@ static void ctrlWin() {
     else textC(DIM, "Parameters appear here while a character using this controller is in the level (Speed/Grounded always; custom ones once Lua sets them).");
     ImGui::End();
 }
+
+// ---- Batch EY: import settings (sidecars + project defaults) -------------------
+struct ImportS {
+    bool scanned = false;
+    std::vector<std::string> assets;
+    std::string sel, status;
+    bool isModel = false;
+    std::string tSource; int tKind = 0, tMax = 1024; float tStrength = 1;
+    std::string mSource, mAnim, mSkip, mNode; int mTris = 20000, mTexmax = 1024; float mScale = 1;
+    std::vector<std::string> clips; std::vector<char> clipOn;
+};
+static ImportS impS;
+static std::string impProjPath(const std::string& rel) { return vfs().projectDir + "/" + rel; }
+static json impReadJson(const std::string& path) { std::ifstream f(path); if (!f) return json::object(); try { json j; f >> j; return j.is_object() ? j : json::object(); } catch (...) { return json::object(); } }
+static bool impWriteJson(const std::string& path, const json& j) { std::error_code ec; fs::create_directories(fs::path(path).parent_path(), ec); std::ofstream f(path); if (!f) return false; f << j.dump(2) << "\n"; return true; }
+static int impDefGet(const char* k, int dflt) { auto j = impReadJson(projectRoot() + "/saved/import_defaults.json"); return j.contains(k) && j[k].is_number_integer() ? (int)j[k] : dflt; }
+static int impDefTris() { return impDefGet("tris", 20000); }
+static int impDefTexmax() { return impDefGet("texmax", 1024); }
+static std::vector<std::string> impGlbClips(const std::string& path) {
+    std::vector<std::string> out; std::ifstream f(path, std::ios::binary); if (!f) return out;
+    std::string all((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()), js;
+    if (all.size() > 20 && all.compare(0, 4, "glTF") == 0) { uint32_t len = 0; memcpy(&len, all.data() + 12, 4); if (20 + (size_t)len <= all.size()) js = all.substr(20, len); }
+    else js = all;
+    try { auto j = json::parse(js); if (j.contains("animations")) for (auto& a : j["animations"]) out.push_back(a.value("name", std::string("clip"))); } catch (...) {}
+    return out;
+}
+static void impScan() {
+    impS.assets.clear(); std::error_code ec;
+    for (auto& e : fs::directory_iterator(fs::path(vfs().projectDir) / "tex", ec)) { std::string n = e.path().filename().string(); if (ends(n, ".btex")) impS.assets.push_back("tex/" + n); }
+    for (auto& e : fs::directory_iterator(fs::path(vfs().projectDir) / "models", ec)) { std::string n = e.path().filename().string(); if (ends(n, ".bmdl")) impS.assets.push_back("models/" + n); }
+    std::sort(impS.assets.begin(), impS.assets.end());
+    impS.scanned = true;
+}
+static void impLoadSel() {
+    impS.clips.clear(); impS.clipOn.clear();
+    impS.isModel = impS.sel.rfind("models/", 0) == 0;
+    std::string ap = impProjPath(impS.sel);
+    auto side = impReadJson(ap + ".import.json");
+    auto meta = impReadJson(ap + ".meta.json");
+    std::string metaSrc = meta.contains("source") && meta["source"].is_string() ? meta["source"].get<std::string>() : "";
+    if (!impS.isModel) {
+        impS.tSource = side.value("source", metaSrc);
+        std::string k = side.value("texKind", std::string(""));
+        if (k.empty()) { std::string fn = fs::path(impS.sel).filename().string(); k = ends(fn, "_orm.btex") ? "orm" : ends(fn, "_nrm.btex") ? "nrm" : "col"; }
+        impS.tKind = k == "nrm" ? 1 : k == "orm" ? 2 : k == "sprnrm" ? 3 : 0;
+        impS.tMax = side.value("max", 1024);
+        impS.tStrength = side.value("strength", 1.f);
+    } else {
+        impS.mSource = side.value("source", metaSrc);
+        if (impS.mSource.empty()) { std::string stem = fs::path(impS.sel).stem().string(); for (const char* ext : {".glb", ".gltf", ".fbx", ".usda", ".usdc"}) { std::string cand = impProjPath("models/" + stem + ext); if (fs::exists(cand)) { impS.mSource = cand; break; } } }
+        impS.mAnim = side.value("anim", std::string(""));
+        impS.mTris = side.value("tris", impDefTris());
+        impS.mTexmax = side.value("texmax", impDefTexmax());
+        impS.mScale = side.value("scale", 1.f);
+        impS.mNode = side.value("node", std::string(""));
+        impS.mSkip.clear(); if (side.contains("skip") && side["skip"].is_array()) for (auto& s2 : side["skip"]) { if (!impS.mSkip.empty()) impS.mSkip += ","; impS.mSkip += s2.get<std::string>(); }
+        auto names = impGlbClips(impS.mAnim.empty() ? impS.mSource : impS.mAnim);
+        for (auto& n : names) { bool on = true; if (side.contains("clips") && side["clips"].contains(n)) on = side["clips"][n].get<bool>(); impS.clips.push_back(n); impS.clipOn.push_back(on ? 1 : 0); }
+    }
+    impS.status = side.empty() ? "defaults (no saved settings)" : "loaded " + impS.sel + ".import.json";
+}
+static json impSidecar() {
+    json j; j["version"] = 1;
+    if (!impS.isModel) { static const char* K[4] = {"col", "nrm", "orm", "sprnrm"}; j["kind"] = "texture"; j["source"] = impS.tSource; j["texKind"] = K[impS.tKind]; j["max"] = impS.tMax; j["strength"] = impS.tStrength; }
+    else { j["kind"] = "model"; j["source"] = impS.mSource; j["anim"] = impS.mAnim; j["tris"] = impS.mTris; j["texmax"] = impS.mTexmax; j["scale"] = impS.mScale; j["node"] = impS.mNode; json sk = json::array(); size_t p2 = 0; while (p2 <= impS.mSkip.size()) { size_t q = impS.mSkip.find(',', p2); if (q == std::string::npos) q = impS.mSkip.size(); std::string t = impS.mSkip.substr(p2, q - p2); if (!t.empty()) sk.push_back(t); if (q >= impS.mSkip.size()) break; p2 = q + 1; } j["skip"] = sk; json cl = json::object(); for (size_t i = 0; i < impS.clips.size(); i++) cl[impS.clips[i]] = (bool)impS.clipOn[i]; j["clips"] = cl; }
+    return j;
+}
+static std::string impCookCmd() {
+    std::string cook = binPath("blackcook"), out = impProjPath(impS.sel);
+    if (!impS.isModel) {
+        static const char* K[4] = {"col", "nrm", "orm", "sprnrm"};
+        std::string c = quote(cook) + " texture " + quote(impS.tSource) + " " + quote(out) + " " + K[impS.tKind];
+        if (impS.tKind == 3) c += " " + std::to_string(impS.tStrength) + " " + std::to_string(impS.tMax);
+        else c += " " + std::to_string(std::max(16, impS.tMax));
+        return c;
+    }
+    std::string c = quote(cook) + " model " + quote(impS.mSource) + " " + quote(out) + " --tris " + std::to_string(std::max(100, impS.mTris)) + " --texmax " + std::to_string(std::max(64, impS.mTexmax)) + " --scale " + std::to_string(impS.mScale);
+    if (!impS.mAnim.empty()) c += " --anim " + quote(impS.mAnim);
+    size_t p2 = 0; while (p2 <= impS.mSkip.size()) { size_t q = impS.mSkip.find(',', p2); if (q == std::string::npos) q = impS.mSkip.size(); std::string t = impS.mSkip.substr(p2, q - p2); if (!t.empty()) c += " --skip " + quote(t); if (q >= impS.mSkip.size()) break; p2 = q + 1; }
+    if (!impS.mNode.empty()) c += " --node " + quote(impS.mNode);
+    bool anyOff = false; std::string on; for (size_t i = 0; i < impS.clips.size(); i++) { if (impS.clipOn[i]) { if (!on.empty()) on += ","; on += impS.clips[i]; } else anyOff = true; }
+    if (anyOff) c += " --clips " + quote(on);
+    return c;
+}
+
 static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto dlg = [&](bool& o, const char* n) { if (!o) return false; ImGui::SetNextWindowPos(ctr, ImGuiCond_Appearing, {.5f, .5f}); bool r = ImGui::Begin(n, &o, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse); if (!r) ImGui::End(); return r; };
     if (!ed.keysOpen && eoCapAction >= 0) { eoCapAction = -1; gCapturingKey = false; }
     if (dlg(ed.keysOpen, "Shortcuts")) { const char* k[][2] = {{"Right mouse + WASD QE", "Fly. Shift is faster, wheel changes speed"}, {"Middle mouse", "Pan"}, {"Alt + left mouse", "Orbit the selection"}, {"Ctrl while dragging", "Snap"}}; for (auto& x : k) { ImGui::TextUnformatted(x[0]); ImGui::SameLine(190); textC(DIM, x[1]); }
@@ -876,7 +961,7 @@ static void dialogs() { auto ctr = ImGui::GetMainViewport()->GetCenter(); auto d
         if (ch) prefsSave();
         ImGui::End(); }
     if (dlg(ed.inputOpen, "Input Actions")) { textC(DIM, "Named actions stored in content/inputmap.json. In Lua: input.down/pressed/released(\"jump\"), input.axis(\"MoveX\"). The combo sets the primary key; mouse and gamepad come from the legacy button bits."); static std::vector<std::string> kNames; static std::vector<const char*> kPtrs; static std::vector<int> kCodes; if (kNames.empty()) { kNames.push_back("<none>"); kPtrs.push_back(kNames.back().c_str()); kCodes.push_back(-1); auto addK = [&](int c) { kNames.push_back(inputKeyName(c)); kPtrs.push_back(kNames.back().c_str()); kCodes.push_back(c); }; for (int c = 'A'; c <= 'Z'; c++) addK(c); for (int c = '0'; c <= '9'; c++) addK(c); for (int c : {32, 256, 257, 258, 259, 262, 263, 264, 265, 340, 344, 341, 345, 342, 346}) addK(c); for (int c = 290; c <= 301; c++) addK(c); } static bool dirty = false; for (auto& a : inputMapList()) { ImGui::PushID(a.name.c_str()); ImGui::TextUnformatted(a.name.c_str()); ImGui::SameLine(180); std::string all; for (size_t i = 0; i < a.keys.size(); i++) { if (i) all += ", "; all += inputKeyName(a.keys[i]); } if (a.legacy) all += all.empty() ? " (button bit)" : " + button bit"; if (all.empty()) all = "<none>"; int sel = 0; for (size_t i = 0; i < kCodes.size(); i++) if (!a.keys.empty() && kCodes[i] == a.keys[0]) sel = (int)i; ImGui::SetNextItemWidth(150); if (ImGui::Combo("##k", &sel, kPtrs.data(), (int)kPtrs.size())) { std::vector<int> keys = a.keys; if (kCodes[sel] < 0) keys.clear(); else if (keys.empty()) keys.push_back(kCodes[sel]); else keys[0] = kCodes[sel]; inputMapSetKeys(a.name, keys); dirty = true; } ImGui::SameLine(); textC(DIM, all.c_str()); ImGui::PopID(); } static std::string newAct; ImGui::SetNextItemWidth(180); ImGui::InputTextWithHint("##na", "New action name", &newAct); ImGui::SameLine(); if (ImGui::Button("Add action") && !newAct.empty()) { inputMapSetKeys(newAct, {}); newAct.clear(); dirty = true; } if (ImGui::Button("Save inputmap.json", {220, 0})) { inputMapSave(); dirty = false; } if (dirty) { ImGui::SameLine(); textC(YELLOW, "unsaved changes"); } ImGui::End(); }
-    if (dlg(ed.importOpen, "Import a model")) { static int tris = 20000; ImGui::SetNextItemWidth(420); ImGui::InputTextWithHint("File", "/path/to/model.glb or .gltf", &ed.importPath); ImGui::SetNextItemWidth(160); ImGui::InputInt("Triangle budget", &tris, 1000); textC(DIM, "Builds 3 LODs, packs tangents and compresses textures to ASTC for phones."); if (ImGui::Button("Import") && !ed.importPath.empty()) { runTask("Import", quote(binPath("blackcook")) + " model " + quote(ed.importPath) + " " + quote(vfs().projectDir + "/models/" + fs::path(ed.importPath).stem().string() + ".bmdl") + " --tris " + std::to_string(std::max(100, tris))); ed.importOpen = false; } ImGui::End(); }
+    if (dlg(ed.importOpen, "Import a model")) { static int tris = impDefTris(), texmax = impDefTexmax(); ImGui::SetNextItemWidth(420); ImGui::InputTextWithHint("File", "/path/to/model.glb or .gltf", &ed.importPath); ImGui::SetNextItemWidth(160); ImGui::InputInt("Triangle budget", &tris, 1000); ImGui::SetNextItemWidth(160); ImGui::InputInt("Texture max", &texmax, 256); textC(DIM, "Builds 3 LODs, packs tangents and compresses textures to ASTC for phones. Defaults: Tools > Import settings."); if (ImGui::Button("Import") && !ed.importPath.empty()) { runTask("Import", quote(binPath("blackcook")) + " model " + quote(ed.importPath) + " " + quote(vfs().projectDir + "/models/" + fs::path(ed.importPath).stem().string() + ".bmdl") + " --tris " + std::to_string(std::max(100, tris)) + " --texmax " + std::to_string(std::max(64, texmax))); ed.importOpen = false; } ImGui::End(); }
     if (dlg(ed.saveAsOpen, "Save level as")) { ImGui::SetNextItemWidth(320); ImGui::InputText("##p", &ed.saveAs); ImGui::SameLine(); if (ImGui::Button("Save")) { if (!ends(ed.saveAs, ".blevel")) ed.saveAs += ".blevel"; save(ed.saveAs); ed.saveAsOpen = false; } ImGui::End(); }
     if (dlg(ed.newOpen, "New scene")) { static std::string n = "levels/untitled.blevel"; ImGui::SetNextItemWidth(320); ImGui::InputText("##p", &n); if (ed.dirty) textC(YELLOW, "You will be asked to save the current scene first."); { const char* tpl[] = {"Blank", "Basic (sky, floor, camera)", "Landscape (sky, ground, sun, camera)"}; ImGui::SetNextItemWidth(320); ImGui::Combo("Template", &ed.newTemplate, tpl, 3); } if (ImGui::Button("Create")) { if (!ends(n, ".blevel")) n += ".blevel"; requestNewLevel(n); ed.newOpen = false; } ImGui::End(); } }
 
@@ -917,6 +1002,7 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     if (const char* ad = getenv("BLACK_ASSETS_DIR")) ed.dir = ad; if (ed.tutOnOpen) ed.tutOpen = true;
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
         if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true; else if (!strcmp(ep, "texture")) { ed.showTexS = true; ed.showNoiseG = true; }
+        else if (!strcmp(ep, "import")) ed.showImport = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
     openLevel(level); if (auto e = world.find(select)) { ed.sel = {e->id}; for (auto p = world.get(e->parent); p; p = world.get(p->parent)) p->open = true; } if (play) startPlay(); }
@@ -2037,6 +2123,73 @@ static void timelineWin() { if (!ed.showTimeline) return; ImGui::SetNextWindowSi
     if (edited) commit();
     ImGui::Separator(); textC(DIM, "Drag the playhead to scrub poses in the viewport. Scrub overrides the live clock until released.");
 } ImGui::End(); }
+
+static void importWin() {
+    if (!ed.showImport) return;
+    if (!impS.scanned) { impScan(); if (impS.sel.empty() && !impS.assets.empty()) { impS.sel = impS.assets.front(); impLoadSel(); } }
+    ImGui::SetNextWindowSize({920, 660}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(PH_GEAR "  Import Settings (Batch EY)###importset", &ed.showImport)) {
+        textC(DIM, "Per-asset cook settings (<asset>.import.json sidecars) + project import defaults.\nReimport rebuilds the cooked asset with blackcook using these settings.");
+        if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Rescan assets")) impScan();
+        ImGui::SameLine(); textC(DIM, (std::to_string(impS.assets.size()) + " cooked assets").c_str());
+        ImGui::Separator();
+        static int dTris = -1, dTex = -1;
+        if (dTris < 0) { dTris = impDefTris(); dTex = impDefTexmax(); }
+        ImGui::TextDisabled("Project import defaults (used by the Import dialog + new assets)");
+        ImGui::SetNextItemWidth(150); ImGui::InputInt("Default triangle budget", &dTris, 1000);
+        ImGui::SetNextItemWidth(150); ImGui::InputInt("Default texture max", &dTex, 256);
+        if (ImGui::Button("Save defaults")) { json j; j["tris"] = std::max(100, dTris); j["texmax"] = std::max(64, dTex); impWriteJson(projectRoot() + "/saved/import_defaults.json", j); impS.status = "defaults saved"; }
+        ImGui::Separator();
+        if (ImGui::BeginChild("impAssets", {250, 0}, true)) {
+            for (auto& a : impS.assets) if (ImGui::Selectable(a.c_str(), a == impS.sel)) { impS.sel = a; impLoadSel(); }
+            ImGui::EndChild();
+        }
+        ImGui::SameLine();
+        if (ImGui::BeginChild("impFields", {0, 0}, true)) {
+            if (impS.sel.empty()) textC(DIM, "Select a cooked asset (.btex / .bmdl) on the left.");
+            else {
+                textC(TXT, impS.sel.c_str());
+                textC(DIM, impS.status.c_str());
+                if (!impS.isModel) {
+                    ImGui::SetNextItemWidth(520); ImGui::InputTextWithHint("Source image", "path/to/source.png|jpg", &impS.tSource);
+                    ImGui::SetNextItemWidth(200); ImGui::Combo("Kind", &impS.tKind, "col\0nrm (normal)\0orm (rough/metal)\0sprnrm (sprite normals)\0");
+                    ImGui::SetNextItemWidth(150); ImGui::InputInt("Max size (px)", &impS.tMax, 256);
+                    if (impS.tKind == 3) { ImGui::SetNextItemWidth(150); ImGui::InputFloat("Normal strength", &impS.tStrength, 0.1f); }
+                } else {
+                    ImGui::SetNextItemWidth(410); ImGui::InputTextWithHint("Source model", "path/to/model.glb|.gltf|.fbx", &impS.mSource);
+                    ImGui::SetNextItemWidth(410); ImGui::InputTextWithHint("Anim clips GLB (optional)", "path/to/clips.glb", &impS.mAnim);
+                    ImGui::SetNextItemWidth(160); ImGui::InputInt("Triangle budget", &impS.mTris, 1000);
+                    ImGui::SetNextItemWidth(160); ImGui::InputInt("Texture max (px)", &impS.mTexmax, 256);
+                    ImGui::SetNextItemWidth(160); ImGui::InputFloat("Scale", &impS.mScale, 0.05f);
+                    ImGui::SetNextItemWidth(420); ImGui::InputTextWithHint("Skip nodes", "NodeA,NodeB", &impS.mSkip);
+                    ImGui::SetNextItemWidth(300); ImGui::InputTextWithHint("Only node (optional)", "NodeName", &impS.mNode);
+                    ImGui::Separator();
+                    ImGui::TextDisabled("Animation clips (uncheck to exclude on reimport)");
+                    if (ImGui::SmallButton("All")) for (auto& c2 : impS.clipOn) c2 = 1;
+                    ImGui::SameLine(); if (ImGui::SmallButton("None")) for (auto& c2 : impS.clipOn) c2 = 0;
+                    if (impS.clips.empty()) textC(DIM, "(no clips found in source/anim GLB)");
+                    else if (ImGui::BeginChild("impClips", {0, 130}, true)) {
+                        for (size_t i = 0; i < impS.clips.size(); i++) { ImGui::PushID((int)i); bool on = impS.clipOn[i] != 0; if (ImGui::Checkbox(impS.clips[i].c_str(), &on)) impS.clipOn[i] = on ? 1 : 0; ImGui::PopID(); }
+                        ImGui::EndChild();
+                    }
+                }
+                ImGui::Separator();
+                std::string src = impS.isModel ? impS.mSource : impS.tSource;
+                bool srcOk = !src.empty() && fs::exists(src);
+                if (ImGui::Button(PH_FLOPPY_DISK "  Save settings")) { if (impWriteJson(impProjPath(impS.sel) + ".import.json", impSidecar())) impS.status = "saved sidecar"; }
+                ImGui::SameLine();
+                if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Reimport")) { impWriteJson(impProjPath(impS.sel) + ".import.json", impSidecar()); runTask("Reimport", impCookCmd()); impS.status = "reimport started"; }
+                ImGui::SameLine();
+                if (ImGui::Button("Reset")) { std::error_code ec; fs::remove(impProjPath(impS.sel) + ".import.json", ec); impLoadSel(); }
+                if (!srcOk) textC(DIM, "Source not found on this machine - Reimport will fail until the path is fixed.");
+                textC(DIM, ("command: " + impCookCmd()).c_str());
+            }
+            ImGui::EndChild();
+        }
+    }
+    ImGui::End();
+}
+
 static void platformWin() { if (!ed.showPlatform) return; ImGui::SetNextWindowSize({480, 540}, ImGuiCond_FirstUseEver); if (ImGui::Begin(PH_GAME_CONTROLLER "  Platform Services###platform", &ed.showPlatform)) {
     ImGui::Text("Backend: %s   User: %s", platformBackendName(), platformUserName()); textC(DIM, platformAvailable() ? "live store backend" : "local backend (saved/platform.json + cloud/)");
     ImGui::Separator(); ImGui::Text("Achievements (%d)", platformAchievementCount());
@@ -2085,7 +2238,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
