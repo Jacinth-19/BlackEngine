@@ -20,4 +20,13 @@ struct InputActionInfo { std::string name; std::vector<int> keys; int legacy = 0
 std::vector<InputActionInfo> inputMapList();
 void inputMapSetKeys(const std::string& action, const std::vector<int>& keys);
 void inputMapSave();                    // persist to inputmap.json (content root)
+// Batch FF: input recording / replay. ffTick runs once per frame after the platform
+// poll: it records the post-poll Input while recording, or overwrites Input from the
+// recording while replaying (pressed edges recomputed, touches restored). Samples are
+// per-frame {dt, move, look, down, touches}; save/load is JSON (content-relative path).
+void ffTick(Input& in, float dt);
+bool ffStartRecord(); int ffStopRecord(); bool ffIsRecording();
+bool ffSave(const std::string& path); int ffLoad(const std::string& path);
+bool ffStartReplay(bool loop); void ffStopReplay(); bool ffIsReplaying();
+int ffFrames(); float ffSeconds(); float ffPlayhead(); int ffPlayIndex();
 }

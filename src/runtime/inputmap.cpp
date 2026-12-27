@@ -6,6 +6,7 @@
 #include "runtime/inputmap.h"
 #include "runtime/world.h"
 #include <map>
+#include <algorithm>
 #include <set>
 namespace blk {
 namespace {
@@ -93,4 +94,66 @@ void inputMapSave() {
     writeText(mapFile.empty() ? "inputmap.json" : mapFile, j.dump(2));
     LOGI("[input] saved %zu actions to %s", acts.size(), (mapFile.empty() ? std::string("inputmap.json") : mapFile).c_str());
 }
+// ---- Batch FF: input recording / replay -------------------------------------------------
+namespace {
+struct FFSample { float dt = 0; vec2 move, look; uint32_t down = 0; std::vector<Input::TPoint> touches; };
+struct FFState {
+    bool recording = false, replaying = false, loop = false;
+    std::vector<FFSample> samples; std::vector<float> cum; /* cum[i] = start time of sample i */
+    float playT = 0; uint32_t prevDown = 0; int curIdx = -1;
+};
+FFState ff;
+void ffBuildCum() { ff.cum.assign(1, 0.f); for (auto& smp : ff.samples) ff.cum.push_back(ff.cum.back() + std::max(0.f, smp.dt)); }
+}
+void ffTick(Input& in, float dt) {
+    if (ff.recording) { FFSample smp; smp.dt = dt; smp.move = in.move; smp.look = in.look; smp.down = in.down; smp.touches = in.touches; ff.samples.push_back(std::move(smp)); ff.cum.push_back(ff.cum.back() + std::max(0.f, dt)); return; }
+    if (!ff.replaying || ff.samples.empty()) return;
+    ff.playT += dt;
+    float total = ff.cum.back();
+    if (ff.playT >= total) { if (ff.loop && total > 0) ff.playT = std::fmod(ff.playT, total); else ff.playT = total; }
+    int idx = (int)(std::upper_bound(ff.cum.begin(), ff.cum.end(), ff.playT) - ff.cum.begin()) - 1;
+    idx = std::clamp(idx, 0, (int)ff.samples.size() - 1);
+    ff.curIdx = idx;
+    const FFSample& smp = ff.samples[idx];
+    in.move = smp.move; in.look = smp.look; in.pressed = smp.down & ~ff.prevDown; ff.prevDown = smp.down; in.down = smp.down; in.touches = smp.touches; in.touch = !smp.touches.empty();
+    if (!ff.loop && ff.playT >= total) ff.replaying = false;
+}
+bool ffStartRecord() { ff.samples.clear(); ff.cum.assign(1, 0.f); ff.recording = true; ff.replaying = false; ff.playT = 0; ff.prevDown = 0; ff.curIdx = -1; return true; }
+int ffStopRecord() { ff.recording = false; ffBuildCum(); return (int)ff.samples.size(); }
+bool ffIsRecording() { return ff.recording; }
+bool ffSave(const std::string& path) {
+    json j; j["v"] = 1; j["samples"] = json::array();
+    for (auto& smp : ff.samples) {
+        json o; o["dt"] = smp.dt; o["m"] = json::array({smp.move.x, smp.move.y}); o["l"] = json::array({smp.look.x, smp.look.y}); o["d"] = smp.down; o["t"] = json::array();
+        for (auto& t : smp.touches) { json a = json::array(); a.push_back(t.id); a.push_back(t.phase); a.push_back(t.pos.x); a.push_back(t.pos.y); a.push_back(t.delta.x); a.push_back(t.delta.y); a.push_back(t.norm.x); a.push_back(t.norm.y); o["t"].push_back(a); }
+        j["samples"].push_back(o);
+    }
+    return writeText(path, j.dump());
+}
+int ffLoad(const std::string& path) {
+    std::string txt = readText(path); if (txt.empty()) return 0;
+    try {
+        json j = json::parse(txt); if (!j.contains("samples") || !j["samples"].is_array()) return 0;
+        ff.samples.clear();
+        auto pair2 = [](const json& a, float& x, float& y) { x = a.size() > 0 ? a[0].get<float>() : 0.f; y = a.size() > 1 ? a[1].get<float>() : 0.f; };
+        for (auto& o : j["samples"]) {
+            FFSample smp; smp.dt = o.value("dt", 0.f);
+            if (o.contains("m")) pair2(o["m"], smp.move.x, smp.move.y);
+            if (o.contains("l")) pair2(o["l"], smp.look.x, smp.look.y);
+            smp.down = o.value("d", 0u);
+            if (o.contains("t")) for (auto& ta : o["t"]) { Input::TPoint t; t.id = ta.size() > 0 ? ta[0].get<int>() : -1; t.phase = ta.size() > 1 ? ta[1].get<int>() : 3; t.pos = {ta.size() > 2 ? ta[2].get<float>() : 0.f, ta.size() > 3 ? ta[3].get<float>() : 0.f}; t.delta = {ta.size() > 4 ? ta[4].get<float>() : 0.f, ta.size() > 5 ? ta[5].get<float>() : 0.f}; t.norm = {ta.size() > 6 ? ta[6].get<float>() : 0.f, ta.size() > 7 ? ta[7].get<float>() : 0.f}; smp.touches.push_back(t); }
+            ff.samples.push_back(std::move(smp));
+        }
+    } catch (...) { ff.samples.clear(); return 0; }
+    ffBuildCum(); ff.recording = false; ff.replaying = false; ff.playT = 0; ff.prevDown = 0; ff.curIdx = -1;
+    return (int)ff.samples.size();
+}
+bool ffStartReplay(bool loop) { if (ff.samples.empty()) return false; if (ff.cum.size() != ff.samples.size() + 1) ffBuildCum(); ff.loop = loop; ff.replaying = true; ff.recording = false; ff.playT = 0; ff.prevDown = 0; ff.curIdx = -1; return true; }
+void ffStopReplay() { ff.replaying = false; }
+bool ffIsReplaying() { return ff.replaying; }
+int ffFrames() { return (int)ff.samples.size(); }
+float ffSeconds() { return ff.cum.empty() ? 0.f : ff.cum.back(); }
+float ffPlayhead() { return ff.playT; }
+int ffPlayIndex() { return ff.curIdx; }
+
 }
