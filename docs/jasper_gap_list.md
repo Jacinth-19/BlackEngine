@@ -455,6 +455,25 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   diff (normalized vs component defaults + enum names) and Apply /
   Revert / Unpack, prefab stage editing (scene stash/restore), Assets
   double-click + viewport drag instantiate (d5d8f15).
+- **FA** — FabricPlay-equivalent interactive cloth damage (original
+  clean-room implementation): `CFabric` "Fabric" component (11 fabrics,
+  9 liquids, Fine mesh Low/High, 12 skeleton garments + fit-to-object,
+  damage state base64 in the level file). Editor FabricPlay window
+  (Tools menu): hold-LMB Pull/Rub/Liquid/Fire painting in the viewport
+  (keys 1-4, Ctrl+LMB water, Z undo tear, R repair, Esc finish, Space
+  record play/pause), per-fabric tear character (nylon ladders, denim
+  white-thread fray, latex stretch-snap, knit row unravel, film slits,
+  puffer splits, leather peel...), soak diffusion/drying, Make worn,
+  Wash off, stroke recording + replay, and Bake damage into the base
+  texture (+normal/roughness) for cooked builds ("use your own
+  material", the chosen fabric preset defines the behaviour). Runtime
+  replays baked damage from vertex colours on a generated mesh (no
+  cloth simulation, matching the reference addon's model). Verified by
+  editor probes (garment/model fit, tear/ladder/rub/fire/soak, codec
+  round-trip, pull-to-tear, record/replay determinism), a player smoke
+  test, and full CI 13/13. Known limits: fit-to-object on animated
+  characters is a bind-pose shell (garments follow the skeleton);
+  liquid-on-skin degrades to garment soak-through (ba36673).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
