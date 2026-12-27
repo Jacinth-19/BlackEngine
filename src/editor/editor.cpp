@@ -489,7 +489,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
     if (i == 0) { if (M(PH_FILE_PLUS "  New scene...")) ed.newOpen = true; if (ImGui::BeginMenu(PH_FOLDER_OPEN "  Open level")) { std::error_code ec; std::vector<std::string> l; for (auto& f : fs::directory_iterator(fs::path(vfs().projectDir) / "levels", ec)) l.push_back(f.path().filename().string()); std::sort(l.begin(), l.end()); for (auto& f : l) if (M(ends(f, ".autosave") ? (f + "  (autosave backup)").c_str() : f.c_str())) openLevel("levels/" + f); ImGui::EndMenu(); } if (M(PH_FLOPPY_DISK "  Save", firstChord(bindingOf("save")).c_str())) save(world.levelPath); if (M(PH_FLOPPY_DISK_BACK "  Save as...")) { ed.saveAsOpen = true; ed.saveAs = world.levelPath; } ImGui::Separator(); if (M(PH_DOWNLOAD_SIMPLE "  Import a model...")) ed.importOpen = true; ImGui::Separator(); if (M(PH_SIGN_OUT "  Quit")) ed.quit = true; }
     if (i == 1) { if (M(PH_ARROW_U_UP_LEFT "  Undo", firstChord(bindingOf("undo")).c_str(), ed.hi > 0)) undo(-1); if (M(PH_ARROW_U_UP_RIGHT "  Redo", firstChord(bindingOf("redo")).c_str(), ed.hi + 1 < (int)ed.hist.size())) undo(1); ImGui::Separator(); if (M(PH_COPY "  Duplicate", firstChord(bindingOf("duplicate")).c_str(), cur())) duplicate(); if (M(PH_TRASH "  Delete", firstChord(bindingOf("delete")).c_str(), cur())) removeSel(); if (M(PH_SELECTION_ALL "  Select all", firstChord(bindingOf("selectAll")).c_str())) selectAll(); ImGui::Separator(); if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; }
     if (i == 2) { const char* ic[] = {PH_CUBE, PH_CIRCLE, PH_CYLINDER, PH_CIRCLE_NOTCH, PH_SQUARE, PH_SUN_DIM, PH_VIDEO_CAMERA, PH_APP_WINDOW, PH_PACKAGE, PH_PERSON, PH_CLOUD_SUN, PH_CIRCLE_DASHED, PH_T_SHIRT, PH_FLAG, PH_WIND, PH_DRESS, PH_BUILDINGS, PH_SPARKLE, PH_BEZIER_CURVE, PH_CLOUD_FOG}; for (int k = 0; k < 20; k++) { if (k == 5 || k == 7 || k == 10 || k == 12 || k == 16 || k == 18) ImGui::Separator(); if (M((std::string(ic[k]) + "  " + CREATE[k]).c_str())) create(k); } }
-    if (i == 3) { ImGui::MenuItem("Auto save scenes", nullptr, &ed.autoSave); ImGui::MenuItem("Scenes...", nullptr, &ed.showScenes); if (M(PH_FLOPPY_DISK "  Auto save now")) { if (world.playing) stopPlay(); save(world.levelPath); } ImGui::Separator(); ImGui::MenuItem("Grid", "G", &ed.grid); ImGui::MenuItem("Light and camera icons", nullptr, &ed.icons); ImGui::MenuItem("Selection bounds", nullptr, &ed.wire); if (M("Reset layout")) { ed.laid = false; ed.layoutVariant = 0; ed.layoutName = "Default"; ed.layoutBase.clear(); }
+    if (i == 3) { ImGui::MenuItem("Auto save scenes", nullptr, &ed.autoSave); ImGui::MenuItem("Scenes...", nullptr, &ed.showScenes); if (M(PH_FLOPPY_DISK "  Auto save now")) { if (world.playing) stopPlay(); save(world.levelPath); } ImGui::Separator(); ImGui::MenuItem("Grid", "G", &ed.grid); ImGui::MenuItem("Light and camera icons", nullptr, &ed.icons); ImGui::MenuItem("Selection bounds", nullptr, &ed.wire); ImGui::Separator(); { bool pe = ed.physEdit; if (ImGui::MenuItem("Edit-time physics", nullptr, &pe)) feSet(pe); } if (ed.physEdit && M("  Bake transforms")) feBake(); if (M("Reset layout")) { ed.laid = false; ed.layoutVariant = 0; ed.layoutName = "Default"; ed.layoutBase.clear(); }
         ImGui::Separator(); ImGui::TextDisabled(" Theme");
         if (ImGui::MenuItem("  Dark theme", nullptr, ed.theme == 0)) { ed.theme = 0; editorStyle(); prefsSave(); }
         if (ImGui::MenuItem("  Light theme", nullptr, ed.theme == 1)) { ed.theme = 1; editorStyle(); prefsSave(); }
@@ -1054,7 +1054,7 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
         else if (!strcmp(ep, "import")) ed.showImport = true; else if (!strcmp(ep, "fabric")) ed.showFabric = true; else if (!strncmp(ep, "fabricprobe", 11)) ed.fabricProbe = atoi(ep + 11); else if (!strcmp(ep, "scenes")) ed.showScenes = true; else if (!strncmp(ep, "msprobe", 7)) ed.msProbe = atoi(ep + 7); else if (!strcmp(ep, "framedebug")) { ed.showFrameDbg = true; renderer.fdArmed = true; } else if (!strcmp(ep, "fdprobe")) { ed.showFrameDbg = true; ed.fdProbe = true; renderer.fdArmed = true; }
         else if (!strcmp(ep, "jobs")) ed.showJobs = true; else if (!strcmp(ep, "jobsprobe")) { ed.showJobs = true; ed.jobsProbe = true; }
         else if (!strcmp(ep, "sounds")) ed.showSounds = true; else if (!strcmp(ep, "soundprobe")) { ed.showSounds = true; ed.soundProbe = true; }
-
+        else if (!strcmp(ep, "physprobe")) ed.physProbe = true; else if (!strcmp(ep, "fe")) feSet(true);
         else if (!strcmp(ep, "prefab")) ed.prefabProbeStage = true; else if (!strcmp(ep, "prefabtest")) ed.prefabProbeTest = true; else if (!strcmp(ep, "prefabinst")) ed.prefabProbeInst = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
@@ -2625,6 +2625,81 @@ static void fdWin() {
 }
 
 
+// ---- Batch FE: edit-time physics placement ----------------------------------------------
+// While on, bodies exist in edit mode and step every frame: dynamic bodies settle and
+// kinematic bodies follow their entities. Dragging the gizmo (or a large inspector edit)
+// teleports the dragged subtree's bodies to the new pose. Exit restores authored poses;
+// Bake keeps the simulated poses (undoable via commit()).
+static void feSet(bool on) {
+    if (on == ed.physEdit) return;
+    if (on) {
+        if (world.playing) return;
+        world.physCreate();
+        world.editPhys = true; world.acc = 0;
+        ed.feSnap.clear();
+        for (auto& e : world.ents) ed.feSnap[e->id] = {e->pos, e->rot, e->scale};
+        world.updateTransforms();
+        for (auto& e : world.ents) if (!e->isTemplate) world.addBody(*e);
+        ed.physEdit = true;
+        LOGI("FE: edit-time physics on (%d bodies)", world.physBodies());
+    } else {
+        if (!ed.physEdit) return;
+        ed.physEdit = false; world.editPhys = false; world.acc = 0;
+        for (auto& e : world.ents) world.removeBody(*e);
+        world.physTeardown();
+        for (auto& e : world.ents) { auto it = ed.feSnap.find(e->id); if (it != ed.feSnap.end()) { e->pos = it->second.pos; e->rot = it->second.rot; e->scale = it->second.scale; } }
+        ed.feSnap.clear();
+        world.updateTransforms();
+        LOGI("FE: edit-time physics off (authored poses restored)");
+    }
+}
+static void feBake() {
+    if (!ed.physEdit) return;
+    for (auto& kv : ed.feSnap) if (auto* e = world.get(kv.first)) kv.second = {e->pos, e->rot, e->scale};
+    commit();
+    LOGI("FE: baked simulated transforms into the level (undoable)");
+}
+static void feTick(float dt) {
+    if (!ed.physEdit || world.playing) return;
+    world.updateTransforms();
+    auto selRoot = [&](Entity& e) { for (auto* p = &e; p; p = world.get(p->parent)) if (isSel(p->id)) return true; return false; };
+    for (auto& e : world.ents) {
+        if (e->dead || e->isTemplate) continue;
+        auto* cc = e->get<CCharacter>();
+        auto* b = e->get<CBody>();
+        bool hasBody = (b && b->body != 0xffffffff) || (cc && cc->ctl);
+        if (!hasBody) { if (b || cc) world.addBody(*e); continue; }
+        if (!b || b->type == 2) continue; /* kinematic follows in step() */
+        if ((ed.gizmoDrag && selRoot(*e)) || world.physMoved(*e, .05f)) world.physTeleport(*e);
+    }
+    world.physStepEdit(std::min(dt, .1f));
+}
+static void physProbeTick() {
+    if (!ed.physProbe) return;
+    int& f = ed.physProbeFrame;
+    if (f == 0) {
+        feSet(true);
+        auto* slab = world.create("_feprobe_slab"); slab->pos = {0, 20, 0}; slab->scale = {6, 1, 6}; slab->add<CMesh>().shape = 0; slab->add<CBody>().type = 0;
+        auto* cube = world.create("_feprobe_cube"); cube->pos = {0, 24, 0}; cube->add<CMesh>().shape = 0; cube->add<CBody>().type = 1;
+        ed.physProbeSlab = slab->id; ed.physProbeCube = cube->id; ed.physProbeY0 = 24.f;
+        LOGI("FEPROBE init physEdit=%d cubeId=%d", (int)ed.physEdit, cube->id);
+    }
+    world.updateTransforms(); world.physStepEdit(1 / 30.f); world.physStepEdit(1 / 30.f); /* accelerate past llvmpipe frame rates */
+    f++;
+    auto* cube = world.get(ed.physProbeCube);
+    if (f == 18 && cube) { float y = cube->world.pos().y; ed.physProbeY1 = y; LOGI("FEPROBE settle1 y=%.3f fell=%.3f", y, ed.physProbeY0 - y); cube->pos.y += 3.f; }
+    if (f == 36) {
+        float y1 = ed.physProbeY1, y2 = cube ? cube->world.pos().y : -999.f;
+        bool ok1 = y1 > 20.5f && y1 < 21.5f, ok2 = y2 > 20.5f && y2 < 21.5f;
+        LOGI("FEPROBE y1=%.3f y2=%.3f ok1=%d ok2=%d bodies=%d", y1, y2, (int)ok1, (int)ok2, world.physBodies());
+        if (cube) world.destroy(cube->id);
+        if (auto* sl = world.get(ed.physProbeSlab)) world.destroy(sl->id);
+        feSet(false);
+        LOGI("FEPROBE done ok=%d", (int)(ok1 && ok2 && ed.physEdit == false));
+        ed.physProbe = false; ed.physProbeFrame = 0;
+    }
+}
+
 // ---- Batch FD: Jobs & Memory -------------------------------------------------------------
 static void jobsWin() {
     if (ed.jobsProbe && !ed.jobsLogged) {
@@ -2843,7 +2918,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); fdWin(); jobsWin(); soundWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); fdWin(); jobsWin(); soundWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); feTick(dt); physProbeTick(); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }
