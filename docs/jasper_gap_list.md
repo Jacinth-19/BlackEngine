@@ -492,6 +492,18 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   (add + save-back id/position fidelity, undo/redo across scene add,
   close), the EZ prefab self-test as regression, and full CI 13/13
   (54b4a69).
+- **FC** — Editor Frame Debugger: one-frame draw capture in the renderer
+  (armed capture records every issued draw in GPU order — shadow
+  cascades, main instanced batches, oceans, sprites, fullscreen/post,
+  mirror hulls — with pass, submesh/LOD, index/instance counts and the
+  submitting entity). Tools > Frame debugger window lists the captured
+  frame (pass filter + entity/pass text filter, clipper-backed),
+  click-to-select the entity, and shows mesh/material-push/entity
+  details; summary line reports draws/tris/instances/VRAM. Zero cost
+  when not armed (single branch per draw); player unaffected. Verified
+  by probe capture on glasshouse (315 draws, 161 shadow / 94 main, 255
+  entity-attributed, first main draw = Body) + screenshot + CI 13/13
+  (1fbb2c1).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
