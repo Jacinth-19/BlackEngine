@@ -504,6 +504,35 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   by probe capture on glasshouse (315 draws, 161 shadow / 94 main, 255
   entity-attributed, first main draw = Body) + screenshot + CI 13/13
   (1fbb2c1).
+- **FD** — Editor Jobs & Memory + Sound Browser: worker-thread pools
+  (main, Jolt physics pool, GPU pipeline-compile workers, GI bake
+  workers + busy flag), last-frame job times (physics/script/anim/
+  render CPU/cloth), and memory (VRAM used/budget, texture cache
+  bytes/count/evictions/budget, decoded-sound cache, entities, physics
+  bodies/active, particles/shards). Sound Browser adds master-output
+  capture via a tap node between limiter and endpoint (record up to
+  90 s, save as audio/captureN.wav), merges disk .wav files with the
+  decoded cache, and previews sounds in place. Verified by probes
+  (JOBSPROBE hw/pipe/tex live counts; SOUNDPROBE saved a 33 s WAV on
+  the null backend) + screenshots + CI 13/13 (6d488cf).
+- **FE** — Edit-time physics placement: View > Edit-time physics (or
+  the viewport atom toggle) creates the physics system in edit mode,
+  snapshots authored poses, and steps bodies every frame; gizmo drags
+  (and large inspector edits) teleport the dragged subtree's bodies to
+  the new pose with velocities zeroed, kinematic bodies follow as
+  usual. Exit restores authored poses (non-destructive); View > Bake
+  transforms keeps the simulated poses (undoable). Play/open-level
+  auto-exits. Verified by probe (cube fell exactly 3.000 m onto a
+  slab, refell after an entity teleport, authored poses restored) +
+  screenshot (372 bodies, 3 active) + CI 13/13 (77bee4e).
+- **FF** — Input recording/replay: a per-frame hook after the platform
+  poll records {dt, move, look, down, touches} to JSON (content-
+  relative, e.g. input/rec1.json); replay overwrites device input with
+  pressed edges recomputed and touches restored, optional loop. Editor
+  face is the Input Recorder window (Tools); blackplayer --ffplay
+  <path> replays from the CLI. Verified by probe (record/save/load/
+  replay round-trip incl. a touch sample) + player --ffplay smoke
+  (40 frames, exit 0) + CI 13/13 (fa4aff1).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX

@@ -325,6 +325,8 @@ particle/VFX graph designers, and skinning-weight painting.
 import-settings UI in Batch EY; interactive cloth damage — the
 FabricPlay window with viewport paint tools — in Batch FA; additive
 multi-scene editing in Batch FB; the Frame Debugger
-(captured draw-list inspection) in Batch FC.) These need runtime
+(captured draw-list inspection) in Batch FC; Jobs & Memory + the
+Sound Browser with master-output capture in Batch FD; edit-time
+physics placement in Batch FE; input recording/replay in Batch FF.) These need runtime
 features (timeline tracks, terrain brushes, weight buffers) beyond an editor
 pass; the editor windows above are all backed by working engine APIs today.
