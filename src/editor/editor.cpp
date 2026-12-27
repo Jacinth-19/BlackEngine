@@ -1243,10 +1243,11 @@ static void lightingWin() { if (!ed.showLighting) return; ImGui::SetNextWindowSi
     bool en = giEnabled; if (ImGui::Checkbox("Enable baked indirect lighting", &en)) giEnabled = en;
     bool as = giAutosave; if (ImGui::Checkbox("Autosave probes after each bake (<level>.gi)", &as)) giAutosave = as;
     ImGui::Checkbox("Show probe grid in viewport", &ed.showProbes);
+    { float sp = giSpacing(); const char* sps = "Probe spacing (m)"; if (ImGui::SliderFloat(sps, &sp, .4f, 8.f)) { giSetSpacing(sp); LOGI("lighting: probe spacing %.2f m (grid pruned; rebake to refill)", sp); } } // Batch FI: auto-place/prune spacing
     ImGui::Separator();
     textC(TXT, giStats.busy ? "Baking probes..." : giStats.ready ? "Probes ready" : "No baked probes yet");
     char b[320]; snprintf(b, sizeof b, "%d probes · %d tris · %d lights · last bake %.0f ms", giStats.probes, giStats.tris, giStats.lights, giStats.bakeMs); textC(DIM, b);
-    { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { snprintf(b, sizeof b, "Grid %.1f..%.1f x %.1f..%.1f x %.1f..%.1f (48x15x48 m, 1.5 m spacing; follows camera)", lo.x, hi.x, lo.y, hi.y, lo.z, hi.z); textC(DIM, b); } }
+    { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { snprintf(b, sizeof b, "Grid %.1f..%.1f x %.1f..%.1f x %.1f..%.1f (48x15x48 m, %.2f m spacing; follows camera)", lo.x, hi.x, lo.y, hi.y, lo.z, hi.z, giSpacing()); textC(DIM, b); } }
     std::string path = world.levelPath + ".gi";
     if (ImGui::Button("Bake now", {-1, 34})) { giBakeNow(); LOGI("lighting: rebake requested"); }
     if (ImGui::Button("Save probes", {-1, 30})) LOGI(giSave(path) ? "lighting: saved %s" : "lighting: nothing baked to save yet", path.c_str());

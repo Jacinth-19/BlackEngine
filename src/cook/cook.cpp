@@ -1,6 +1,7 @@
 // blackcook - turns DCC assets (glTF/GLB, PNG, JPG) into mobile-ready .bmdl / .btex
 #define CGLTF_IMPLEMENTATION
 #include "cgltf.h"
+#include "ufbx.h"
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -268,7 +269,8 @@ using std::map; using std::set;
 static double toD(const string& s) { char* e = nullptr; double d = strtod(s.c_str(), &e); return e == s.c_str() ? 0 : d; }
 static long long toLL(const string& s) { return strtoll(s.c_str(), nullptr, 10); }
 static string cleanName(string s) { string o; for (char ch : s) { if ((unsigned char)ch < 32) break; o += ch; } return o.empty() ? s : o; }
-static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> groups, size_t budget) {
+struct FbxJointW { string name; int parent; mat4 world; const ufbx_node* node = nullptr; }; // Batch FI: binary FBX joints
+static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> groups, size_t budget, const vector<FbxJointW>& fbxJoints = {}, const vector<Clip>& fbxClips = {}) {
     vector<Vertex> VB; vector<uint32_t> IB; vector<BmdlSub> SB; vector<BmdlMat> MB; vec3 mn(1e9f), mx(-1e9f); size_t lt[3] = {};
     size_t srcTris = 0; for (auto& g : groups) srcTris += g.i.size() / 3;
     if (!srcTris) { printf("no triangles found in %s\n", in.c_str()); return 1; }
@@ -287,8 +289,10 @@ static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> g
     }
     fs::create_directories(fs::path(outp).parent_path());
     FILE* f = fopen(outp.c_str(), "wb"); if (!f) { printf("cannot write %s\n", outp.c_str()); return 1; }
-    BmdlHeader h{{'B', 'M', 'D', 'L'}, 1, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), 0, 0, {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
+    BmdlHeader h{{'B', 'M', 'D', 'L'}, 1, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), (uint32_t)fbxJoints.size(), (uint32_t)fbxClips.size(), {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
     fwrite(&h, sizeof h, 1, f); fwrite(VB.data(), sizeof(Vertex), VB.size(), f); fwrite(IB.data(), 4, IB.size(), f); fwrite(SB.data(), sizeof(BmdlSub), SB.size(), f); fwrite(MB.data(), sizeof(BmdlMat), MB.size(), f);
+    for (auto& j : fbxJoints) { BmdlJoint o{}; snprintf(o.name, 40, "%s", j.name.c_str()); o.parent = j.parent; mat4 l = j.parent >= 0 ? inverse(fbxJoints[j.parent].world) * j.world : j.world; vec3 jt = l.pos(); quat jq = matQuat(l); memcpy(o.t, &jt, 12); memcpy(o.q, &jq, 16); mat4 ib = inverse(j.world); memcpy(o.ibm, ib.m, 64); fwrite(&o, sizeof o, 1, f); }
+    for (auto& c : fbxClips) { BmdlClip o{}; snprintf(o.name, 32, "%s", c.name.c_str()); o.duration = c.dur; o.frames = (uint32_t)c.q.size(); fwrite(&o, sizeof o, 1, f); for (size_t k = 0; k < c.q.size(); k++) { fwrite(&c.root[k], 12, 1, f); for (auto& q : c.q[k]) { int16_t sv[4] = {(int16_t)(q.x * 32767), (int16_t)(q.y * 32767), (int16_t)(q.z * 32767), (int16_t)(q.w * 32767)}; fwrite(sv, 8, 1, f); } } }
     fclose(f);
     printf("  => %s: %zu verts, tris %zu -> LOD %zu/%zu/%zu, %zu draws, %.1f MB (source %.1f MB)\n", outp.c_str(), VB.size(), srcTris, lt[0], lt[1], lt[2], SB.size(), fs::file_size(outp) / 1e6, fs::file_size(in) / 1e6);
     return 0;
@@ -581,6 +585,105 @@ static vector<Group> parseUsd(const string& text, float scale) {
     return groups;
 }
 
+// ---- Binary FBX via vendored ufbx (Batch FI): geometry + skinning + anim stacks ----------
+static mat4 u2m(const ufbx_matrix& u) { mat4 r; for (int c = 0; c < 4; c++) { r.m[c * 4] = (float)u.v[c * 3]; r.m[c * 4 + 1] = (float)u.v[c * 3 + 1]; r.m[c * 4 + 2] = (float)u.v[c * 3 + 2]; r.m[c * 4 + 3] = c == 3 ? 1.f : 0.f; } return r; } // ufbx_matrix: column-major affine 3x4
+static string u2s(const ufbx_string& s) { return s.data ? string(s.data, s.length) : string(); }
+static string baseNameOf(string p) { size_t b = p.find_last_of("/\\"); return b == string::npos ? p : p.substr(b + 1); }
+static int cookFbxUfbx(const string& in, const string& outp, size_t budget, float scale) {
+    ufbx_load_opts opts{}; opts.generate_missing_normals = true; opts.load_external_files = false;
+    ufbx_error err{}; ufbx_scene* sc = ufbx_load_file(in.c_str(), &opts, &err);
+    if (!sc) { printf("ufbx: %s\n", u2s(err.description).c_str()); return 1; }
+    // joint set: every skin cluster bone plus its ancestors (parents first)
+    std::map<const ufbx_node*, int> jidx; vector<FbxJointW> joints;
+    std::function<int(const ufbx_node*)> addJ = [&](const ufbx_node* n) -> int {
+        auto it = jidx.find(n); if (it != jidx.end()) return it->second;
+        int par = n->parent ? addJ(n->parent) : -1;
+        int id = (int)joints.size(); jidx[n] = id;
+        joints.push_back({cleanName(u2s(n->name)) + "", par, u2m(n->node_to_world), n});
+        if (joints[id].name.empty()) joints[id].name = "Joint" + std::to_string(id);
+        return id;
+    };
+    for (size_t mi = 0; mi < sc->meshes.count; mi++) { auto* m = sc->meshes.data[mi]; if (!m) continue;
+        for (size_t di = 0; di < m->skin_deformers.count; di++) { auto* d = m->skin_deformers.data[di]; if (!d) continue;
+            for (size_t ci = 0; ci < d->clusters.count; ci++) { auto* cl = d->clusters.data[ci]; if (!cl || !cl->bone_node) continue;
+                int id = addJ(cl->bone_node);
+                joints[id].world = u2m(cl->bind_to_world); } } }
+    int rootJoint = -1; for (size_t j = 0; j < joints.size(); j++) if (joints[j].parent < 0) { rootJoint = (int)j; break; }
+    // groups per (mesh node, material)
+    vector<Group> groups;
+    for (size_t ni = 0; ni < sc->nodes.count; ni++) { auto* node = sc->nodes.data[ni]; if (!node || !node->mesh) continue;
+        auto* mesh = node->mesh;
+        // vertex xform: skinned -> bind-world matrix (bone-invariant), rigid -> node world * geometry
+        const ufbx_skin_deformer* skin = (mesh->skin_deformers.count && mesh->skin_deformers.data[0]) ? mesh->skin_deformers.data[0] : nullptr;
+        mat4 vm;
+        if (skin && skin->clusters.count && skin->clusters.data[0]) { auto* cl0 = skin->clusters.data[0]; ufbx_matrix mb = ufbx_matrix_mul(&cl0->bind_to_world, &cl0->geometry_to_bone); vm = u2m(mb); }
+        else { ufbx_matrix gm = ufbx_transform_to_matrix(&node->geometry_transform); ufbx_matrix gw = ufbx_matrix_mul(&node->node_to_world, &gm); vm = u2m(gw); }
+        std::map<int, Group> byMat;
+        auto matOf = [&](int fi) -> ufbx_material* {
+            if (node->materials.count && fi >= 0 && (size_t)fi < node->materials.count) return node->materials.data[fi];
+            if (mesh->materials.count && fi >= 0 && (size_t)fi < mesh->materials.count) return mesh->materials.data[fi];
+            return nullptr; };
+        auto fillMat = [&](BmdlMat& bm, ufbx_material* mt) {
+            snprintf(bm.name, 48, "%s", mt ? u2s(mt->name).c_str() : "Default");
+            bm.base[0] = bm.base[1] = bm.base[2] = 1.f; bm.base[3] = 1.f; bm.mr[0] = 1.f; bm.mr[1] = 0.f;
+            if (!mt) return;
+            auto& dc = mt->fbx.diffuse_color;
+            if (dc.has_value) { if (dc.value_components >= 4) { bm.base[0] = (float)dc.value_vec4.x; bm.base[1] = (float)dc.value_vec4.y; bm.base[2] = (float)dc.value_vec4.z; bm.base[3] = (float)dc.value_vec4.w; } else if (dc.value_components >= 3) { bm.base[0] = (float)dc.value_vec3.x; bm.base[1] = (float)dc.value_vec3.y; bm.base[2] = (float)dc.value_vec3.z; } }
+            if (dc.texture) { string fn = baseNameOf(u2s(dc.texture->relative_filename.length ? dc.texture->relative_filename : dc.texture->filename)); snprintf(bm.albedo, 64, "%s", fn.c_str()); }
+            if (mt->pbr.roughness.has_value) bm.mr[0] = (float)mt->pbr.roughness.value_real;
+            if (mt->pbr.metalness.has_value) bm.mr[1] = (float)mt->pbr.metalness.value_real; };
+        for (size_t fi2 = 0; fi2 < mesh->faces.count; fi2++) {
+            auto& fc = mesh->faces.data[fi2]; if (fc.num_indices < 3) continue;
+            int mi2 = mesh->face_material.count > fi2 ? (int)mesh->face_material.data[fi2] : 0;
+            Group& g = byMat[mi2]; if (g.v.empty() && g.i.empty()) fillMat(g.mat, matOf(mi2));
+            size_t base = g.v.size();
+            for (uint32_t c = 0; c < fc.num_indices; c++) {
+                uint32_t ci = fc.index_begin + c;
+                uint32_t logical = ci < mesh->vertex_indices.count ? mesh->vertex_indices.data[ci] : ci;
+                uint32_t pi = mesh->vertex_position.indices.count > ci ? mesh->vertex_position.indices.data[ci] : logical;
+                if (pi >= mesh->vertex_position.values.count) continue;
+                auto& pv = mesh->vertex_position.values.data[pi];
+                V vtx; vec3 P((float)pv.x, (float)pv.y, (float)pv.z);
+                vtx.p = xfPoint(vm, P) * scale;
+                if (mesh->vertex_normal.exists) { uint32_t ni2 = mesh->vertex_normal.indices.count > ci ? mesh->vertex_normal.indices.data[ci] : logical; if (ni2 < mesh->vertex_normal.values.count) { auto& nv = mesh->vertex_normal.values.data[ni2]; vec3 N((float)nv.x, (float)nv.y, (float)nv.z); vtx.n = length(N) > 1e-9f ? normalize((vm * vec4(N, 0)).xyz()) : N; } }
+                if (mesh->vertex_uv.exists) { uint32_t ui2 = mesh->vertex_uv.indices.count > ci ? mesh->vertex_uv.indices.data[ci] : logical; if (ui2 < mesh->vertex_uv.values.count) { auto& uv2 = mesh->vertex_uv.values.data[ui2]; vtx.uv = {(float)uv2.x, 1.f - (float)uv2.y}; } }
+                if (skin && logical < skin->vertices.count) {
+                    auto& sv = skin->vertices.data[logical];
+                    float wsum[4] = {}; uint8_t jid[4] = {}; int nw = 0;
+                    for (uint32_t wi = 0; wi < sv.num_weights && wi < 4; wi++) { auto& sw = skin->weights.data[sv.weight_begin + wi]; if (sw.cluster_index >= skin->clusters.count) continue; auto* cl = skin->clusters.data[sw.cluster_index]; if (!cl || !cl->bone_node) continue; auto jt = jidx.find(cl->bone_node); if (jt == jidx.end()) continue; jid[nw] = (uint8_t)jt->second; wsum[nw] = (float)sw.weight; nw++; }
+                    float tot = wsum[0] + wsum[1] + wsum[2] + wsum[3];
+                    if (nw && tot > 1e-9f) { for (int k = 0; k < 4; k++) { vtx.j[k] = jid[k]; vtx.w[k] = wsum[k] / tot; } }
+                } else if (rootJoint >= 0) { vtx.j[0] = (uint8_t)rootJoint; }
+                g.v.push_back(vtx);
+            }
+            size_t vc = g.v.size() - base; if (vc < 3) { g.v.resize(base); continue; }
+            for (size_t c = 1; c + 1 < vc; c++) { g.i.push_back((uint32_t)base); g.i.push_back((uint32_t)base + (uint32_t)c); g.i.push_back((uint32_t)base + (uint32_t)c + 1); } // FBX corners are CCW (verified vs stored normals)
+        }
+        for (auto& kv : byMat) if (!kv.second.i.empty()) groups.push_back(kv.second);
+    }
+    if (groups.empty()) { printf("ufbx: no triangles in %s\n", in.c_str()); ufbx_free_scene(sc); return 1; }
+    // animation stacks -> clips at 30 fps
+    vector<Clip> clips;
+    for (size_t si = 0; si < sc->anim_stacks.count; si++) { auto* st = sc->anim_stacks.data[si]; if (!st || !st->anim || joints.empty()) continue;
+        double dur = st->time_end - st->time_begin; if (dur <= 0) continue;
+        Clip clip; clip.name = cleanName(u2s(st->name)); if (clip.name.empty()) clip.name = "Stack" + std::to_string(si);
+        clip.dur = (float)dur;
+        int nf = (int)std::clamp(dur * 30.0, 1.0, 900.0);
+        for (int fi3 = 0; fi3 < nf; fi3++) {
+            double t = st->time_begin + dur * (nf > 1 ? fi3 / (double)(nf - 1) : 0);
+            vector<quat> qs(joints.size()); vector<mat4> ws(joints.size());
+            for (size_t j = 0; j < joints.size(); j++) { ufbx_transform lt2 = ufbx_evaluate_transform(st->anim, joints[j].node, t); quat q((float)lt2.rotation.x, (float)lt2.rotation.y, (float)lt2.rotation.z, (float)lt2.rotation.w); qs[j] = normalize(q); vec3 tt((float)lt2.translation.x, (float)lt2.translation.y, (float)lt2.translation.z); mat4 lm = trs(tt, qs[j], {(float)lt2.scale.x, (float)lt2.scale.y, (float)lt2.scale.z}); ws[j] = joints[j].parent >= 0 ? ws[joints[j].parent] * lm : lm; }
+            clip.q.push_back(qs);
+            vec3 rp = rootJoint >= 0 ? ws[rootJoint].pos() : vec3{};
+            clip.root.push_back(rp * scale);
+        }
+        if (!clip.q.empty()) clips.push_back(clip);
+    }
+    printf("ufbx: %zu mesh group(s), %zu joints, %zu clip(s) from %s\n", groups.size(), joints.size(), clips.size(), in.c_str());
+    int rc = writeSimpleBmdl(in, outp, groups, budget, joints, clips);
+    ufbx_free_scene(sc);
+    return rc;
+}
 static int cookFbxUsd(int c, char** v) {
     string in = v[2], outp = v[3]; size_t budget = 200000; float scale = 1.f;
     for (int i = 4; i < c; i++) { string a = v[i]; if (a == "--tris" && i + 1 < c) budget = (size_t)strtoull(v[++i], nullptr, 10); else if (a == "--scale" && i + 1 < c) scale = (float)strtod(v[++i], nullptr); }
@@ -588,8 +691,7 @@ static int cookFbxUsd(int c, char** v) {
     { FILE* f = fopen(in.c_str(), "rb"); if (!f) { printf("cannot open %s\n", in.c_str()); return 1; } fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET); text.resize(std::max<long>(sz, 0)); if (sz > 0 && fread(text.data(), 1, sz, f) != (size_t)sz) {} fclose(f); }
     string low = in; for (char& ch : low) ch = (char)tolower((unsigned char)ch);
     auto ends = [&](const string& suf) { return low.size() >= suf.size() && low.compare(low.size() - suf.size(), suf.size(), suf) == 0; };
-    /* binary FBX: ufbx port pending; ASCII parser handles text FBX (see cookFbxUsd) */
-    if (ends(".fbx")) { }
+    if (ends(".fbx") && text.size() >= 21 && text.compare(0, 18, "Kaydara FBX Binary") == 0) return cookFbxUfbx(in, outp, budget, scale); // Batch FI: binary FBX via vendored ufbx
     if (text.size() >= 8 && text.compare(0, 8, "PXR-USDC") == 0) { printf("binary USD (USDC) is not supported: save as USDA text, or use glTF\n"); return 1; }
     vector<Group> groups;
     if (ends(".fbx")) groups = parseFbx(text, scale);

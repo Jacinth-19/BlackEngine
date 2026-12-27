@@ -575,5 +575,41 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
 
 Still ❌ by design or deferred: the ❌ entries above (dopesheet
 tangent editing, terrain sculpting + foliage painting, skinning-
-weight painting, multi-scene editing, binary-FBX cook via ufbx)
-— start only on request.
+weight painting, multi-scene editing) — start only on request.
+
+Batch FI (2026-12-27): binary-FBX cook via vendored ufbx is now
+live (static meshes verified visually — box + spider; joint/clip
+export coded but untested, no skinned sample available in-repo).
+Runtime additions: CTrail ribbon component (socket-aware,
+subdivided at low fps), CLight2D sprite lights (CPU-tinted into
+sprite/tilemap vertex colours), pixel-perfect camera snap
+(CCamera), hex-stochastic tiling (MF_HEXSTOCH + pointy-top hex
+sampler in mesh.frag), terrain grass blades baked into the
+terrain mesh (seeded scatter, slope-checked, excluded from the
+GI/nav soup), CAnimator mesh-space rotation + random variation,
+crowd agent→target debug lines (dev.debugDraw), adjustable GI
+probe spacing (editor Lighting window slider), World event log
+(game.events() in Lua), game.safeArea() (dev.safeArea cvar),
+data:// per-user paths, and mountable signed-by-CRC .jbundle
+content bundles (JBND v1, optional FNV-1a XOR scramble, readFile
+consults mounted bundles first). CLIs: blackplayer/blackeditor
+--bake-vat <model> <clip> <fps> (verified: dancer clip baked
+385 frames x 8056 verts). Editor: GI spacing slider.
+CI 13/13 PASS; grass/trail/2D-light/hex-stochastic verified by
+headless player captures of a throwaway test level (removed).
+
+Still ❌ / remaining after FI: dopesheet tangent editing;
+terrain sculpt brushes depth + grass painting (placement is
+procedural scatter today, no paint tool); skinning-weight
+painting UI depth; multi-scene editing; place-physics and
+benchmark CLIs (editor --bench parity exists via in-engine perf
+test, no standalone benchmark CLI); safe-area device simulation
+editor overlay (Lua/cvar plumbing exists); in-editor game-test
+runner; YAML shortcut catalog; Project Hub templates; baked AO
+variants; per-platform texture stacks; Profiler window depth;
+shader preset library catalogue; 2D normal maps / shadow
+casters for sprites. By design (not feasible in this engine):
+iOS export, Web export (Vulkan-only, no WebGPU/Dawn backend),
+Metal/D3D11/OpenGL backends, signed .jbundle, encrypted
+content, notarized macOS pipeline, HLSL/Metal shader
+cross-translation.

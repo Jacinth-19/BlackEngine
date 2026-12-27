@@ -1,5 +1,6 @@
 // Black Engine - terrain (see terrain.h).
 #include "runtime/terrain.h"
+#include <random> // Batch FI grass
 #include <cmath>
 #include <cstring>
 namespace blk {
@@ -73,7 +74,7 @@ bool terrainHeights(CTerrain& t) {
     terrainRegen(t);
     return (int)t.h.size() == n * n;
 }
-static uint64_t terrainSig(const CTerrain& t) { return (uint64_t)std::hash<std::string>{}(t.heights) ^ (uint64_t)(terrainResN(t.res) + 1) * 0x9E3779B97F4A7C15ull ^ (uint64_t)std::hash<float>{}(t.size); }
+static uint64_t terrainSig(const CTerrain& t) { uint64_t g = (uint64_t)std::hash<float>{}(t.grassDensity * 1000.f) ^ (uint64_t)std::hash<float>{}(t.grassHeight * 1000.f) ^ (uint64_t)(uint32_t)(t.grassColorA.x * 1e5f) ^ (uint64_t)(uint32_t)(t.grassColorB.y * 1e5f) << 13; return (uint64_t)std::hash<std::string>{}(t.heights) ^ (uint64_t)(terrainResN(t.res) + 1) * 0x9E3779B97F4A7C15ull ^ (uint64_t)std::hash<float>{}(t.size) ^ g; } // Batch FI: grass params in sig
 static void buildTerrainMesh(Entity& e, CTerrain& t) {
     auto* cm = e.get<CMesh>(); if (!cm) return;
     int n = terrainResN(t.res);
@@ -97,9 +98,29 @@ static void buildTerrainMesh(Entity& e, CTerrain& t) {
         v.push_back(vtx);
     }
     for (int j = 0; j < n - 1; j++) for (int i = 0; i < n - 1; i++) { uint32_t a = (uint32_t)(j * n + i), b = a + 1, c = a + n, d = c + 1; idx.insert(idx.end(), {a, c, b, b, c, d}); }
-    GiMesh col; col.p.reserve(v.size());
-    for (auto& q : v) col.p.push_back({q.p[0], q.p[1], q.p[2]});
-    col.f = idx;
+    size_t terrV = v.size(), terrI = idx.size(); // Batch FI: GI/nav collision soup excludes grass blades
+    t.grassTris = 0; // Batch FI: grass blades baked into the terrain mesh (seeded scatter, slope-checked)
+    if (t.grassDensity > 0) {
+        std::mt19937 rng((uint32_t)(t.seed * 1000.f) + 7u); std::uniform_real_distribution<float> U(0.f, 1.f);
+        int tries = (int)std::clamp(t.grassDensity * t.size * t.size * 1.6f, 0.f, 120000.f);
+        auto gvert = [&](vec3 P, vec3 C, vec3 N) { Vertex q{}; float pp[3] = {P.x, P.y, P.z}; std::memcpy(q.p, pp, 12); for (int k = 0; k < 3; k++) q.n[k] = (int8_t)std::clamp(N[k] * 127, -127.f, 127.f); q.t[0] = 127; q.t[3] = 127; q.uv[0] = P.x * uvrep; q.uv[1] = P.z * uvrep; for (int k = 0; k < 3; k++) q.c[k] = (uint8_t)un8(std::clamp(C[k], 0.f, 1.f)); q.c[3] = 255; q.mr[0] = q.mr[1] = q.mr[2] = 255; v.push_back(q); }; // Batch FI: blade normals = side dir (up-normals flip black on backfaces)
+        for (int i = 0; i < tries; i++) {
+            float x = (U(rng) - .5f) * t.size, z = (U(rng) - .5f) * t.size;
+            float e2 = step * .5f; float sx = (terrainHeightAt(t, x + e2, z) - terrainHeightAt(t, x - e2, z)) / (2 * e2), sz2 = (terrainHeightAt(t, x, z + e2) - terrainHeightAt(t, x, z - e2)) / (2 * e2);
+            if (sx * sx + sz2 * sz2 > 1.7f) continue;
+            float y = terrainHeightAt(t, x, z);
+            float hgt = t.grassHeight * (.65f + .7f * U(rng)); float yaw = U(rng) * 6.28318f; float wdt = .045f * (.7f + U(rng) * .6f);
+            vec3 dir{std::cos(yaw), 0, std::sin(yaw)}, side{-dir.z, 0, dir.x};
+            vec3 base{x, y - .02f, z}, top = base + vec3(dir.x * .18f * hgt, hgt, dir.z * .18f * hgt);
+            vec3 colTop = lerp(t.grassColorA, t.grassColorB, U(rng)), colBot = colTop * .4f;
+            uint32_t b0 = (uint32_t)v.size();
+            gvert(base - side * wdt, colBot, side); gvert(base + side * wdt, colBot, side); gvert(top - side * wdt * .15f, colTop, side); gvert(top + side * wdt * .15f, colTop, side);
+            idx.insert(idx.end(), {b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3}); t.grassTris += 2;
+        }
+    }
+    GiMesh col; col.p.reserve(terrV);
+    for (size_t vi = 0; vi < terrV; vi++) col.p.push_back({v[vi].p[0], v[vi].p[1], v[vi].p[2]});
+    col.f.assign(idx.begin(), idx.begin() + terrI); // Batch FI: terrain-only soup for GI/nav
     cm->gen = renderer.generated(v, idx, std::move(col));
     t.tris = (int)idx.size() / 3;
 }

@@ -273,7 +273,8 @@ void World::animate(Entity& e, float dt) {
         bool fading = a.ctrlFade < 1 && !a.ctrlFrom.empty();
         if (fading) { json defF = stateDef(a.ctrlFrom); int ccF = clipOf(defF.value("clip", a.ctrlFrom));
             if (ccF >= 0) stv.push_back({ccF, phaseOf(defF, a.ctrlFromT + dt), 1 - kk}); }
-        a.ctrlT += dt; /* phaseOf applies the per-state speed */
+        if (a.varState != a.state) { a.varState = a.state; if (a.randomVar > 0) { uint32_t hsh = (uint32_t)std::hash<std::string>{}(a.state + std::to_string(e.id)) ^ (uint32_t)(a.idleT * 1000.f); float r1 = ((hsh % 10000u) / 10000.f); a.varSpeed = 1.f + (r1 - .5f) * 2.f * a.randomVar * .35f; a.ctrlT += r1 * a.randomVar * .25f; } else a.varSpeed = 1; } // Batch FI random variation
+        a.ctrlT += dt * a.varSpeed; /* phaseOf applies the per-state speed */
         if (ccCur >= 0) stv.push_back({ccCur, phaseOf(curDef, a.ctrlT), fading ? kk : 1.f});
         a.layers.clear(); a.layers.push_back({a.ctrlCur, 1.f, stv.empty() ? 0.f : stv.back().t}); a.state = a.ctrlCur;
     } else {
@@ -564,7 +565,8 @@ void World::animate(Entity& e, float dt) {
                 for (int it = 0; it < 3; it++) { st.p[0] = aw; for (int k = 1; k < SG; k++) { vec3 d = st.p[k] - st.p[k - 1]; float L = length(d); if (L < 1e-7f) continue; float diff = (L - segL) / L; vec3 corr = d * diff; if (k == 1) st.p[k] -= corr; else { st.p[k] -= corr * .5f; st.p[k - 1] += corr * .5f; } } }
                 for (int k = 1; k < SG; k++) { vec3 d = st.p[k] - hc; float L = length(d); if (L > 1e-6f && L < h->radius) st.p[k] = hc + d * (h->radius / L); } } } }
     if (auto rg = e.get<CRagdoll>(); rg && rg->blend > .001f && (int)rg->wpos.size() == n && (int)rg->wquat.size() == n) { mat4 iw = inverse(e.world); quat iq = matQuat(iw); for (int j = 0; j < n; j++) { R.P[j] = lerp(R.P[j], xfPoint(iw, rg->wpos[j]), rg->blend); R.G[j] = nlerp(R.G[j], iq * rg->wquat[j], rg->blend); } } // ragdoll bodies override the animated pose
-    a.blinkT -= dt; if (a.blinkT < 0) a.blinkT = 1.6f + 3.4f * prand(a.idleT); a.blink = a.blinkT < .16f ? std::sin(a.blinkT / .16f * PI) : 0; a.global.resize(n); a.palette.resize(n); for (size_t j = 0; j < n; j++) { a.global[j] = trs(R.P[j], R.G[j], vec3(1)); mat4 ib; memcpy(ib.m, m->joints[j].ibm, 64); a.palette[j] = a.global[j] * ib; }
+    a.blinkT -= dt; if (a.blinkT < 0) a.blinkT = 1.6f + 3.4f * prand(a.idleT); a.blink = a.blinkT < .16f ? std::sin(a.blinkT / .16f * PI) : 0; a.global.resize(n); a.palette.resize(n); quat mcorr(0, 0, 0, 1); if (a.meshSpaceRot && hips >= 0 && hips < n) { vec3 hfwd = rotate(R.G[hips], {0, 0, 1}); float yaw = std::atan2(hfwd.x, hfwd.z); mcorr = axisAngle({0, 1, 0}, -yaw); } // Batch FI mesh-space rotation: counter-rotate root yaw
+    for (size_t j = 0; j < n; j++) { a.global[j] = trs(a.meshSpaceRot ? rotate(mcorr, R.P[j]) : R.P[j], a.meshSpaceRot ? normalize(mcorr * R.G[j]) : R.G[j], vec3(1)); mat4 ib; memcpy(ib.m, m->joints[j].ibm, 64); a.palette[j] = a.global[j] * ib; }
     if (mmdb && mmdb->hips >= 0) { vec3 hp = R.P[mmdb->hips]; float yaw = a.mmYaw;
         vec3 nfl = mmdb->fl >= 0 ? rotYv(R.P[mmdb->fl] - hp, -yaw) : vec3{}, nfr = mmdb->fr >= 0 ? rotYv(R.P[mmdb->fr] - hp, -yaw) : vec3{};
         if (!a.mmInit) { a.mmPrevFootL = nfl; a.mmPrevFootR = nfr; a.mmPrevHip = hp; a.mmInit = true; }

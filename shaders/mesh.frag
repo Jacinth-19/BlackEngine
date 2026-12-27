@@ -50,6 +50,31 @@ StochSample sampleStochastic(vec2 uv) {
     r.nrm = normalize(r.nrm);
     return r;
 }
+StochSample sampleStochasticHex(vec2 uv) { // Batch FI: pointy-top hex cells, 3-nearest-centre weighted blend
+    StochSample r; r.alb = vec4(0.0); r.nrm = vec3(0.0); r.orm = vec3(0.0);
+    float sz = 1.0;
+    vec2 h = vec2(sz * 0.8660254, sz * 0.75);
+    vec2 a = vec2(uv.x / (2.0 * h.x), uv.y / (2.0 * h.y));
+    vec2 ai = floor(a); vec2 af = fract(a);
+    vec3 wsum = vec3(0.0);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 cell = ai + vec2(float(i), float(j));
+        vec2 off = (mod(cell.x + cell.y, 2.0) < 1.0) ? vec2(0.0, h.y) : vec2(h.x, 0.0);
+        vec2 cpos = vec2(cell.x * 2.0 * h.x, cell.y * 2.0 * h.y) + off;
+        float d = distance(uv, cpos);
+        float w = pow(clamp(1.0 - d / (sz * 1.15), 0.0, 1.0), 3.0);
+        if (w <= 0.0001) continue;
+        float ang = shash(cell * 1.7) * 6.2831853;
+        vec2 soff = vec2(shash(cell + 19.19), shash(cell + 47.73)) - 0.5;
+        vec2 suv = srot(uv - cpos + soff * sz, ang) + cpos;
+        r.alb += texture(tAlbedo, suv) * w;
+        vec3 tn = texture(tNormal, suv).rgb * 2.0 - 1.0; tn.xy = srot(tn.xy, -ang); r.nrm += tn * w;
+        r.orm += texture(tORM, suv).rgb * w;
+        wsum.x += w;
+    }
+    if (wsum.x > 1e-5) { r.alb /= wsum.x; r.nrm = normalize(r.nrm / wsum.x); r.orm /= wsum.x; }
+    return r;
+}
 vec3 lightBRDF(vec3 N, vec3 V, vec3 L, vec3 T, vec3 alb, vec3 f0, float rough, float metal, vec3 rad, float sh) {
     float nlr = dot(N, L), nl = clamp(nlr, 0.0, 1.0); vec3 H = normalize(V + L); float nv = max(dot(N, V), 1e-3), nh = clamp(dot(N, H), 0.0, 1.0), vh = clamp(dot(V, H), 0.0, 1.0); vec3 fr = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
     if (M.mode.x == 2u) { // hair: Kajiya-Kay/Marschner-style shifted lobes over a wrapped diffuse
@@ -74,7 +99,7 @@ void main() {
     if (vFade < 0.999) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ign > vFade) discard; } // LOD cross-fade screen-door (IGN dither)
 #endif
     vec4 tex = texture(tAlbedo, vUV); vec3 ormS = texture(tORM, vUV).rgb; vec3 nS = texture(tNormal, vUV).xyz * 2.0 - 1.0;
-    if ((M.mode.y & 16u) != 0u) { StochSample ss = sampleStochastic(vUV); tex = ss.alb; ormS = ss.orm; nS = ss.nrm; }
+    if ((M.mode.y & 32u) != 0u) { StochSample ss = sampleStochasticHex(vUV); tex = ss.alb; ormS = ss.orm; nS = ss.nrm; } else if ((M.mode.y & 16u) != 0u) { StochSample ss = sampleStochastic(vUV); tex = ss.alb; ormS = ss.orm; nS = ss.nrm; } // Batch FI hex variant
     vec4 base = tex * vCol * vec4(M.base.rgb, M.base.a); vec4 graphPx = texture(tGraph, vUV); bool isG = (M.mode.y & 8u) != 0u; float gamt = isG && M.fx.x <= 0.001 ? clamp(graphPx.a, 0.0, 1.0) : 0.0; if (gamt > 0.0) base.rgb = mix(base.rgb, graphPx.rgb * vCol.rgb * M.base.rgb, gamt);
     float dissEdge = 0.0; if (M.fx.x > 0.001) { float dn = graphPx.a; if (dn < M.fx.x) discard; dissEdge = 1.0 - smoothstep(M.fx.x, M.fx.x + 0.07, dn); } /* custom dissolve: noise in graph alpha eats the surface, hot edge at the front */
     if (CUT && base.a < M.mr.w) discard; // specialised, so opaque pipelines keep early-Z / hidden surface removal

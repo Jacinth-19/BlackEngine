@@ -4,6 +4,7 @@
 #include "runtime/world.h"
 #include "runtime/renderer.h"
 #include "runtime/app.h"
+#include "runtime/cvar.h" // Batch FI crowd debug
 #include <Recast.h>
 #include <DetourNavMesh.h>
 #include <DetourNavMeshBuilder.h>
@@ -296,7 +297,9 @@ void navAgentParams(int id, float radius, float height, float maxSpeed, float ma
     ap.pathOptimizationRange = ap.radius * 30.f;
     gCrowd->updateAgentParameters(id, &ap);
 }
-void navUpdate(float dt) { if (gCrowd && dt > 0) gCrowd->update(dt, nullptr); }
+void navUpdate(float dt) { if (gCrowd && dt > 0) gCrowd->update(dt, nullptr);
+    if (gCrowd && cvarGetBool("dev.debugDraw", true)) { // Batch FI: crowd agent->target debug lines
+        for (auto& e : world.ents) { auto* na = e->get<CNavAgent>(); if (!na || na->agentId < 0 || e->dead) continue; const dtCrowdAgent* ag = gCrowd->getAgent(na->agentId); if (!ag) continue; vec3 ap = e->world.pos() + vec3(0, 1.4f, 0); dbgLine(ap, {ag->targetPos[0], ag->targetPos[1] + 1.4f, ag->targetPos[2]}, {0.2f, 0.9f, 0.4f}, .1f); dbgSphere(ap, .09f, {0.2f, 0.9f, 0.4f}, .1f); } } }
 
 void navDrawDebug() {
     if (!gMesh) return;

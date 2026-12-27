@@ -6,7 +6,7 @@
 #include <functional>
 namespace blk {
 GiStats giStats; bool giEnabled = true; SkyLight skyLight;
-static constexpr int GX = 32, GY = 10, GZ = 32, GN = GX * GY * GZ, RAYS = 72; static constexpr float SP = 1.5f;
+static constexpr int GX = 32, GY = 10, GZ = 32, GN = GX * GY * GZ, RAYS = 72; static float SP = 1.5f; // Batch FI: adjustable via giSetSpacing
 namespace {
 struct Mat { vec3 a, e; }; struct Lamp { vec3 p, c; float r; bool baked; };
 struct Scene { std::vector<RtTri> t; std::vector<Mat> m; std::vector<Lamp> l; };
@@ -50,6 +50,8 @@ static void bake(Scene s, Grid prev, bool has, vec3 lo, vec3 sun, vec3 sunC, Sky
     result = std::move(g); resultMs = float((now() - t0) * 1000); state = 2;
 }
 void giReset() { sceneKey = 0; }
+void giSetSpacing(float s2) { SP = std::clamp(s2, .4f, 8.f); giReset(); } // Batch FI
+float giSpacing() { return SP; }
 VkImageView giView(int i) { if (!tex[0].h) { for (auto& t : tex) t = gpu.volume(GX, GY, GZ, VK_FORMAT_R16G16B16A16_SFLOAT); for (auto& s : stage) s = gpu.buffer(GN * 32, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true); gpu.immediate([](VkCommandBuffer c) { for (auto& t : tex) { Gpu::barrier(c, t.h, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL); VkClearColorValue z{}; VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}; vkCmdClearColorImage(c, t.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &z, 1, &r); Gpu::barrier(c, t.h, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL); } }); } return tex[i].view; }
 // ---- the level as light sees it: everything that stands still
 static uint64_t mixKey(uint64_t h, const void* d, size_t n) { auto p = (const uint8_t*)d; for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull; return h; }
