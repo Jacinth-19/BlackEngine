@@ -39,6 +39,7 @@ struct Cam { vec3 p{4, 2.4f, 6}; float yaw = 215 * DEG, pitch = -.18f, speed = 5
 struct BPProfile { std::string name = "New profile"; int platform = 0; std::vector<std::string> scenes; int quality = 0; std::string defines; std::string inputmap = "inputmap.json"; bool mainMenu = false; };
 struct Thumb { Image img; ImTextureID id = 0; bool failed = false; };
 struct EdScene { std::string path; std::map<int, int> toFile; bool dirty = false; };
+struct FePose { vec3 pos, rot, scale{1, 1, 1}; }; /* Batch FE: authored pose snapshot for edit-time physics */
 static struct Ed {
     GLFWwindow* win = nullptr; std::vector<int> sel; Cam cam; ImGuizmo::OPERATION op = ImGuizmo::TRANSLATE; bool local = false, snap = false; float snapT = .25f, snapR = 15, snapS = .1f; bool grid = true, wire = true, icons = true; int shade = 0;
     bool paused = false, step = false, eject = false, dirty = false, laid = false; std::string snapshot; std::vector<std::string> hist; int hi = -1; char hSearch[96] = "", pSearch[96] = "", aSearch[96] = "", cSearch[96] = "", palette[128] = ""; bool palOpen = false; int palSel = 0; float assetSize = 84; bool sgOpen = false; std::string sgPath; json sg; bool dlgOpen = false; std::string dlgPath, dlgSel; json dlg; bool vsOpen = false; std::string vsPath = "scripts/test_vs.vs.json"; json vs; float sgBase[3] = {.95f, .92f, .86f}, sgAmt = 1, sgRough = .3f;
@@ -52,6 +53,9 @@ static struct Ed {
     bool gameView = false, sceneTab = false; /* viewport tabs: Game (player cam) vs Scene (editor cam); neither = legacy auto */
     /* Jasper-ported tool windows (Dec 2026 batch) */
     bool showVoxel = false, showTerrain = false, showAvatar = false, showPose = false, showProfiler = false, showCheck = false, showAudit = false, showMixer = false, showSaved = false, showLoc = false, showTests = false, showDevices = false, showCrashes = false, showPost = false, showSystems = false, showShaders = false, showLighting = false, showProbes = false, showTimeline = false, showPlatform = false, showParticles = false, showSkinW = false, showTexS = false, showNoiseG = false, showImport = false, showFabric = false; int fabricProbe = 0; bool showFrameDbg = false, fdProbe = false, fdLogged = false; int fdSel = -1, fdPassF = 0; std::string fdFilter;
+    /* Batch FD: Jobs/Memory + Sound Browser/Captures */ bool showJobs = false, jobsProbe = false, jobsLogged = false; bool showSounds = false, soundProbe = false; int sndStage = 0, sndFrame = 0, sndHandle = -1; float sndVol = .8f; std::string sndStatus, sndName;
+    /* Batch FE: edit-time physics placement */ bool physEdit = false, gizmoDrag = false, physProbe = false; int physProbeFrame = 0, physProbeCube = 0, physProbeSlab = 0; float physProbeY0 = 0, physProbeY1 = 0; std::map<int, FePose> feSnap;
+    /* Batch FF: input recording/replay */ bool showFF = false, ffProbe = false; char ffPath[128] = "input/rec1.json"; bool ffLoop = false; std::string ffStatus;
     std::vector<std::string> dirBack, dirFwd; bool dirHistNav = false; /* Assets folder history */
     int clipId = 0, renaming = 0; char renameBuf[128] = ""; /* hierarchy clipboard + F2 rename */
     /* Batch EZ: prefab instance editing */ bool prefabNewOpen = false, prefabProbeStage = false, prefabProbeTest = false, prefabProbeInst = false; char prefabName[128] = ""; int prefabNewId = 0, prefabPendingId = 0; std::string prefabPending, prefabStage, prefabStashPath; json prefabStash; bool prefabStashDirty = false;

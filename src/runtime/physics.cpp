@@ -16,7 +16,7 @@
 using namespace JPH;
 namespace blk {
 static void traceImpl(const char* f, ...) { char b[512]; va_list a; va_start(a, f); vsnprintf(b, 512, f, a); va_end(a); LOGI("jolt: %s", b); }
-Physics::Physics() { static bool once = false; if (!once) { once = true; RegisterDefaultAllocator(); Trace = traceImpl; Factory::sInstance = new Factory(); RegisterTypes(); } tmp = std::make_unique<TempAllocatorImpl>(8 << 20); jobs = std::make_unique<JobSystemThreadPool>(cMaxPhysicsJobs, cMaxPhysicsBarriers, std::clamp((int)std::thread::hardware_concurrency() - 1, 1, 7)); sys.Init(4096, 0, 4096, 2048, bpi, obp, olp); sys.SetGravity(Vec3(0, -9.81f, 0)); }
+Physics::Physics() { static bool once = false; if (!once) { once = true; RegisterDefaultAllocator(); Trace = traceImpl; Factory::sInstance = new Factory(); RegisterTypes(); } tmp = std::make_unique<TempAllocatorImpl>(8 << 20); jobThreads = std::clamp((int)std::thread::hardware_concurrency() - 1, 1, 7); jobs = std::make_unique<JobSystemThreadPool>(cMaxPhysicsJobs, cMaxPhysicsBarriers, jobThreads); sys.Init(4096, 0, 4096, 2048, bpi, obp, olp); sys.SetGravity(Vec3(0, -9.81f, 0)); }
 Physics::~Physics() {}
 void Physics::remove(uint32_t id) { if (id == 0xffffffff) return; auto& b = sys.GetBodyInterface(); BodyID i(id); if (b.IsAdded(i)) b.RemoveBody(i); b.DestroyBody(i); }
 mat4 Physics::xf(uint32_t id) { mat4 m; Mat44 t = sys.GetBodyInterface().GetWorldTransform(BodyID(id)); t.StoreFloat4x4((Float4*)m.m); return m; }
@@ -73,6 +73,7 @@ struct RayFilter : ObjectLayerFilter { bool dyn; bool ShouldCollide(ObjectLayer 
 RayHit World::ray(vec3 o, vec3 d, float mx, bool dyn, int ig) { RayHit r; if (!phys) return r; d = normalize(d); RRayCast rc(J3(o), J3(d * mx)); RayCastResult h; RayFilter f; f.dyn = dyn; IgnoreFilter bf; bf.w = this; bf.ig = ig; if (!phys->sys.GetNarrowPhaseQuery().CastRay(rc, h, {}, f, bf)) return r; r.hit = true; r.t = h.mFraction * mx; r.p = o + d * r.t; BodyLockRead l(phys->sys.GetBodyLockInterface(), h.mBodyID); if (l.Succeeded()) { r.ent = (int)l.GetBody().GetUserData(); r.n = V3(l.GetBody().GetWorldSpaceSurfaceNormal(h.mSubShapeID2, J3(r.p))); } return r; }
 void World::impulse(int id, vec3 p, vec3 j) { if (auto e = get(id)) if (auto b = e->get<CBody>(); b && b->type == 1 && phys) phys->sys.GetBodyInterface().AddImpulse(BodyID(b->body), J3(j), J3(p)); }
 void World::shove(int id, vec3 j, vec3 a) { if (auto e = get(id)) if (auto b = e->get<CBody>(); b && b->type == 1 && phys) { auto& bi = phys->sys.GetBodyInterface(); BodyID id(b->body); vec3 com = V3(Vec3(bi.GetCenterOfMassPosition(id))) - e->world.pos(); bi.AddImpulse(id, J3(j)); bi.AddAngularImpulse(id, J3(a - cross(com, j))); } }
+int World::physJobThreads() { return phys ? phys->jobThreads : 0; }
 bool World::awake(int id) { auto e = get(id); auto b = e ? e->get<CBody>() : nullptr; return b && phys && phys->sys.GetBodyInterface().IsActive(BodyID(b->body)); }
 void World::motion(int id, vec3& v, vec3& w) { v = w = {}; auto e = get(id); if (auto b = e ? e->get<CBody>() : nullptr; b && phys && b->body != 0xffffffff) { Vec3 x, y; phys->sys.GetBodyInterface().GetLinearAndAngularVelocity(BodyID(b->body), x, y); v = V3(x); w = V3(y); } }
 // Delaunay fracture: points cluster around the impact, every triangle becomes a rigid shard (an affine copy of one prism mesh).

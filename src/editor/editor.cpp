@@ -4,6 +4,7 @@
 #include "editor/viewport.inl"
 #include "runtime/aiassist.h"
 #include "runtime/savegame.h"
+#include "runtime/gi.h" /* Batch FD: giStats for Jobs & Memory */
 #include <sstream>
 namespace blk {
 // Batch EO: rebindable editor shortcuts. Bindings persist in UserSettings.keys as
@@ -499,7 +500,7 @@ static void menu(int i) { auto M = [](const char* n, const char* k = nullptr, bo
         ImGui::Separator(); T("  Undo history", &ed.undoOpen); T("  Bookmarks", &ed.bkOpen);
         ImGui::Separator(); T(PH_FILE_CODE "  Code editor", &ed.codeOpen); T(PH_MAGIC_WAND "  Shader graph", &ed.sgOpen); T(PH_FILE_CODE "  Dialogue graph", &ed.dlgOpen); T(PH_GRAPH "  Animator graph", &ed.graphOpen); T(PH_PERSON "  Face graph", &ed.faceOpen); T(PH_PERSON "  Animation controller", &ed.ctrlOpen);
         ImGui::Separator(); T("  Visual script debugger", &ed.vsOpen); T("  Engine AI assistant", &ed.aiOpen); T("  Input actions", &ed.inputOpen); T("  Build profiles", &ed.bpOpen); T("  Project settings", &ed.projOpen); T("  Preferences", &ed.prefsOpen); T("  Shortcuts", &ed.keysOpen); T("  Project Hub", &ed.hubOpen); T(PH_BONE "  Pose editor", &ed.showPose); T(PH_CUBE "  Avatar / Humanoid", &ed.showAvatar); T(PH_MOUNTAINS "  Terrain tools", &ed.showTerrain); T(PH_CUBE "  Voxel editor", &ed.showVoxel); T("  Getting started", &ed.tutOpen); }
-    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_CHART_LINE "  Frame debugger...")) { ed.showFrameDbg = true; renderer.fdArmed = true; } if (M(PH_GEAR "  Import settings")) ed.showImport = true; if (M(PH_T_SHIRT "  FabricPlay...")) ed.showFabric = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
+    if (i == 5) { ImGui::TextDisabled(" Plugins"); for (int t = 0; t < pluginToolCount(); t++) if (M(pluginToolName(t))) pluginToolRun(t); if (pluginToolCount() == 0) ImGui::TextDisabled("  (no plugins loaded)"); ImGui::Separator(); if (M("  Input actions...")) ed.inputOpen = true; if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Build profiles...")) ed.bpOpen = true; if (M(PH_MAGIC_WAND "  Engine AI assistant")) ed.aiOpen = true; if (M(PH_PERSON "  Face graph...")) { std::string fp = "face/greeting.face.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->faceGraph.empty()) fp = a->faceGraph; openFace(fp); } if (M("  Visual script debugger...")) { ed.vsOpen = true; vsdbgSetBreakMode(true); } if (M("Bake navmesh")) navBake(); if (ImGui::MenuItem("Show navmesh", nullptr, &ed.navShow)) navSetDebug(ed.navShow); if (M(PH_ANDROID_LOGO "  Build Android APK", nullptr, !ed.task)) android("all"); if (M(PH_PACKAGE "  Repackage APK (content only)", nullptr, !ed.task)) android("package"); if (M(PH_DEVICE_MOBILE "  Install and run on phone", nullptr, !ed.task)) android("run"); ImGui::Separator(); if (M(PH_CODE "  Script editor", nullptr, !ed.codePath.empty())) ed.codeOpen = true; if (M(PH_SPARKLE "  Particle / VFX designer")) ed.showParticles = true; if (M(PH_PERSON "  Skinning weights")) ed.showSkinW = true; if (M(PH_MAGIC_WAND "  Texture synthesis")) ed.showTexS = true; if (M(PH_WIND "  Noise graph")) ed.showNoiseG = true; if (M(PH_CHART_LINE "  Frame debugger...")) { ed.showFrameDbg = true; renderer.fdArmed = true; } if (M(PH_CPU "  Jobs & memory...")) ed.showJobs = true; if (M(PH_SPEAKER_HIGH "  Sound browser...")) ed.showSounds = true; if (M(PH_GEAR "  Import settings")) ed.showImport = true; if (M(PH_T_SHIRT "  FabricPlay...")) ed.showFabric = true; if (M(PH_MAGIC_WAND "  Shader graph")) openSg(ed.sgPath.empty() ? "shaders/satin.sg.json" : ed.sgPath); if (M(PH_GRAPH "  Animation graph")) openGraph(ed.graphPath.empty() ? "anim/player.json" : ed.graphPath); if (M(PH_GRAPH "  Animation controller...")) { std::string gp = "anim/controller.json"; if (auto e = cur()) if (auto a = e->get<CAnimator>(); a && !a->graph.empty()) gp = a->graph; openCtrl(gp); } } if (i == 6) { if (M(PH_GRADUATION_CAP "  Getting started")) ed.tutOpen = true; if (M(PH_KEYBOARD "  Shortcuts")) ed.keysOpen = true; ImGui::Separator(); if (M(PH_GEAR "  Project settings...")) { pjSync(); ed.projOpen = true; } if (M(PH_GEAR "  Preferences...")) ed.prefsOpen = true; if (M(PH_INFO "  About Black Engine")) ed.aboutOpen = true; } }
 static void topBar(float w) { V2 p = ImGui::GetWindowPos(); p.y += TITLE; auto d = ImGui::GetWindowDrawList(); d->AddRectFilled(p, {p.x + w, p.y + 22}, cTopBar); d->AddText(ui.semi, 19, {p.x + 13, p.y - 1}, cTextHi, "B"); float x = p.x + 38; static bool anyOpen = false; bool nowOpen = false; static const char* names[] = {"File", "Edit", "Create", "View", "Window", "Tools", "Help"}; for (int i = 0; i < 7; i++) { float bw = ImGui::CalcTextSize(names[i]).x + 16; V2 bp{x, p.y + 1}; ImGui::SetCursorScreenPos(bp); bool isOpen = ImGui::IsPopupOpen(names[i]); if (iconBtn((std::string("b") + names[i]).c_str(), names[i], {bw, 20}, isOpen, TXT, cHoverBg) || (anyOpen && !isOpen && ImGui::IsMouseHoveringRect(bp, {bp.x + bw, bp.y + 20}, false))) ImGui::OpenPopup(names[i]); if (ImGui::IsPopupOpen(names[i])) { ImGui::SetNextWindowPos({bp.x, p.y + 23}); if (ImGui::BeginPopup(names[i])) { nowOpen = true; menu(i); ImGui::EndPopup(); } } x += bw + 3; } anyOpen = nowOpen;
     ImGui::SetCursorScreenPos({p.x + 330, p.y}); if (iconBtn("sv", PH_FLOPPY_DISK, {26, 22}, false)) save(world.levelPath); if (ed.dirty) d->AddCircleFilled({p.x + 352, p.y + 5}, 2.2f, TXT); tip("Save level"); x = p.x + w * .5f - 24; auto at = [&](float o) { ImGui::SetCursorScreenPos({x + o, p.y + 2}); }; at(0); if (iconBtn("pl", world.playing ? PH_STOP : PH_PLAY, {22, 18}, true, C(0xd4f7dc), world.playing ? C(0xa83a34) : C(0x1f7a3f))) { world.playing ? stopPlay() : startPlay(); } tip((std::string(world.playing ? "Stop (" : "Play (") + firstChord(bindingOf("playToggle")) + ")").c_str()); at(25); if (iconBtn("pa", PH_PAUSE, {22, 18}, ed.paused)) { ed.paused = !ed.paused; audioPause(ed.paused); } tip("Pause"); at(50); if (iconBtn("st", PH_SKIP_FORWARD, {22, 18}, false, ed.paused ? TXT : C(0x5a5a5e))) ed.step = ed.paused; tip("One frame, while paused"); at(82); if (iconBtn("wi", PH_PLAY "  Window", {74, 18}, false)) playWindow(); tip("Play in its own window");
     at(160); if (iconBtn("sel", PH_CURSOR, {22, 18}, !ed.gizmo)) ed.gizmo = false; tip("Select tool (Q)");
@@ -1051,6 +1052,9 @@ void editorInit(GLFWwindow* w, const std::string& level, const std::string& sele
     if (const char* dm = getenv("BLACK_EDITOR_DRAW")) ed.drawMode = std::clamp(atoi(dm), 0, 8); if (const char* ep = getenv("BLACK_EDITOR_PAGE"); ep) { /* headless captures: BLACK_EDITOR_PAGE=tut|proj|prefs */
         if (!strcmp(ep, "tut")) ed.tutOpen = true; else if (!strcmp(ep, "proj")) { pjSync(); ed.projOpen = true; } else if (!strcmp(ep, "prefs")) ed.prefsOpen = true; else if (!strcmp(ep, "hub")) ed.hubOpen = true; else if (!strcmp(ep, "pose")) ed.showPose = true; else if (!strcmp(ep, "timeline")) ed.showTimeline = true; else if (!strcmp(ep, "avatar")) ed.showAvatar = true; else if (!strcmp(ep, "terrain")) ed.showTerrain = true; else if (!strcmp(ep, "voxel")) ed.showVoxel = true; else if (!strcmp(ep, "particles")) ed.showParticles = true; else if (!strcmp(ep, "skinweights")) ed.showSkinW = true; else if (!strcmp(ep, "texture")) { ed.showTexS = true; ed.showNoiseG = true; }
         else if (!strcmp(ep, "import")) ed.showImport = true; else if (!strcmp(ep, "fabric")) ed.showFabric = true; else if (!strncmp(ep, "fabricprobe", 11)) ed.fabricProbe = atoi(ep + 11); else if (!strcmp(ep, "scenes")) ed.showScenes = true; else if (!strncmp(ep, "msprobe", 7)) ed.msProbe = atoi(ep + 7); else if (!strcmp(ep, "framedebug")) { ed.showFrameDbg = true; renderer.fdArmed = true; } else if (!strcmp(ep, "fdprobe")) { ed.showFrameDbg = true; ed.fdProbe = true; renderer.fdArmed = true; }
+        else if (!strcmp(ep, "jobs")) ed.showJobs = true; else if (!strcmp(ep, "jobsprobe")) { ed.showJobs = true; ed.jobsProbe = true; }
+        else if (!strcmp(ep, "sounds")) ed.showSounds = true; else if (!strcmp(ep, "soundprobe")) { ed.showSounds = true; ed.soundProbe = true; }
+
         else if (!strcmp(ep, "prefab")) ed.prefabProbeStage = true; else if (!strcmp(ep, "prefabtest")) ed.prefabProbeTest = true; else if (!strcmp(ep, "prefabinst")) ed.prefabProbeInst = true;
         else if (!strcmp(ep, "face")) openFace(ed.facePath); else if (!strcmp(ep, "ai")) ed.aiOpen = true;
         else if (!strcmp(ep, "ctrl")) openCtrl("anim/controller.json"); else if (!strcmp(ep, "undo")) ed.undoOpen = true; else if (!strcmp(ep, "bk")) ed.bkOpen = true; }
@@ -2620,6 +2624,111 @@ static void fdWin() {
     ImGui::End();
 }
 
+
+// ---- Batch FD: Jobs & Memory -------------------------------------------------------------
+static void jobsWin() {
+    if (ed.jobsProbe && !ed.jobsLogged) {
+        ed.jobsLogged = true;
+        size_t bud = 0; auto mem = gpu.memUsed(&bud);
+        LOGI("JOBSPROBE hw=%u physThreads=%d pipeThreads=%d giThreads=%d giBusy=%d vramMB=%zu/%zu texMB=%.2f texCount=%d texEvicted=%d audioMB=%.2f sounds=%zu ents=%zu bodies=%d active=%d",
+            std::thread::hardware_concurrency(), world.physJobThreads(), gpu.pipeThreads, giStats.threads, (int)giStats.busy,
+            mem >> 20, bud >> 20, renderer.texBytesUsed() / 1048576., renderer.texCachedCount(), renderer.texEvictedCount(),
+            audioCacheBytes() / 1048576., audioSoundList().size(), world.ents.size(), world.stats.bodies, world.stats.active);
+    }
+    if (!ed.showJobs) return;
+    ImGui::SetNextWindowSize({520, 430}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_CPU "  Jobs & Memory###jobs", &ed.showJobs)) { ImGui::End(); return; }
+    auto r = [](const char* k, const char* f, auto... a) { textC(DIM, k); ImGui::SameLine(150); ImGui::Text(f, a...); };
+    char gb[96]; snprintf(gb, sizeof gb, "%.0f ms at %ux%u", gpu.gpuMs, renderer.rw, renderer.rh); (void)gb;
+    ImGui::TextDisabled("Worker threads");
+    r("Main thread", "%d", 1);
+    r("Physics (Jolt pool)", "%d threads%s", world.physJobThreads(), world.physJobThreads() ? "" : "  (not playing / FE off)");
+    r("Pipeline compile", "%d threads", gpu.pipeThreads);
+    r("GI bake", "%d threads%s", giStats.threads, giStats.busy ? "  (baking...)" : "");
+    r("Hardware", "%u cores", std::thread::hardware_concurrency());
+    ImGui::Separator(); ImGui::TextDisabled("Frame job times (last frame)");
+    r("Physics step", "%.2f ms", world.stats.phys);
+    r("Scripts", "%.2f ms", world.stats.script);
+    r("Animation", "%.2f ms", world.stats.anim);
+    r("Render CPU", "%.2f ms", renderer.stats.cpuMs);
+    if (clothStats.cloths) r("Cloth", "%.1f ms GPU, %d barriers", clothStats.gpuMs, clothStats.barriers);
+    ImGui::Separator(); ImGui::TextDisabled("Memory");
+    size_t bud = 0, mem = gpu.memUsed(&bud);
+    r("VRAM used", "%zu / %zu MB", mem >> 20, bud >> 20);
+    { float tb = renderer.texBudget(); char tbuf[128]; snprintf(tbuf, sizeof tbuf, "%.1f MB, %d cached, %d evicted (budget %s)", renderer.texBytesUsed() / 1048576., renderer.texCachedCount(), renderer.texEvictedCount(), tb > 0 ? (std::string("~") + std::to_string((int)tb) + " MB").c_str() : "unlimited"); textC(DIM, "Texture cache"); ImGui::SameLine(150); ImGui::Text("%s", tbuf); }
+    r("Audio cache", "%.2f MB, %zu sounds decoded", audioCacheBytes() / 1048576., audioSoundList().size());
+    r("Entities", "%zu", world.ents.size());
+    r("Physics bodies", "%d (%d active)", world.stats.bodies, world.stats.active);
+    r("Particles / shards", "%d / %d", world.stats.particles, world.stats.shards);
+    ImGui::Separator();
+    if (ImGui::Button("Log snapshot")) { ed.jobsLogged = false; ed.jobsProbe = true; }
+    ImGui::SameLine(); textC(DIM, "Counts are live. Physics threads exist while playing or with edit-time physics on.");
+    ImGui::End();
+}
+
+// ---- Batch FD: Sound Browser & Audio Captures --------------------------------------------
+static void soundWin() {
+    static std::vector<std::string> diskSounds; static bool sndScanned = false;
+    auto sndScan = [&]() { diskSounds.clear(); std::error_code ec; for (auto& de : fs::directory_iterator(fs::path(vfs().projectDir) / "audio", ec)) { std::string n = de.path().filename().string(); if (ends(n, ".wav")) diskSounds.push_back(de.path().stem().string()); } std::sort(diskSounds.begin(), diskSounds.end()); sndScanned = true; };
+    auto nextCapture = [&]() { int mx = 0; for (auto& n : diskSounds) if (n.rfind("capture", 0) == 0) mx = std::max(mx, atoi(n.c_str() + 7)); return "capture" + std::to_string(mx + 1) + ".wav"; };
+    if (ed.soundProbe) {
+        if (!sndScanned) sndScan();
+        if (ed.sndStage == 0) {
+            ed.sndStage = 1; ed.sndFrame = 0;
+            bool started = audioCaptureStart();
+            std::string first = diskSounds.empty() ? "bolt" : diskSounds.front();
+            ed.sndHandle = audioPlay(first, .8f, 1.f); ed.sndName = first;
+            LOGI("SOUNDPROBE scan disk=%d cache=%d capStart=%d first='%s' handle=%d", (int)diskSounds.size(), (int)audioSoundList().size(), (int)started, first.c_str(), ed.sndHandle);
+        } else if (ed.sndStage == 1 && ++ed.sndFrame >= 45) {
+            float cs = audioCaptureSeconds();
+            int secs = audioCaptureStopSave("audio/_fdprobe_capture.wav");
+            LOGI("SOUNDPROBE savedSecs=%d capSecs=%.2f cacheBytes=%zu ok=%d", secs, cs, audioCacheBytes(), (int)(secs >= 0));
+            audioStop(ed.sndHandle); ed.sndHandle = -1; ed.sndName.clear();
+            std::error_code ec; fs::remove(fs::path(vfs().projectDir) / "audio/_fdprobe_capture.wav", ec);
+            ed.sndStage = 0; ed.soundProbe = false;
+        }
+    }
+    if (!ed.showSounds) return;
+    if (!sndScanned) sndScan();
+    ImGui::SetNextWindowSize({560, 520}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin(PH_SPEAKER_HIGH "  Sound Browser###sounds", &ed.showSounds)) { ImGui::End(); return; }
+    ImGui::TextDisabled("Master capture (what you hear, post-limiter)");
+    if (audioCaptureActive()) {
+        ImGui::Text("Capturing... %.1f s", audioCaptureSeconds()); ImGui::SameLine();
+        if (ImGui::Button("Stop & save")) { std::string fn = nextCapture(); int secs = audioCaptureStopSave("audio/" + fn); ed.sndStatus = secs >= 0 ? ("saved audio/" + fn + " (" + std::to_string(secs) + " s)") : "capture failed (nothing recorded)"; sndScan(); }
+        ImGui::SameLine();
+        if (ImGui::Button("Discard")) { audioCaptureDiscard(); ed.sndStatus = "capture discarded"; }
+    } else if (ImGui::Button(PH_RECORD "  Record capture")) ed.sndStatus = audioCaptureStart() ? "capturing master output (max 90 s)..." : "audio output not available";
+    if (!ed.sndStatus.empty()) textC(DIM, ed.sndStatus.c_str());
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(160); ImGui::SliderFloat("Preview volume", &ed.sndVol, 0.f, 1.f, "%.2f");
+    ImGui::SameLine();
+    if (ImGui::Button("Stop all")) { audioStopAll(); ed.sndHandle = -1; ed.sndName.clear(); }
+    ImGui::SameLine();
+    if (ImGui::Button(PH_ARROW_COUNTER_CLOCKWISE "  Rescan")) sndScan();
+    textC(DIM, (std::to_string(diskSounds.size()) + " sounds in audio/, " + std::to_string(audioSoundList().size()) + " decoded (" + std::to_string(audioCacheBytes() >> 10) + " KB)").c_str());
+    struct SRow { std::string name; size_t disk = 0, cache = 0; };
+    std::map<std::string, SRow> rows;
+    for (auto& n : diskSounds) { auto& rw = rows[n]; rw.name = n; std::error_code ec; rw.disk = fs::file_size(fs::path(vfs().projectDir) / "audio" / (n + ".wav"), ec); }
+    for (auto& [n, b] : audioSoundList()) { auto& rw = rows[n]; rw.name = n; rw.cache += b; }
+    std::vector<SRow> list; for (auto& [k, v] : rows) list.push_back(v);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, cChildBg);
+    ImGui::BeginChild("sndlist", {0, 0}, true);
+    ImGuiListClipper cl; cl.Begin((int)list.size());
+    while (cl.Step()) for (int i = cl.DisplayStart; i < cl.DisplayEnd; i++) {
+        auto& rw = list[i];
+        ImGui::PushID(i);
+        if (ImGui::SmallButton(PH_PLAY "")) { if (ed.sndHandle >= 0) audioStop(ed.sndHandle); ed.sndHandle = audioPlay(rw.name, ed.sndVol, 1.f); ed.sndName = rw.name; }
+        ImGui::SameLine();
+        if (ed.sndName == rw.name && ed.sndHandle >= 0) { if (ImGui::SmallButton(PH_STOP "")) { audioStop(ed.sndHandle); ed.sndHandle = -1; ed.sndName.clear(); } ImGui::SameLine(); }
+        ImGui::Text("%s", rw.name.c_str()); ImGui::SameLine(300);
+        textC(DIM, (std::to_string(rw.disk >> 10) + " KB" + (rw.cache ? ", decoded" : "")).c_str());
+        ImGui::PopID();
+    }
+    ImGui::EndChild(); ImGui::PopStyleColor();
+    ImGui::End();
+}
+
 static void importWin() {
     if (!ed.showImport) return;
     if (!impS.scanned) { impScan(); if (impS.sel.empty() && !impS.assets.empty()) { impS.sel = impS.assets.front(); impLoadSel(); } }
@@ -2734,7 +2843,7 @@ bool editorFrame(int w, int h, float dt) { BK_ZONE("Editor frame");
     ImGuiID id = ImGui::GetID("dock"); float top = TITLE + 22; V2 ds{vp->Size.x, vp->Size.y - top - 20}; if (!ed.laid) layout(id, ds); ImGui::SetCursorPos({0, top}); ImGui::DockSpace(id, ds, ImGuiDockNodeFlags_NoWindowMenuButton);
     if (ed.laid && ed.layoutBase.empty()) { ed.layoutBase = layoutIniHash(); ed.layoutDirty = false; } static int lc = 0; if (ed.laid && !ed.layoutBase.empty() && ++lc >= 90) { lc = 0; ed.layoutDirty = layoutIniHash() != ed.layoutBase; } int nErr = 0, nWarn = 0; { std::lock_guard<std::mutex> g(logMutex()); for (auto& l : logLines()) { if (l.level == 2) nErr++; else if (l.level == 1) nWarn++; } }
     char st[512]; snprintf(st, 512, "%s  |  %s%s  |  %zu entities  |  %zu selected  |  layout: %s%s  |  %d err  %d warn", project.name.c_str(), world.levelPath.c_str(), ed.dirty ? " *" : "", world.ents.size(), ed.sel.size(), ed.layoutName.c_str(), ed.layoutDirty ? " *" : "", nErr, nWarn); V2 p{vp->Pos.x + 7, vp->Pos.y + vp->Size.y - 18}; auto d = ImGui::GetWindowDrawList(); d->AddText(ui.regular, 12.5f, p, cTitleText, st); float sx = p.x + ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, st).x + 10; d->AddText(ui.regular, 12.5f, {sx, p.y}, DIM, world.playing ? ed.paused ? "(paused)" : "(playing)" : ed.dirty ? "(unsaved)" : ""); if (ed.task) { std::string r = ed.taskName + " running..."; V2 z = ui.regular->CalcTextSizeA(12.5f, 1e9f, 0, r.c_str()); d->AddText(ui.regular, 12.5f, {vp->Pos.x + vp->Size.x - z.x - 10, p.y}, GREEN, r.c_str()); } palette(); ImGui::End();
-    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); fdWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
+    if (ed.showHierarchy) hierarchy(); viewport(dt); if (ed.showAssets) assets(); thumbPump(); if (ed.showConsole) console(); if (ed.showInspector) inspector(); if (ed.showStats) statistics(); codeWin(); graphWin(); sgWin(); dlgWin(); vsWin(); bpWin(); tutWin(); faceWin(); aiWin(); ctrlWin(); undoWin(); bkWin(); layoutWin(); sceneCheckWin(); meshAuditWin(); mixerWin(); savedWin(); locWin(); testWin(); deviceWin(); crashWin(); postWin(); systemsWin(); refsWin(); createWin(); profilerWin(); shaderWin(); lightingWin(); timelineWin(); poseWin(); avatarWin(); terrainWin(); voxelWin(); particleWin(); skinWin(); noiseWin(); texSynthWin(); importWin(); fabricWin(); scenesWin(); fdWin(); jobsWin(); soundWin(); prefabStageWin(); platformWin(); dialogs(); confirmDialog(); quitDialog(); resizeEdges(w, h); static int focusTab = 2; if (focusTab-- == 1) ImGui::SetWindowFocus("Assets"); if (!world.playing) world.updateTransforms(); ImGui::Render();
     if (auto c = gpu.beginFrame(w, h)) { bool sceneView = !ed.gameView && !(world.playing && !ed.eject && !ed.sceneTab); renderer.env.debugView = sceneView ? float(ed.drawMode) : 0.f; Entity* poseE = poseTarget(); if (poseE) poseE->visible = false; renderer.begin(); world.submit(true); if (poseE) poseE->visible = true; overlayLines(); if (ed.showProbes) { std::vector<vec3> pp, pc; vec3 lo, hi; if (giProbeViz(pp, pc, lo, hi)) { vec3 c8[8] = {lo, {hi.x, lo.y, lo.z}, {hi.x, lo.y, hi.z}, {lo.x, lo.y, hi.z}, {lo.x, hi.y, lo.z}, {hi.x, hi.y, lo.z}, {hi.x, hi.y, hi.z}, {lo.x, hi.y, hi.z}}; const int ec[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}}; for (auto& e2 : ec) renderer.line(c8[e2[0]], c8[e2[1]], rgba(.9f, .9f, .95f), true); for (size_t i = 0; i < pp.size(); i++) { float s = .14f; uint32_t cc = rgba(pc[i].x, pc[i].y, pc[i].z); renderer.line(pp[i] + vec3(-s, 0, 0), pp[i] + vec3(s, 0, 0), cc, true); renderer.line(pp[i] + vec3(0, -s, 0), pp[i] + vec3(0, s, 0), cc, true); renderer.line(pp[i] + vec3(0, 0, -s), pp[i] + vec3(0, 0, s), cc, true); } } } auto keep = renderer.env; if (ed.shade && !(world.playing && !ed.eject)) { renderer.env.fog = renderer.env.outline = renderer.env.bloom = renderer.env.ssr = 0; } renderer.render(c, ed.view); renderer.env = keep; gpu.beginSwapPass(c); ui.render(c); gpu.endFrame(c); } return !ed.leave;
 }
 }

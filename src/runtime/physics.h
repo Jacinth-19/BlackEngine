@@ -30,7 +30,7 @@ struct BPI final : JPH::BroadPhaseLayerInterface { JPH::uint GetNumBroadPhaseLay
 struct OBP final : JPH::ObjectVsBroadPhaseLayerFilter { bool ShouldCollide(JPH::ObjectLayer a, JPH::BroadPhaseLayer b) const override { int l = (int)b.GetValue(); return a == L_STATIC ? l != 0 : a == L_DEBRIS ? l == 0 : l != 2; } };
 struct OLP final : JPH::ObjectLayerPairFilter { bool ShouldCollide(JPH::ObjectLayer a, JPH::ObjectLayer b) const override { if (a > b) std::swap(a, b); if (a == L_STATIC) return b != L_STATIC; if (a == L_DEBRIS || b == L_DEBRIS) return false; if (b == L_RAGDOLL) return a != L_RAGDOLL; return true; } };
 struct Physics {
-    Physics(); ~Physics(); BPI bpi; OBP obp; OLP olp; std::unique_ptr<JPH::TempAllocatorImpl> tmp; std::unique_ptr<JPH::JobSystemThreadPool> jobs; JPH::PhysicsSystem sys;
+    Physics(); ~Physics(); BPI bpi; OBP obp; OLP olp; std::unique_ptr<JPH::TempAllocatorImpl> tmp; std::unique_ptr<JPH::JobSystemThreadPool> jobs; int jobThreads = 0; JPH::PhysicsSystem sys;
     void step(World& w, float dt); void cushion(World& w, float h); void remove(uint32_t id); mat4 xf(uint32_t id);
 };
 void ragdollUpdate(World& w, float dt); void ragdollSync(World& w); void jointUpdate(World& w); void jointSync(World& w);

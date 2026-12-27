@@ -127,7 +127,7 @@ void Gpu::pipelineAsync(const std::vector<PipeDesc>& jobs, std::vector<VkPipelin
     results.assign(jobs.size(), 0);
     const char* syncEnv = getenv("BLACK_PIPE_SYNC");
     unsigned hw = std::thread::hardware_concurrency(); if (!hw) hw = 4;
-    unsigned nt = (syncEnv && syncEnv[0] == '1') ? 1 : std::min(hw, 8u);
+    unsigned nt = (syncEnv && syncEnv[0] == '1') ? 1 : std::min(hw, 8u); pipeThreads = (int)nt;
     if (nt <= 1 || jobs.size() < 2) { for (size_t i = 0; i < jobs.size(); i++) results[i] = pipeline(jobs[i]); return; }
     std::vector<VkPipelineCache> tcs(nt, 0); std::vector<std::thread> ths;
     std::atomic<size_t> next{0};

@@ -12,6 +12,7 @@
 #define MA_NO_MP3
 #define MA_NO_FLAC
 #include "miniaudio.h"
+#include <mutex>
 #include "core/core.h"
 #include "runtime/world.h"
 #include <map>
@@ -135,6 +136,16 @@ struct Bus {
 };
 static Bus buses[NB];
 static const char* BUS_NAMES[NB] = {"SFX", "UI", "Ambience", "Music"};
+struct TapNode { ma_node_base base; };
+static std::vector<float> gCapBuf; static std::mutex gCapMx; static bool gCapOn = false;
+static void tapProcess(ma_node* pNode, const float** ppIn, ma_uint32* nIn, float** ppOut, ma_uint32* nOut) {
+    ma_uint32 n = std::min(*nIn, *nOut);
+    if (ppIn[0] && ppOut[0] && n) memcpy(ppOut[0], ppIn[0], (size_t)n * 2 * sizeof(float));
+    if (gCapOn && ppIn[0] && n) { std::lock_guard<std::mutex> l(gCapMx); const size_t cap = (size_t)90 * 48000 * 2; if (gCapBuf.size() + (size_t)n * 2 <= cap) { const float* in = ppIn[0]; gCapBuf.insert(gCapBuf.end(), in, in + (size_t)n * 2); } }
+    *nIn = *nOut;
+}
+static ma_node_vtable tapVtable = {tapProcess, nullptr, 1, 1, 0};
+static TapNode tapN;
 static LimiterNode limiterN;
 static bool busReady = false;
 const char* audioBusName(int bus) { return (bus >= 0 && bus < NB) ? BUS_NAMES[bus] : "?"; }
@@ -156,8 +167,8 @@ void audioInit() {
     voices = std::make_unique<Voice[]>(NV);
     ma_engine_set_volume(&eng, audioMaster);
     // bus graph: gain -> eq -> verb -> limiter -> endpoint
-    busReady = initFxNode(&limiterVtable, &limiterN.base);
-    if (busReady) attach(&limiterN.base, (ma_node_base*)ma_engine_get_endpoint(&eng));
+    busReady = initFxNode(&limiterVtable, &limiterN.base) && initFxNode(&tapVtable, &tapN.base);
+    if (busReady) { attach(&limiterN.base, &tapN.base); attach(&tapN.base, (ma_node_base*)ma_engine_get_endpoint(&eng)); }
     for (int b = 0; b < NB && busReady; b++) {
         busReady = initFxNode(&gainVtable, &buses[b].gainN.base) && initFxNode(&biquadVtable, &buses[b].eqN.base) && initFxNode(&verbVtable, &buses[b].verbN.base);
         if (!busReady) break;
@@ -211,6 +222,23 @@ void audioBusEq(int bus, float gainDb, float freq) { if (bus < 0 || bus >= NB) r
 float audioBusEqGet(int bus) { return (bus >= 0 && bus < NB) ? buses[bus].eqDb : 0; }
 static float gMasterParam = 1;
 void audioMasterSet(float v) { audioMaster = v; if (ok) ma_engine_set_volume(&eng, audioMaster * gMasterParam); }
+bool audioCaptureStart() { if (!ok) return false; std::lock_guard<std::mutex> l(gCapMx); gCapBuf.clear(); gCapOn = true; return true; }
+bool audioCaptureActive() { return gCapOn; }
+float audioCaptureSeconds() { std::lock_guard<std::mutex> l(gCapMx); return gSR ? (float)gCapBuf.size() / (2.f * gSR) : 0; }
+int audioCaptureStopSave(const std::string& rel) {
+    std::vector<float> buf; { std::lock_guard<std::mutex> l(gCapMx); buf.swap(gCapBuf); gCapOn = false; }
+    if (buf.empty()) return -1;
+    std::string out; out.reserve(44 + buf.size() * 2);
+    auto w32 = [&](uint32_t v) { for (int i = 0; i < 4; i++) out += (char)((v >> (8 * i)) & 255); };
+    auto w16 = [&](uint16_t v) { out += (char)(v & 255); out += (char)((v >> 8) & 255); };
+    uint32_t dataBytes = (uint32_t)buf.size() * 2;
+    out += "RIFF"; w32(36 + dataBytes); out += "WAVEfmt "; w32(16); w16(1); w16(2); w32((uint32_t)gSR); w32((uint32_t)gSR * 4); w16(4); w16(16); out += "data"; w32(dataBytes);
+    for (float f : buf) w16((uint16_t)(int16_t)(int)(std::clamp(f, -1.f, 1.f) * 32767.f));
+    return writeText(rel, out) ? (int)(buf.size() / 2 / (size_t)gSR) : -1;
+}
+void audioCaptureDiscard() { std::lock_guard<std::mutex> l(gCapMx); gCapBuf.clear(); gCapOn = false; }
+size_t audioCacheBytes() { size_t t = 0; for (auto& [k, v] : data) t += v.size(); return t; }
+std::vector<std::pair<std::string, size_t>> audioSoundList() { std::vector<std::pair<std::string, size_t>> out; for (auto& [k, v] : data) out.push_back({k, v.size()}); return out; }
 // RTPC-style parameters
 static std::map<std::string, float> params;
 struct ParamBind { std::string param, kind; int target; float inMin, inMax, outMin, outMax; };

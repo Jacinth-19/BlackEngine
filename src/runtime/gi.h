@@ -6,7 +6,7 @@
 #include <string>
 namespace blk {
 struct World;
-struct GiStats { int probes = 0, tris = 0, lights = 0; float bakeMs = 0; bool ready = false, busy = false; }; extern GiStats giStats;
+struct GiStats { int probes = 0, tris = 0, lights = 0; float bakeMs = 0; bool ready = false, busy = false; int threads = 0; }; extern GiStats giStats;
 extern bool giEnabled;
 struct GiMesh { std::vector<vec3> p; std::vector<uint32_t> f; };   // triangles used for light and collision
 struct SkyLight { vec3 up{.5f, .6f, .8f}, side{.4f, .45f, .5f}; }; extern SkyLight skyLight;   // read back from the sky picture

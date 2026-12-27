@@ -38,7 +38,7 @@ struct Gpu {
        into the shared cache afterwards). results[i] = pipeline for jobs[i].
        Set useAsync=false (env BLACK_PIPE_SYNC=1) for the serial path. */
     void pipelineAsync(const std::vector<PipeDesc>& jobs, std::vector<VkPipeline>& results); VkPipelineLayout layout(const std::vector<VkDescriptorSetLayout>& s, uint32_t push, VkShaderStageFlags st);
-    size_t memUsed(size_t* budget);
+    int pipeThreads = 0; size_t memUsed(size_t* budget);
 };
 extern Gpu gpu;
 }
