@@ -448,8 +448,15 @@ re-run after Batch R: 13/13 PASS. Re-run after Batch U: 13/13 PASS. Re-run after
   nodes/only node/per-clip toggles), Reimport via blackcook (new
   `--clips` filter), project defaults in saved/import_defaults.json
   seeding the Import dialog (906e178).
+- **EZ** — Prefab instance editing: `CPrefab` "Prefab Link" component
+  (editor-only link; instance subtree baked into the level, player
+  unchanged), prefabs as level-format JSON under prefabs/, Create Prefab
+  (hierarchy menu/palette), Inspector instance banner with live override
+  diff (normalized vs component defaults + enum names) and Apply /
+  Revert / Unpack, prefab stage editing (scene stash/restore), Assets
+  double-click + viewport drag instantiate (d5d8f15).
 
 Still ❌ by design or deferred: the ❌ entries above (animation
 dopesheet/tangents, terrain sculpting + foliage painting, particle/VFX
-graph designers, skinning-weight painting, prefab
-instance editing, multi-scene editing) — start only on request.
+graph designers, skinning-weight painting, multi-scene
+editing) — start only on request.

@@ -320,7 +320,8 @@ copied code):
 
 Still deferred (large systems from Jasper's roadmap, documented honestly):
 animation timeline/curve editing UI, terrain sculpting + foliage painting,
-particle/VFX graph designers, skinning-weight painting, model import-settings
-UI, prefab authoring/instances, and multi-scene editing. These need runtime
+particle/VFX graph designers, skinning-weight painting, and multi-scene
+editing. (Prefab authoring/instances shipped in Batch EZ; the model
+import-settings UI in Batch EY.) These need runtime
 features (timeline tracks, terrain brushes, weight buffers) beyond an editor
 pass; the editor windows above are all backed by working engine APIs today.
