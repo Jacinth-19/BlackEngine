@@ -26,10 +26,11 @@ struct ColorVertex { vec3 p; vec2 uv; uint32_t c; };
 struct Environment { vec3 sunDir{0.4f, 0.7f, 0.5f}, sunColor{1, 1, 1}; float sunIntensity = 3, ambient = 1, time = 0; float fog = 1, ao = 1, ssr = 0.6f, outline = 1; vec3 outlineColor{0.03f, 0.03f, 0.05f}; float bloomThreshold = 1.0f, bloom = 0.8f, saturation = 1.08f, contrast = 1.04f, vignette = 0.12f, exposure = 1.0f, autoExposure = .7f; vec3 tint{1.0f, 0.99f, 0.97f}; float cloud = 0, wet = 0, rain = 0; float grain = 1, ca = 0; float debugView = 0; /* editor Scene-view draw modes (Batch EQ); 0 = shaded */ };
 struct View { mat4 view, proj; vec3 cam; vec3 shadowFocus; };
 struct Quality { float scale = 1; int shadowSize = 2048; int pcf = 8; bool mobile = false; bool shadows = true; float sharpen = 0.2f; float cascade[3] = {5, 16, 58}; bool taa = true; int fsr = 0; float fsrSharp = 0.2f; };
+struct FrameDraw { int pass = 1; int ent = -1; const Mesh* mesh = nullptr; int sub = -1; uint64_t matId = 0; uint32_t indices = 0, instances = 1; int lod = 0; bool vat = false; int cascade = -1; }; /* Frame Debugger capture (pass: 0 shadow, 1 main, 2 ocean, 3 sprite, 6 post, 7 hull) */
 struct RenderStats { int draws = 0, instances = 0, lights = 0; size_t tris = 0; float cpuMs = 0, exposure = 1, sceneLight = 0; };
 bool weightsWriteSidecar(const std::string& modelPath, const std::vector<Vertex>& verts); std::string weightsPathFor(const std::string& modelPath); /* Batch EW skin-weight sidecars */
 struct Renderer {
-    Quality quality; Environment env; RenderStats stats;
+    Quality quality; Environment env; RenderStats stats; std::vector<FrameDraw> fdDraws; uint64_t fdFrame = 0; bool fdArmed = false, fdCapturing = false; int curEntId = -1; /* Frame Debugger */
     struct GlobalEntry { std::string name; vec4 v{0, 0, 0, 0}; int slot = -1; };
     std::vector<GlobalEntry> globalList; vec4 globalVals[32]{}; bool globalUsed[32] = {};
     int globalSlotFor(const std::string& name, bool create = true);
@@ -53,7 +54,7 @@ struct Renderer {
     void ocean(const OceanParams& p) { oceans.push_back(p); }
     std::function<void(VkCommandBuffer, const View&)> before; void render(VkCommandBuffer c, const View& v); void reloadContent(); std::shared_ptr<GenMesh> generated(const std::vector<Vertex>& v, const std::vector<uint32_t>& i, GiMesh col); vec3 mean(const std::string& tex);   // average colour of a texture
   private:
-    struct Item { const Mesh* m; int sub, lod; const MaterialGpu* mat; uint32_t inst; bool shadow; float dist; uint64_t key; vec3 c; float r; VkDescriptorSet vatSet = 0; /* Batch AJ: VAT crowd set, 0 = regular skinned/static */ };
+    struct Item { const Mesh* m; int sub, lod; const MaterialGpu* mat; uint32_t inst; bool shadow; float dist; uint64_t key; vec3 c; float r; VkDescriptorSet vatSet = 0; /* Batch AJ: VAT crowd set, 0 = regular skinned/static */ int ent = -1; };
     struct Light { vec3 p; float r; vec3 c; float score; vec3 dir{0, 1, 0}; float cosO = -2, cosI = 0; }; std::vector<Item> items, hulls; std::vector<InstanceData> insts; std::vector<Light> lights; std::vector<ColorVertex> tris, lines, linesTop; std::vector<mat4> pal;
     struct Target { Image color, nd, depth, lit, ldr, out, easu, hist[2], down[6], up[6]; VkFramebuffer main = 0, outline = 0, post = 0, fxaa = 0, easuF = 0, histF[2] = {}, downF[6] = {}, upF[6] = {}; Image aoT, aoB, ssrT; VkFramebuffer aoF = 0, aoBF = 0, ssrF = 0; } T; Image meter; Buffer meterB[FRAMES], skyB[FRAMES]; VkFramebuffer meterF = 0; bool meterOk[FRAMES] = {}, skyOk[FRAMES] = {}; VkImageView shadowLayer[3] = {}; mat4 lvps[3], prevVP; vec3 prevCam; bool cut = true; uint32_t frameNo = 0; float exposure = 1; double lastT = 0; std::unordered_map<std::string, vec3> means; Image shadowMap, envSky, envMap, irrMap; VkFramebuffer shadowFb[3] = {}, skyFb[6] = {}, envFb[6][5] = {}, irrFb[6] = {}; VkImageView env2[64] = {}; int nEnv2 = 0; int shadowSz = 0;
     VkRenderPass mainPass = 0, shadowPass = 0, colorPass = 0, ldrPass = 0, outPass = 0, envPass = 0; VkDescriptorSetLayout frameL = 0, matL = 0, texL = 0, outlineL = 0, tripleL = 0, vatL = 0, aoBlurL = 0, postL = 0; VkPipelineLayout vatPL = 0, meshPL = 0, skyPL = 0, texPL = 0, outlinePL = 0, colorPL = 0, triplePL = 0, ssaoPL = 0, aoBlurPL = 0, postPL = 0, ssrPL = 0; VkFormat hdr = VK_FORMAT_R16G16B16A16_SFLOAT;
