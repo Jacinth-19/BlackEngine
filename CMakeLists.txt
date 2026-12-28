@@ -28,6 +28,9 @@ endif()
 if(BLACK_MACOS_PREBUILT AND APPLE)
   add_compile_definitions(JPH_PLATFORM_MACOS) # avoids needing TargetConditionals.h in cross builds
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin/macos) # don't overwrite the Linux binaries in bin/
+  foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_cfg} ${CMAKE_SOURCE_DIR}/bin/macos)
+  endforeach()
   add_compile_options(-include ${TP}/prebuilt/macos/stubs/float_fix.h)
 endif()
 if(NOT MSVC)
