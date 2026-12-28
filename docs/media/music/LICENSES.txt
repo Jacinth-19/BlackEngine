@@ -1,0 +1,19 @@
+Music used in the Black Engine trailer and shorts
+==================================================
+
+All tracks are by Kevin MacLeod (incompetech.com), licensed under the
+Creative Commons Attribution 4.0 International license (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+- "Carefree"            -- trailer (blackengine_trailer.mp4), looped to length
+- "Wallpaper"           -- short_glasshouse.mp4 (excerpt from 0:04)
+- "Itty Bitty 8 Bit"    -- short_fbx_dance.mp4 (excerpt from 0:01)
+
+Originals (royalty-free MP3s):
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Carefree.mp3
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Wallpaper.mp3
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Itty%20Bitty%208%20Bit.mp3
+
+The excerpt files in this folder are trimmed cuts of the originals, kept
+for attribution and provenance. The videos apply loudness normalization
+(-16 LUFS) and short fade in/out around the excerpts.

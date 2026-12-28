@@ -5,11 +5,11 @@ A small Vulkan PBR engine with an editor, a sample game (Glasshouse) and its own
 ## Screenshots
 
 <video controls muted loop playsinline poster="docs/media/glasshouse.jpg" src="docs/media/blackengine_trailer.mp4" width="720"></video>
-*Black Engine trailer (30 s) — the Glasshouse sample game and the engine itself, captured in-engine: flythrough, interiors, character walk cycle, FBX dance, ocean shader and the editor.*
+*Black Engine trailer (30 s) — the Glasshouse sample game and the engine itself, captured in-engine: flythrough, interiors, character walk cycle, FBX dance, ocean shader and the editor. Music: "Carefree" by Kevin MacLeod (incompetech.com), CC BY 4.0 - details in docs/media/music/LICENSES.txt.*
 
 <video controls muted loop playsinline src="docs/media/short_glasshouse.mp4" width="280"></video>
 <video controls muted loop playsinline src="docs/media/short_fbx_dance.mp4" width="280"></video>
-*Vertical shorts — Glasshouse orbit and the FBX dance (full vertical stills: `glasshouse_vertical.jpg`, `fbx_dance_vertical.jpg`).*
+*Vertical shorts — Glasshouse orbit and the FBX dance (full vertical stills: `glasshouse_vertical.jpg`, `fbx_dance_vertical.jpg`). Music: "Wallpaper" and "Itty Bitty 8 Bit" by Kevin MacLeod, CC BY 4.0.*
 
 ![Glasshouse courtyard](docs/media/glasshouse.jpg)
 *The Glasshouse sample level — glass-pavilion courtyard through the full PBR pipeline (cascade shadows, GI probes, sky/fog).*
