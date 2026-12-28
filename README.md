@@ -7,7 +7,11 @@ A small Vulkan PBR engine with an editor, a sample game (Glasshouse) and its own
 ![Glasshouse courtyard](docs/media/glasshouse.jpg)
 *The Glasshouse sample level — glass-pavilion courtyard through the full PBR pipeline (cascade shadows, GI probes, sky/fog).*
 
-![FBX skinned animation](docs/media/fbx_dance.gif)
+<video controls muted loop playsinline poster="docs/media/glasshouse.jpg" src="docs/media/glasshouse_flythrough.mp4" width="640"></video>
+*Glasshouse courtyard flythrough — eight in-engine viewpoints orbiting the pavilion.*
+
+<video controls muted loop playsinline poster="docs/media/fbx_dance_poster.jpg" src="docs/media/fbx_dance.mp4" width="480"><img src="docs/media/fbx_dance.gif" alt="FBX skinned animation"></video>
+![FBX skinned animation (GIF)](docs/media/fbx_dance.gif)
 *A real Mixamo FBX ("Samba Dancing", 53 joints) cooked through the binary-FBX path (`blackcook model in.fbx out.bmdl`) and played back through the Animator — skinning, clips and root motion verified end-to-end.*
 
 ![BlackEngine main menu](docs/media/menu.jpg)
