@@ -647,3 +647,31 @@ iOS export, Web export (Vulkan-only, no WebGPU/Dawn backend),
 Metal/D3D11/OpenGL backends, signed .jbundle (CRC + optional XOR
 today), encrypted content, notarized macOS pipeline, HLSL/Metal
 shader cross-translation.
+
+Batch FK (on FJ): binary-FBX skinned path VERIFIED end-to-end
+with a real sample (three.js "Samba Dancing.fbx", Mixamo rig):
+ufbx cook -> 53 joints, 2 clips ("Take 001" bind take +
+"mixamo.com" 18.2 s dance, 546 frames @30 fps), every vertex
+skinned (weights normalized, joint ids 0..52) -> CAnimator
+playback with correct deformation. Four bugs found and fixed in
+the process: (1) blackcook --scale scaled vertices/roots but
+not joint bind translations/IBMs, exploding skinned poses at
+scale != 1 (now uniform D*M*D^-1 on joint worlds); (2) blackcook
+crashed on bare output filenames (unguarded
+create_directories("")); (3) CAnimator froze in bind pose for
+models without idle/walk/run clips and no graph (now idles on
+clip 0); (4) Model::joint() exact-match only, so prefixed rigs
+("mixamorig:Hips") resolved to -1 — silently disabling action
+layers and hitting UB at a.pos[hips] (now suffix-after-':' match
++ guarded hips writes). Also fixed: absolute paths in
+resolve() pass through instead of being mangled under the
+project dir (level-stored absolute model paths now load; the
+editor's absolute shortcuts.yaml export write actually lands).
+CI 13/13 PASS; fjprobe ok=1.
+
+Still ❌ / remaining after FK: sprite shadow casters (sprites
+receive 2D light + normal shading, do not cast). By design (not
+feasible in this engine): iOS export, Web export (Vulkan-only,
+no WebGPU/Dawn backend), Metal/D3D11/OpenGL backends, signed
+.jbundle (CRC + optional XOR today), encrypted content,
+notarized macOS pipeline, HLSL/Metal shader cross-translation.

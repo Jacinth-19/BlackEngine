@@ -27,7 +27,7 @@ std::string dataPath(const std::string& rel) { // Batch FI: data:// -> per-user 
     std::string proj; { std::string pd = vfs().projectDir; size_t b = pd.find_last_of("/"); proj = b == std::string::npos ? "game" : pd.substr(b + 1); if (proj == "content") { std::string p2 = pd.substr(0, b); size_t b2 = p2.find_last_of("/"); proj = b2 == std::string::npos ? p2 : p2.substr(b2 + 1); } }
     std::string sub = rel.substr(7);
     return home + "/.local/share/blackengine/" + proj + (sub.empty() || sub[0] == '/' ? sub : "/" + sub); }
-static std::string resolve(const std::string& p) { std::string dp = dataPath(p); if (!dp.empty()) return dp; return p.rfind("engine/", 0) == 0 ? vfs().engineDir + "/" + p.substr(7) : vfs().projectDir + "/" + p; }
+static std::string resolve(const std::string& p) { std::string dp = dataPath(p); if (!dp.empty()) return dp; if (!p.empty() && p[0] == '/') return p; if (p.size() > 2 && p[1] == ':' && (p[2] == '/' || p[2] == '\\')) return p; return p.rfind("engine/", 0) == 0 ? vfs().engineDir + "/" + p.substr(7) : vfs().projectDir + "/" + p; } /* Batch FK: absolute paths pass through (level-stored abs model paths, editor absolute writes) */
 // ---- Batch FI: .jbundle content bundles (signed CRC + optional XOR scramble) ----
 struct BundleFile { std::string name; uint64_t off = 0, len = 0; uint32_t crc = 0; };
 struct BundleMount { std::vector<uint8_t> bytes; std::vector<BundleFile> files; uint32_t keyHash = 0; };

@@ -270,7 +270,7 @@ static double toD(const string& s) { char* e = nullptr; double d = strtod(s.c_st
 static long long toLL(const string& s) { return strtoll(s.c_str(), nullptr, 10); }
 static string cleanName(string s) { string o; for (char ch : s) { if ((unsigned char)ch < 32) break; o += ch; } return o.empty() ? s : o; }
 struct FbxJointW { string name; int parent; mat4 world; const ufbx_node* node = nullptr; }; // Batch FI: binary FBX joints
-static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> groups, size_t budget, const vector<FbxJointW>& fbxJoints = {}, const vector<Clip>& fbxClips = {}) {
+static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> groups, size_t budget, const vector<FbxJointW>& fbxJoints = {}, const vector<Clip>& fbxClips = {}, float scale = 1.f) { /* Batch FK: scale must reach joints too */
     vector<Vertex> VB; vector<uint32_t> IB; vector<BmdlSub> SB; vector<BmdlMat> MB; vec3 mn(1e9f), mx(-1e9f); size_t lt[3] = {};
     size_t srcTris = 0; for (auto& g : groups) srcTris += g.i.size() / 3;
     if (!srcTris) { printf("no triangles found in %s\n", in.c_str()); return 1; }
@@ -287,11 +287,11 @@ static int writeSimpleBmdl(const string& in, const string& outp, vector<Group> g
         printf("  sub %-40s %7zu -> %6zu / %6zu / %6zu tris\n", g.mat.name, t, L[0].size() / 3, L[1].size() / 3, L[2].size() / 3);
         SB.push_back(sb); MB.push_back(g.mat);
     }
-    fs::create_directories(fs::path(outp).parent_path());
+    if (!fs::path(outp).parent_path().empty()) fs::create_directories(fs::path(outp).parent_path()); /* Batch FK: bare filename crashed with invalid_argument */
     FILE* f = fopen(outp.c_str(), "wb"); if (!f) { printf("cannot write %s\n", outp.c_str()); return 1; }
     BmdlHeader h{{'B', 'M', 'D', 'L'}, 1, (uint32_t)VB.size(), (uint32_t)IB.size(), (uint32_t)SB.size(), (uint32_t)MB.size(), (uint32_t)fbxJoints.size(), (uint32_t)fbxClips.size(), {mn.x, mn.y, mn.z}, {mx.x, mx.y, mx.z}};
     fwrite(&h, sizeof h, 1, f); fwrite(VB.data(), sizeof(Vertex), VB.size(), f); fwrite(IB.data(), 4, IB.size(), f); fwrite(SB.data(), sizeof(BmdlSub), SB.size(), f); fwrite(MB.data(), sizeof(BmdlMat), MB.size(), f);
-    for (auto& j : fbxJoints) { BmdlJoint o{}; snprintf(o.name, 40, "%s", j.name.c_str()); o.parent = j.parent; mat4 l = j.parent >= 0 ? inverse(fbxJoints[j.parent].world) * j.world : j.world; vec3 jt = l.pos(); quat jq = matQuat(l); memcpy(o.t, &jt, 12); memcpy(o.q, &jq, 16); mat4 ib = inverse(j.world); memcpy(o.ibm, ib.m, 64); fwrite(&o, sizeof o, 1, f); }
+    for (auto& j : fbxJoints) { BmdlJoint o{}; snprintf(o.name, 40, "%s", j.name.c_str()); o.parent = j.parent; mat4 l = j.parent >= 0 ? inverse(fbxJoints[j.parent].world) * j.world : j.world; vec3 jt = l.pos() * scale; quat jq = matQuat(l); memcpy(o.t, &jt, 12); memcpy(o.q, &jq, 16); mat4 w = j.world; w.m[12] *= scale; w.m[13] *= scale; w.m[14] *= scale; mat4 ib = inverse(w); memcpy(o.ibm, ib.m, 64); /* Batch FK: bind translations/IBM scaled like vertices (uniform D*M*D^-1) */ fwrite(&o, sizeof o, 1, f); }
     for (auto& c : fbxClips) { BmdlClip o{}; snprintf(o.name, 32, "%s", c.name.c_str()); o.duration = c.dur; o.frames = (uint32_t)c.q.size(); fwrite(&o, sizeof o, 1, f); for (size_t k = 0; k < c.q.size(); k++) { fwrite(&c.root[k], 12, 1, f); for (auto& q : c.q[k]) { int16_t sv[4] = {(int16_t)(q.x * 32767), (int16_t)(q.y * 32767), (int16_t)(q.z * 32767), (int16_t)(q.w * 32767)}; fwrite(sv, 8, 1, f); } } }
     fclose(f);
     printf("  => %s: %zu verts, tris %zu -> LOD %zu/%zu/%zu, %zu draws, %.1f MB (source %.1f MB)\n", outp.c_str(), VB.size(), srcTris, lt[0], lt[1], lt[2], SB.size(), fs::file_size(outp) / 1e6, fs::file_size(in) / 1e6);
@@ -680,7 +680,7 @@ static int cookFbxUfbx(const string& in, const string& outp, size_t budget, floa
         if (!clip.q.empty()) clips.push_back(clip);
     }
     printf("ufbx: %zu mesh group(s), %zu joints, %zu clip(s) from %s\n", groups.size(), joints.size(), clips.size(), in.c_str());
-    int rc = writeSimpleBmdl(in, outp, groups, budget, joints, clips);
+    int rc = writeSimpleBmdl(in, outp, groups, budget, joints, clips, scale);
     ufbx_free_scene(sc);
     return rc;
 }
