@@ -55,7 +55,14 @@ static void toolMakeBouncer(BlackHost* h, void* ud) {
     h->log(buf);
 }
 
-extern "C" __attribute__((visibility("default"))) void black_plugin_init(BlackHost* h) {
+#if defined(_WIN32)
+#define BLACK_PLUGIN_EXPORT __declspec(dllexport)
+#elif defined(__GNUC__) || defined(__clang__)
+#define BLACK_PLUGIN_EXPORT __attribute__((visibility("default")))
+#else
+#define BLACK_PLUGIN_EXPORT
+#endif
+extern "C" BLACK_PLUGIN_EXPORT void black_plugin_init(BlackHost* h) {
     H = h;
     h->lua_reg(nullptr, "hello", "greet", lua_greet, nullptr);
     h->lua_reg(nullptr, "hello", "count", lua_count, nullptr);

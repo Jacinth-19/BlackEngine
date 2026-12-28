@@ -19,7 +19,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ libvulkan-dev mesa-vulkan-drivers
+          sudo apt-get install -y cmake g++ libvulkan-dev mesa-vulkan-drivers libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxkbcommon-dev zip
       - name: Build player
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -61,10 +61,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install MoltenVK + CMake
-        run: brew install cmake moltenvk vulkan-loader
+        run: brew install cmake molten-vk vulkan-loader
       - name: Build player
         run: |
-          export VULKAN_SDK="$(brew --prefix moltenvk)/../../opt/moltenvk/share/vulkan" 
+          export VULKAN_SDK="$(brew --prefix molten-vk)/../../opt/molten-vk/share/vulkan"
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j2 --target blackplayer blackcook
       - name: Package
