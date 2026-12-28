@@ -50,7 +50,7 @@ jobs:
           cp bin/Release/blackcook.exe bin/blackcook.exe 2>/dev/null || true
           python3 tools/package_game.py --project projects/glasshouse --target windows --out dist/glasshouse-windows
           python3 tools/package_game.py --verify dist/glasshouse-windows
-          cd dist && zip -qr ../BlackEngine-glasshouse-windows.zip glasshouse-windows
+          python3 -c "import shutil; shutil.make_archive('BlackEngine-glasshouse-windows', 'zip', root_dir='dist', base_dir='glasshouse-windows')"
       - uses: actions/upload-artifact@v4
         with:
           name: BlackEngine-glasshouse-windows
