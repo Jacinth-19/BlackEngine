@@ -723,7 +723,7 @@ void debugTextOverlay(const mat4& vp, float w, float h) {
         if (nx < -1.05f || nx > 1.05f || ny < -1.05f || ny > 1.05f) continue;
         ImVec2 sp((nx * .5f + .5f) * w, (.5f - ny * .5f) * h);
         ImU32 col = IM_COL32(un8(t.c.x), un8(t.c.y), un8(t.c.z), 235);
-        dl->AddText(sp + ImVec2(1, 1), IM_COL32(0, 0, 0, 160), t.s.c_str());
+        dl->AddText(ImVec2(sp.x + 1, sp.y + 1), IM_COL32(0, 0, 0, 160), t.s.c_str());
         dl->AddText(sp, col, t.s.c_str());
     }
 }
