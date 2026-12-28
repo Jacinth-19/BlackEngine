@@ -36,6 +36,13 @@ A small Vulkan PBR engine with an editor, a sample game (Glasshouse) and its own
 ![Shoe fitting walk cycle](docs/media/shoe_walk.jpg)
 *Walk-cycle fitting session — skinning, cloth and the shoe system.*
 
+<video controls muted loop playsinline poster="docs/media/editor.jpg" src="docs/media/editor_tour.mp4" width="720"></video>
+*Editor tour (15 s) — the real Black Editor driven live: hierarchy and viewport, the Inspector, the Window menu, the audio mixer. Music: "Carefree" by Kevin MacLeod, CC BY 4.0.*
+
+![Editor Inspector](docs/media/editor_inspector.jpg)
+![Editor Window menu](docs/media/editor_window_live.jpg)
+*Inspector on the Player entity (script events, Transform, Character component) and the Window menu with 40+ tools.*
+
 ![Editor viewport](docs/media/editor.jpg)
 *Editor — glasshouse level with Scene/Game viewport tabs and the axis gizmo.*
 
