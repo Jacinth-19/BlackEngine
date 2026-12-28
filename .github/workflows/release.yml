@@ -46,6 +46,8 @@ jobs:
       - name: Package
         shell: bash
         run: |
+          cp bin/Release/blackplayer.exe bin/blackplayer.exe 2>/dev/null || true
+          cp bin/Release/blackcook.exe bin/blackcook.exe 2>/dev/null || true
           python3 tools/package_game.py --project projects/glasshouse --target windows --out dist/glasshouse-windows
           python3 tools/package_game.py --verify dist/glasshouse-windows
           cd dist && zip -qr ../BlackEngine-glasshouse-windows.zip glasshouse-windows

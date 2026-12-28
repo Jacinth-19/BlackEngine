@@ -304,6 +304,7 @@ struct blk_http_pool {
     void push(blk_http_job&& j) { { std::lock_guard<std::mutex> lk(m); q.push(std::move(j)); } cv.notify_one(); }
 };
 static blk_http_pool& blkHttpPool() { static blk_http_pool p; return p; }
+extern std::unordered_map<int, blk_http_job> g_httpJobs; // namespace-scope decl (block-scope externs misbind to global on MSVC)
 // Script-side request slots: Lua `http` module.
 int Script::httpStart(const std::string& method, const std::string& url, const std::string& body, const std::vector<std::pair<std::string, std::string>>& hdr, int owner, int fnRef, int timeoutSec) {
     blk_http_job j;
@@ -315,14 +316,14 @@ int Script::httpStart(const std::string& method, const std::string& url, const s
     // not possible; instead store them in the job and a lookup map below.
     httpReqs.push_back(r);
     // stash full job state in a registry keyed by id (file-static)
-    extern std::unordered_map<int, blk_http_job> g_httpJobs;
+    
     blk_http_job jj = j;
     g_httpJobs[r.id] = std::move(jj);
     blkHttpPool().push(std::move(j)); // NOTE: shares sink/err/code/done with the registry copy
     return r.id;
 }
 bool Script::httpTake(int id, std::string& out, long long& code, std::string& err) {
-    extern std::unordered_map<int, blk_http_job> g_httpJobs;
+    
     auto it = g_httpJobs.find(id);
     if (it == g_httpJobs.end() || !it->second.done || !(*it->second.done)) return false;
     out = *it->second.sink; code = *it->second.code; err = *it->second.err;
@@ -332,7 +333,7 @@ bool Script::httpTake(int id, std::string& out, long long& code, std::string& er
 }
 void Script::httpPoll() {
     if (httpReqs.empty()) return;
-    extern std::unordered_map<int, blk_http_job> g_httpJobs;
+    
     for (auto it = httpReqs.begin(); it != httpReqs.end();) {
         if (!it->fnRef) { ++it; continue; } // poll-style requests are consumed by httpTake, not here
         auto jit = g_httpJobs.find(it->id);
@@ -803,7 +804,7 @@ lib("video", {{"play", vd_play}, {"pause", vd_pause}, {"stop", vd_stop}, {"seek"
     lib("breakpoint", {{"set", bp_set}, {"clear", bp_clear}, {"list", bp_list}});
     lib("GameObject", {{"find", e_find}, {"findAll", e_all}, {"ofType", go_ofType}, {"destroy", e_destroy}, {"spawn", e_spawn}});
     pluginLuaBind(L); }
-Script::~Script() { if (L) lua_close(L); } void Script::reset() { if (L) { for (auto& t : timers) if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); for (auto& t : tweens) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); } for (auto& c : cos) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } } timers.clear(); tweens.clear(); { extern std::unordered_map<int, blk_http_job> g_httpJobs; for (auto& r : httpReqs) { if (r.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, r.fnRef); g_httpJobs.erase(r.id); } httpReqs.clear(); } cos.clear(); unscaledTime = 0; frameCount = 0; }
+Script::~Script() { if (L) lua_close(L); } void Script::reset() { if (L) { for (auto& t : timers) if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); for (auto& t : tweens) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); } for (auto& c : cos) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); } } timers.clear(); tweens.clear(); {  for (auto& r : httpReqs) { if (r.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, r.fnRef); g_httpJobs.erase(r.id); } httpReqs.clear(); } cos.clear(); unscaledTime = 0; frameCount = 0; }
 static int tb(lua_State* L) { luaL_traceback(L, L, lua_tostring(L, 1), 1); return 1; }
 static bool invoke(lua_State* L, CScript& s, const char* fn, const std::vector<float>& args); // fwd (defined below with loadClass)
 static int selfEnt(lua_State* L, int idx) { lua_getfield(L, idx, "entity"); int id = (int)lua_tointeger(L, -1); lua_pop(L, 1); return id; }
@@ -926,7 +927,7 @@ void Script::start(Entity& e) { auto s = e.get<CScript>(); if (!s || s->path.emp
     if (!invoke(L, *s, "init", {})) { s->ref = -1; return; }
     if (!invoke(L, *s, "start", {})) { s->ref = -1; return; }
     if (s->enabled) { invoke(L, *s, "onEnable", {}); s->wasOn = true; } }
-void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) { if (s->wasOn) { invoke(L, *s, "onDisable", {}); s->wasOn = false; } invoke(L, *s, "onDestroy", {}); for (auto& t : timers) if (t.owner == e.id) { if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); t.ref = 0; t.dead = true; } for (auto& t : tweens) if (t.owner == e.id) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); t.fnRef = t.doneRef = t.handleRef = 0; t.dead = true; } for (auto& c : cos) if (c.owner == e.id) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); c.ref = c.auxRef = 0; c.dead = true; } { extern std::unordered_map<int, blk_http_job> g_httpJobs; for (auto i = httpReqs.begin(); i != httpReqs.end();) { if (i->owner == e.id) { if (i->fnRef) luaL_unref(L, LUA_REGISTRYINDEX, i->fnRef); g_httpJobs.erase(i->id); i = httpReqs.erase(i); } else ++i; } } luaL_unref(L, LUA_REGISTRYINDEX, s->ref); } s->wasOn = false; s->ref = -2; } }
+void Script::stop(Entity& e) { if (auto s = e.get<CScript>()) { if (s->ref >= 0 && L) { if (s->wasOn) { invoke(L, *s, "onDisable", {}); s->wasOn = false; } invoke(L, *s, "onDestroy", {}); for (auto& t : timers) if (t.owner == e.id) { if (t.ref) luaL_unref(L, LUA_REGISTRYINDEX, t.ref); t.ref = 0; t.dead = true; } for (auto& t : tweens) if (t.owner == e.id) { if (t.fnRef) luaL_unref(L, LUA_REGISTRYINDEX, t.fnRef); if (t.doneRef) luaL_unref(L, LUA_REGISTRYINDEX, t.doneRef); if (t.handleRef) luaL_unref(L, LUA_REGISTRYINDEX, t.handleRef); t.fnRef = t.doneRef = t.handleRef = 0; t.dead = true; } for (auto& c : cos) if (c.owner == e.id) { if (c.ref) luaL_unref(L, LUA_REGISTRYINDEX, c.ref); if (c.auxRef) luaL_unref(L, LUA_REGISTRYINDEX, c.auxRef); c.ref = c.auxRef = 0; c.dead = true; } {  for (auto i = httpReqs.begin(); i != httpReqs.end();) { if (i->owner == e.id) { if (i->fnRef) luaL_unref(L, LUA_REGISTRYINDEX, i->fnRef); g_httpJobs.erase(i->id); i = httpReqs.erase(i); } else ++i; } } luaL_unref(L, LUA_REGISTRYINDEX, s->ref); } s->wasOn = false; s->ref = -2; } }
 bool Script::call(Entity& e, const char* fn, const std::vector<float>& a) { auto s = e.get<CScript>(); return s && s->ref >= 0 && invoke(L, *s, fn, a); }
 std::map<std::string, std::pair<double, int>>& luaGcStatsMap() { static std::map<std::string, std::pair<double, int>> m; return m; }
 void luaGcReset() { luaGcStatsMap().clear(); }
