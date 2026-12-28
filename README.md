@@ -4,11 +4,21 @@ A small Vulkan PBR engine with an editor, a sample game (Glasshouse) and its own
 
 ## Screenshots
 
+<video controls muted loop playsinline poster="docs/media/glasshouse.jpg" src="docs/media/blackengine_trailer.mp4" width="720"></video>
+*Black Engine trailer (30 s) — the Glasshouse sample game and the engine itself, captured in-engine: flythrough, interiors, character walk cycle, FBX dance, ocean shader and the editor.*
+
+<video controls muted loop playsinline src="docs/media/short_glasshouse.mp4" width="280"></video>
+<video controls muted loop playsinline src="docs/media/short_fbx_dance.mp4" width="280"></video>
+*Vertical shorts — Glasshouse orbit and the FBX dance (full vertical stills: `glasshouse_vertical.jpg`, `fbx_dance_vertical.jpg`).*
+
 ![Glasshouse courtyard](docs/media/glasshouse.jpg)
 *The Glasshouse sample level — glass-pavilion courtyard through the full PBR pipeline (cascade shadows, GI probes, sky/fog).*
 
 <video controls muted loop playsinline poster="docs/media/glasshouse.jpg" src="docs/media/glasshouse_flythrough.mp4" width="640"></video>
 *Glasshouse courtyard flythrough — eight in-engine viewpoints orbiting the pavilion.*
+
+![Glasshouse low angle](docs/media/glasshouse_low.jpg)
+*Low angle at the pavilion — cascade shadow quality and glass.*
 
 <video controls muted loop playsinline poster="docs/media/fbx_dance_poster.jpg" src="docs/media/fbx_dance.mp4" width="480"><img src="docs/media/fbx_dance.gif" alt="FBX skinned animation"></video>
 ![FBX skinned animation (GIF)](docs/media/fbx_dance.gif)
@@ -22,6 +32,9 @@ A small Vulkan PBR engine with an editor, a sample game (Glasshouse) and its own
 
 ![Shoe fitting](docs/media/shoe.jpg)
 *Shoe-fitting test scene — skinned character controller mid-stride, cloth sheet and dissolve materials.*
+
+![Shoe fitting walk cycle](docs/media/shoe_walk.jpg)
+*Walk-cycle fitting session — skinning, cloth and the shoe system.*
 
 ![Editor viewport](docs/media/editor.jpg)
 *Editor — glasshouse level with Scene/Game viewport tabs and the axis gizmo.*
