@@ -42,7 +42,7 @@ jobs:
         shell: bash
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j2 --target blackplayer blackcook
+          cmake --build build --config Release -j2 --target blackplayer blackcook
       - name: Package
         shell: bash
         run: |
