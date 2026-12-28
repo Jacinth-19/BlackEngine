@@ -69,7 +69,7 @@ jobs:
           cmake --build build -j2 --target blackplayer blackcook
       - name: Package
         run: |
-          python3 tools/package_game.py --project projects/glasshouse --target macos --out dist/glasshouse-macos
+          python3 tools/package_game.py --project projects/glasshouse --target macos --player bin/blackplayer --out dist/glasshouse-macos
           python3 tools/package_game.py --verify dist/glasshouse-macos
           cd dist && zip -qr ../BlackEngine-glasshouse-macos.zip glasshouse-macos
       - uses: actions/upload-artifact@v4
