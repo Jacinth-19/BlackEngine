@@ -11,7 +11,11 @@
 #include <ctime>
 #include <filesystem>
 #include <thread>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <unistd.h>
+#endif
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 namespace blk {
@@ -186,6 +190,15 @@ static std::string hubQuote(const std::string& s) {
     return o + "'";
 }
 static std::string hubExeDir() {
+#ifdef _WIN32
+    char buf[1024];
+    DWORD n = GetModuleFileNameA(nullptr, buf, (DWORD)sizeof buf);
+    if (n > 0 && n < sizeof buf) {
+        buf[n] = 0;
+        return fs::path(buf).parent_path().string();
+    }
+    return "";
+#else
     // /proc/self/exe works on Linux; fall back to the engine bin dir otherwise.
     char buf[1024];
     ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
@@ -194,12 +207,19 @@ static std::string hubExeDir() {
         return fs::path(buf).parent_path().string();
     }
     return "";
+#endif
 }
 void hubSpawnEditor(const std::string& projPath, const std::string& level) {
+#ifdef _WIN32
+    std::string exe = hubExeDir() + "/blackeditor.exe";
+    std::string cmd = "\"" + exe + "\" \"" + projPath + "\"";
+    if (!level.empty()) cmd += " --level \"" + level + "\"";
+#else
     std::string exe = hubExeDir() + "/blackeditor";
     std::string cmd = hubQuote(exe) + " " + hubQuote(projPath);
     if (!level.empty()) cmd += " --level " + hubQuote(level);
     cmd += " >/dev/null 2>&1 &";
+#endif
     std::thread([cmd]() { (void)system(cmd.c_str()); }).detach();
     // Give the child a moment to start before this process exits.
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
@@ -212,7 +232,11 @@ std::string hubFmtTime(long long t) {
     if (!t) return "-";
     time_t tt = (time_t)t;
     struct tm tmv;
+#ifdef _WIN32
+    localtime_s(&tmv, &tt);
+#else
     localtime_r(&tt, &tmv);
+#endif
     char b[32];
     strftime(b, sizeof b, "%Y-%m-%d %H:%M", &tmv);
     return b;
